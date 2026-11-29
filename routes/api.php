@@ -202,7 +202,11 @@ Route::post('/addGrade', [GradeController::class, 'add']);
 
 //Subject routes
 Route::get('/subjects', [SubjectController::class, 'get']);
-Route::post('/addSubject', [SubjectController::class, 'add']);
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/addSubject', [SubjectController::class, 'add']);
+    Route::put('/subjects/{subject}', [SubjectController::class, 'update']);
+    Route::delete('/subjects/{subject}', [SubjectController::class, 'destroy']);
+});
 
 //Lesson routes
 Route::middleware('auth:sanctum')->get('/lessons', [LessonController::class, 'get']);

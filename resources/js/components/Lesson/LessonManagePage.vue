@@ -114,6 +114,7 @@ import { useCacheStore } from '../../stores/cache';
 import { storeToRefs } from 'pinia';
 import createModal from '../common/CreateModal.vue';
 import axios from 'axios';
+import api from '../../api';
 import { showAlert } from '../../composables/dialog';
 
 const router = useRouter();
@@ -179,7 +180,7 @@ const createSubject = async () => {
     creatingSubject.value = true;
 
     try {
-        const res = await axios.post('/api/addSubject', {
+        const res = await api.post('/addSubject', {
             name: newSubjectName.value
         });
 

@@ -101,6 +101,7 @@ import { useCacheStore } from '../../stores/cache';
 import { storeToRefs } from 'pinia';
 import createModal from '../common/CreateModal.vue';
 import axios from 'axios';
+import api from '../../api';
 import { showAlert } from '../../composables/dialog';
 
 const emit = defineEmits(['navigate']);
@@ -154,7 +155,7 @@ const createGrade = async () => {
 const createSubject = async () => {
     if (!newSubjectName.value) return;
 
-    const res = await axios.post('/api/addSubject', {
+    const res = await api.post('/addSubject', {
         name: newSubjectName.value
     });
 

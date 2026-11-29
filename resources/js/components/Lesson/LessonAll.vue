@@ -4,9 +4,9 @@
         <div>
             <p class="has-text-grey">Create, edit, and delete lessons</p>
         </div>
-        <div class="is-flex is-justify-content-flex-end mb-4">
-
-            <button class="button is-primary has-text-white mr-3" @click="showCreateSubject = true">
+        <div class="subject-actions mb-4">
+            <button class="button" @click="openSubjectManager">Manage Subjects</button>
+            <button class="button is-primary has-text-white" @click="showCreateSubject = true">
                 <span class="icon">
                     <PlusIcon />
                 </span>
@@ -371,6 +371,45 @@
             </template>
         </createModal>
 
+        <createModal :model-value="showSubjectManager" title="Manage Subjects" @update:model-value="closeSubjectManager">
+            <div class="field">
+                <label class="label" for="managed-subject">Subject</label>
+                <div class="select is-fullwidth">
+                    <select id="managed-subject" v-model="managedSubjectId" :disabled="subjectBusy" @change="loadSubjectName">
+                        <option :value="null" disabled>Choose a subject</option>
+                        <option v-for="subject in cacheStore.subjects" :key="subject.id" :value="subject.id">
+                            {{ subject.name }}
+                        </option>
+                    </select>
+                </div>
+            </div>
+            <form v-if="managedSubject" @submit.prevent="renameSubject">
+                <div class="field">
+                    <label class="label" for="managed-subject-name">Subject name</label>
+                    <input id="managed-subject-name" v-model.trim="managedSubjectName" class="input" required
+                        maxlength="255" :disabled="subjectBusy" />
+                </div>
+                <div class="subject-actions">
+                    <button type="submit" class="button is-primary has-text-white"
+                        :disabled="subjectBusy || !managedSubjectName || managedSubjectName === managedSubject.name">
+                        Save name
+                    </button>
+                    <button type="button" class="button is-danger is-light" :disabled="subjectBusy || confirmingSubjectDelete" @click="confirmingSubjectDelete = true">
+                        Delete subject
+                    </button>
+                </div>
+                <div v-if="confirmingSubjectDelete" class="mt-3">
+                    <p class="mb-2">Delete {{ managedSubject.name }}? This cannot be undone.</p>
+                    <div class="subject-actions">
+                        <button type="button" class="button" @click="confirmingSubjectDelete = false">Cancel</button>
+                        <button type="button" class="button is-danger" @click="deleteSubject">Confirm delete</button>
+                    </div>
+                </div>
+            </form>
+            <p v-if="subjectError" role="alert" class="has-text-danger mt-3">{{ subjectError }}</p>
+            <p v-if="subjectStatus" role="status" class="mt-3">{{ subjectStatus }}</p>
+        </createModal>
+
         <createModal v-model="editModalOpen" :title="editModalTitle" :subtitle="editModalSubtitle" wide form-tone>
             <LessonEditForm v-if="editingLesson" inline hide-heading :lesson="editingLesson"
                 :topic-options="topicOptionsForLesson(editingLesson)"
@@ -439,6 +478,14 @@ const createDraft = ref(null);
 const showCreateSubject = ref(false);
 const newSubjectName = ref('');
 const creatingSubject = ref(false);
+const showSubjectManager = ref(false);
+const managedSubjectId = ref(null);
+const managedSubjectName = ref('');
+const subjectBusy = ref(false);
+const confirmingSubjectDelete = ref(false);
+const subjectError = ref('');
+const subjectStatus = ref('');
+const managedSubject = computed(() => cacheStore.subjects.find(subject => subject.id === managedSubjectId.value));
 const emit = defineEmits(['navigate']);
 
 const lessonCreateModalOpen = computed({
@@ -871,6 +918,72 @@ const createSubject = async () => {
     }
 };
 
+function loadSubjectName() {
+    confirmingSubjectDelete.value = false;
+    managedSubjectName.value = managedSubject.value?.name ?? '';
+    subjectError.value = '';
+    subjectStatus.value = '';
+}
+
+async function openSubjectManager() {
+    managedSubjectId.value = selectedSubjectId.value;
+    loadSubjectName();
+    showSubjectManager.value = true;
+    try {
+        await cacheStore.fetchSubjects();
+        loadSubjectName();
+    } catch {
+        subjectError.value = 'Could not load subjects. Close and reopen to retry.';
+    }
+}
+
+function closeSubjectManager() {
+    if (!subjectBusy.value) showSubjectManager.value = false;
+}
+
+async function renameSubject() {
+    if (!managedSubject.value || !managedSubjectName.value || subjectBusy.value) return;
+    subjectError.value = '';
+    subjectStatus.value = '';
+    subjectBusy.value = true;
+    try {
+        const { data } = await api.put('/subjects/' + managedSubjectId.value, { name: managedSubjectName.value });
+        cacheStore.subjects = cacheStore.subjects
+            .map(subject => subject.id === data.id ? data : subject)
+            .sort((first, second) => first.name.localeCompare(second.name));
+        loadSubjectName();
+        subjectStatus.value = 'Subject name saved.';
+    } catch (error) {
+        subjectError.value = error.response?.data?.errors?.name?.[0] ?? 'Could not save the subject name.';
+    } finally {
+        subjectBusy.value = false;
+    }
+}
+
+async function deleteSubject() {
+    if (!managedSubject.value || subjectBusy.value) return;
+    const { id } = managedSubject.value;
+    confirmingSubjectDelete.value = false;
+    subjectError.value = '';
+    subjectStatus.value = '';
+    subjectBusy.value = true;
+
+    try {
+        await api.delete('/subjects/' + id);
+        cacheStore.subjects = cacheStore.subjects.filter(subject => subject.id !== id);
+        if (selectedSubjectId.value === id) selectedSubjectId.value = null;
+        managedSubjectId.value = null;
+        loadSubjectName();
+        subjectStatus.value = 'Subject deleted.';
+    } catch (error) {
+        subjectError.value = error.response?.status === 409
+            ? error.response.data.message
+            : 'Could not delete the subject.';
+    } finally {
+        subjectBusy.value = false;
+    }
+}
+
 /* LIFECYCLE */
 onMounted(async () => {
     await cacheStore.fetchAllMetadata();
@@ -886,6 +999,12 @@ onMounted(async () => {
     margin-bottom: 20px;
     flex-wrap: wrap;
     gap: 15px;
+}
+
+.subject-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
 }
 
 .filter-section {
