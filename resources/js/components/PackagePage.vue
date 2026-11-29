@@ -17,11 +17,11 @@
                         <button type="button" :aria-pressed="browseMode === 'subject'" :disabled="buttonLoad"
                             @click="selectBrowseMode('subject')">Subject</button>
                         <button type="button" :aria-pressed="browseMode === 'bundle'" :disabled="buttonLoad"
-                            @click="selectBrowseMode('bundle')">Bundle</button>
+                            @click="selectBrowseMode('bundle')">Package</button>
                     </div>
 
-                    <section v-if="browseMode === 'bundle' && bundles.length" aria-label="Choose a bundle">
-                        <h2 v-if="!availableSubjects.length" class="browse-heading">Bundle</h2>
+                    <section v-if="browseMode === 'bundle' && bundles.length" aria-label="Choose a package">
+                        <h2 v-if="!availableSubjects.length" class="browse-heading">Package</h2>
                         <div class="package-options">
                             <button v-for="bundle in bundles" :key="bundle.id" type="button" :disabled="buttonLoad"
                                 :aria-pressed="selectedPackage?.id === bundle.id" @click="selectBundle(bundle)">
