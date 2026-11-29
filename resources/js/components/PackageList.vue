@@ -46,7 +46,7 @@
 
                         <div class="package-meta">
                             <span>{{ pkg.grade?.name || 'No grade' }}</span>
-                            <span>{{ pkg.subject?.name || 'No subject' }}</span>
+                            <span>{{ pkg.subject?.name || 'No main subject' }}</span>
                             <span>{{ pkg.items?.length || 0 }} item{{ (pkg.items?.length || 0) === 1 ? '' : 's'
                                 }}</span>
                         </div>

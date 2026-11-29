@@ -20,7 +20,7 @@ class PackageController extends Controller
         return $request->validate([
             'name' => 'required|string',
             'grade_id' => 'required|exists:grades,id',
-            'subject_id' => 'required|exists:subjects,id',
+            'subject_id' => 'nullable|exists:subjects,id',
             'base_price' => 'required|numeric|min:0',
             'three_month_price' => 'required|numeric|min:0',
             'six_month_price' => 'required|numeric|min:0',
@@ -45,7 +45,7 @@ class PackageController extends Controller
     public function store(Request $request)
     {
         $data = $this->validatedPackage($request);
-        return $this->savePackage(new Package, $data);
+        return $this->savePackage(new Package, $data + ['subject_id' => null]);
     }
 
     public function update(Request $request, $id)
@@ -99,7 +99,13 @@ class PackageController extends Controller
         $packages = Package::with(['subject', 'items.subject'])
             ->where('grade_id', $request->grade_id)
             ->when($request->subject_id, function ($q) use ($request) {
-                $q->where('subject_id', $request->subject_id);
+                $q->where(function ($query) use ($request) {
+                    $query->where('subject_id', $request->subject_id)
+                        ->orWhere(function ($bundle) use ($request) {
+                            $bundle->whereNull('subject_id')
+                                ->whereHas('items', fn ($items) => $items->where('subject_id', $request->subject_id));
+                        });
+                });
             })
             ->get();
 

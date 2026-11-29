@@ -58,9 +58,9 @@
 
                 <!-- MAIN SUBJECT (✔ RESTORED) -->
                 <div class="column is-3">
-                    <label class="custom-label">Package Subject</label>
-                    <select v-model="form.subject_id" class="input custom-input">
-                        <option :value="null">Select Subject</option>
+                    <label class="custom-label" for="package-subject">Package Subject (optional)</label>
+                    <select id="package-subject" v-model="form.subject_id" class="input custom-input">
+                        <option :value="null">No main subject</option>
                         <option v-for="s in subjects" :key="s.id" :value="s.id">
                             {{ s.name }}
                         </option>
@@ -249,11 +249,6 @@ async function handleItemSave() {
 
     if (!form.value.grade_id) {
         await showAlert("Select package grade");
-        return;
-    }
-
-    if (!form.value.subject_id) {
-        await showAlert("Select package subject");
         return;
     }
 
