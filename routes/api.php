@@ -7,6 +7,7 @@ use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\LessonAccessController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\PackageController;
+use App\Http\Controllers\PackageAccessController;
 use App\Http\Controllers\HomeImageController;
 use App\Http\Controllers\HomepageContentController;
 use App\Http\Controllers\WhatsAppController;
@@ -222,6 +223,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/lesson-access/accept-multiple', [LessonAccessController::class, 'acceptMultiple']);
     Route::post('/lesson-access/refuse-multiple', [LessonAccessController::class, 'refuseMultiple']);
     // Route::get('/lesson-access/count', [LessonAccessController::class, 'count']);
+});
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/package-access/request', [PackageAccessController::class, 'store']);
+    Route::get('/package-access/requests', [PackageAccessController::class, 'index']);
+    Route::put('/package-access/requests/{packageRequest}', [PackageAccessController::class, 'decide']);
 });
 
 //Package routes

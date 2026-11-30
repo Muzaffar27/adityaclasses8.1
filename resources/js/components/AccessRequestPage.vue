@@ -1,10 +1,32 @@
 <template>
 
-    <div v-if="!loading && groupedRequests.length === 0" class="has-text-centered mt-6">
+    <p v-if="packageError" role="alert" class="has-text-danger mb-3">
+        {{ packageError }}
+        <button class="button is-small" @click="fetchPackageRequests">Refresh</button>
+    </p>
+    <section v-if="packageRequests.length" class="mb-4" aria-labelledby="package-requests-heading">
+        <h2 id="package-requests-heading" class="title is-6 has-text-white">Package requests</h2>
+        <article v-for="req in packageRequests" :key="req.id" class="card p-4 mb-2 package-request">
+            <div>
+                <strong class="has-text-white">{{ req.package_name }}</strong>
+                <p class="has-text-grey-light is-size-7">{{ req.user.name }} &middot; {{ req.grade_name }}</p>
+                <p class="has-text-grey-light is-size-7">{{ req.subjects.map(subject => subject.name).join(' · ') }}</p>
+                <p class="has-text-white is-size-7">{{ formatDuration(req.duration_months) }} &middot; Rs {{ formatMoney(req.requested_price) }}</p>
+            </div>
+            <div class="buttons mb-0">
+                <button class="button is-success is-small" :disabled="decidingPackages.has(req.id)"
+                    @click="decidePackage(req.id, 'accepted')">Accept package</button>
+                <button class="button is-danger is-small" :disabled="decidingPackages.has(req.id)"
+                    @click="decidePackage(req.id, 'refused')">Refuse package</button>
+            </div>
+        </article>
+    </section>
+
+    <div v-if="!loading && !packageLoading && !packageError && !packageRequests.length && groupedRequests.length === 0" class="has-text-centered mt-6">
         <p class="has-text-grey">No access requests.</p>
     </div>
 
-    <div v-else-if="loading">
+    <div v-else-if="loading || packageLoading">
         <Loader />
     </div>
 
@@ -86,6 +108,10 @@ import { useCacheStore } from "../stores/cache";
 import Loader from "./common/Loader.vue";
 
 const requests = ref([]);
+const packageRequests = ref([]);
+const packageLoading = ref(true);
+const packageError = ref('');
+const decidingPackages = ref(new Set());
 const cache = useCacheStore();
 
 const loading = ref(false);
@@ -96,7 +122,10 @@ const loadingRefuse = ref(new Set());   //per lesson
 const loadingStudentsAccept = ref(new Set());  //per student
 const loadingStudentsRefuse = ref(new Set());  //per student
 
-onMounted(fetchRequests);
+onMounted(() => {
+    fetchRequests();
+    fetchPackageRequests();
+});
 
 const expandedStudents = ref(new Set());
 
@@ -161,6 +190,31 @@ async function fetchRequests() {
     }
 }
 
+async function fetchPackageRequests() {
+    packageLoading.value = true;
+    packageError.value = '';
+    try {
+        const { data } = await api.get('/package-access/requests');
+        packageRequests.value = data;
+    } catch {
+        packageError.value = 'Could not load package requests.';
+    } finally {
+        packageLoading.value = false;
+    }
+}
+
+function decidePackage(id, status) {
+    withLoader(decidingPackages, id, async () => {
+        packageError.value = '';
+        try {
+            await api.put('/package-access/requests/' + id, { status });
+            packageRequests.value = packageRequests.value.filter(request => request.id !== id);
+        } catch (error) {
+            packageError.value = error.response?.data?.message || 'Could not update the package request.';
+        }
+    });
+}
+
 function acceptRequest(id) {
     withLoader(loadingAccept, id, async () => {
         await api.post("/lesson-access/accept", { id });
@@ -211,6 +265,8 @@ function formatMoney(value) {
 </script>
 
 <style>
+.package-request { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.package-request > div { min-width: 0; overflow-wrap: anywhere; }
 .student-name {
     font-weight: 700;
     font-size: 1.1rem;

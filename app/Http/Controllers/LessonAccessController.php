@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LessonAccess;
 use App\Models\Package;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -30,6 +31,7 @@ class LessonAccessController extends Controller
         }
 
         DB::transaction(function () use ($requests, $userId) {
+            User::query()->lockForUpdate()->findOrFail($userId);
             foreach ($requests as $accessRequest) {
                 $query = LessonAccess::where([
                     'user_id' => $userId,
@@ -198,6 +200,7 @@ class LessonAccessController extends Controller
         $packages = Package::with('items')->whereIn('id', array_column($items, 'package_id'))->get()->keyBy('id');
         $items = collect($items)->map(function ($item) use ($packages) {
             $package = $packages->get($item['package_id']);
+            abort_unless($package && !$package->whole_package, 422, 'This package must be requested together. Reload the store.');
             $packageItem = $package->items->firstWhere('id', $item['package_item_id']);
             abort_unless($packageItem, 422, 'This subject is no longer in the package. Please reload the store.');
             return [

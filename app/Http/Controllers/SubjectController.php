@@ -60,6 +60,11 @@ class SubjectController extends Controller
                 }
             }
 
+            if (DB::table('package_access_requests')->where('status', 'pending')
+                ->whereJsonContains('subjects', ['subject_id' => $subject->id])->exists()) {
+                $usedBy[] = 'pending package requests';
+            }
+
             if ($usedBy !== []) {
                 return response()->json([
                     'message' => 'This subject is used by '.implode(', ', $usedBy).' and cannot be deleted.',

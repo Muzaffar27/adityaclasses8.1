@@ -54,3 +54,9 @@ test('subject discounts round half cents consistently with the server', () => {
     const pkg = { items: [{ id: 1, three_month_price: 0.10, three_month_discount_percent: 65 }] };
     assert.deepEqual(itemTermPrices(pkg, packageTerms[0]), { 1: 0.04 });
 });
+
+test('whole package prices use one total per term, including a free term', () => {
+    const pkg = { whole_package: true, three_month_price: '1200.00', six_month_price: '2100.00',
+        twelve_month_price: '0.00', items: [{ id: 1, price: 800, three_month_price: 75 }] };
+    assert.deepEqual(packageTerms.map(term => termPrice(pkg, term).final), [1200, 2100, 0]);
+});

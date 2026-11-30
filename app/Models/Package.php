@@ -19,9 +19,14 @@ class Package extends Model
         'twelve_month_discount_percent',
         'grade_id',
         'subject_id',
+        'whole_package',
+        'group_in_my_courses',
+        'my_courses_group_name',
     ];
 
     protected $casts = [
+        'whole_package' => 'boolean',
+        'group_in_my_courses' => 'boolean',
         'base_price' => 'decimal:2',
         'total_price' => 'decimal:2',
         'three_month_price' => 'decimal:2',
@@ -63,6 +68,13 @@ class Package extends Model
             }
         }
         return $prices;
+    }
+
+    public function wholePriceForDuration(int $months): string
+    {
+        $term = [3 => 'three_month', 6 => 'six_month', 12 => 'twelve_month'][$months];
+
+        return $this->{$term.'_price'};
     }
 
     public function grade()

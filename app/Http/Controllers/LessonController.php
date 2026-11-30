@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Lesson;
 use Illuminate\Http\Request;
 use App\Models\LessonAccess;
+use App\Models\PackageAccessRequest;
 use App\Models\LessonProgress;
 use App\Services\LessonProgressService;
 use App\Services\StudentLearningActivityService;
@@ -394,11 +395,59 @@ class LessonController extends Controller
         ]);
     }
 
-    public function myCourses()
+    public function myCourses(Request $request)
     {
-        return LessonAccess::with(['subject', 'grade'])
+        $courses = LessonAccess::with(['subject', 'grade'])
             ->latestActiveForUser(auth()->id())
             ->select('lesson_access.*')
             ->get();
+
+        if (!$request->boolean('grouped')) {
+            return $courses;
+        }
+        if ($courses->isEmpty()) {
+            return ['courses' => [], 'groups' => []];
+        }
+
+        $courseKey = fn ($course) => $course->grade_id.':'.$course->subject_id;
+        $active = $courses->toBase()->keyBy($courseKey);
+        $groups = [];
+        $groupedKeys = [];
+        $packages = PackageAccessRequest::with('package:id,name,group_in_my_courses,my_courses_group_name')
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'accepted')
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->latest('updated_at')->latest('id')->get();
+
+        foreach ($packages as $purchase) {
+            $expiry = $purchase->expires_at ?? $purchase->updated_at->copy()->addMonths((int) $purchase->duration_months);
+            $showGroup = $purchase->package?->group_in_my_courses ?? $purchase->group_in_my_courses;
+            if (!$showGroup || !$expiry->isFuture()) {
+                continue;
+            }
+
+            $id = $purchase->package_id ? 'package-'.$purchase->package_id : 'purchase-'.$purchase->id;
+            $keys = collect($purchase->subjects)->map(fn ($subject) => $subject['grade_id'].':'.$subject['subject_id'])
+                ->intersect($active->keys())->all();
+            if ($keys === []) {
+                continue;
+            }
+
+            $members = $active->only($keys);
+            if (isset($groups[$id])) {
+                $members = $groups[$id]['courses']->keyBy($courseKey)->union($members);
+            }
+            $groupedKeys += array_fill_keys($keys, true);
+            $groups[$id] ??= [
+                'id' => $id,
+                'name' => $purchase->package
+                    ? ($purchase->package->my_courses_group_name ?: $purchase->package->name)
+                    : ($purchase->my_courses_group_name ?: $purchase->package_name),
+                'grade_name' => $purchase->grade_name,
+            ];
+            $groups[$id]['courses'] = $members->values();
+        }
+
+        return ['courses' => $active->except(array_keys($groupedKeys))->values(), 'groups' => array_values($groups)];
     }
 }
