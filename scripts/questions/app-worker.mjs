@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { processLessonBank, sourceKey } from './lesson-question-bank.mjs';
-import { extractPdfSource } from './structured-pdf-source.mjs';
+import { extractPdfSource, QUESTIONS_PER_PDF } from './structured-pdf-source.mjs';
 import { currentProcessorVersion } from './processor-version.mjs';
 
 const workspace = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
@@ -13,6 +13,7 @@ const watch = process.argv.includes('--watch');
 const native = process.argv.includes('--native');
 if (process.argv.includes('--corrections-only')) throw new Error('Automatic correction retries have been removed. Use the tutor correction queue.');
 const limit = Math.max(1, Math.min(20, Number(process.argv.find(arg => arg.startsWith('--limit='))?.split('=')[1] || 5)));
+const lessonFilters = process.argv.filter(arg => arg.startsWith('--lesson-id='));
 if (watch) console.log(JSON.stringify({ worker: 'local_lesson_question_bank', pid: process.pid, started_at: new Date().toISOString() }));
 function artisan(args) {
     const command = native ? process.env.QUESTION_BANK_PHP_BINARY || 'php' : 'docker';
@@ -21,18 +22,18 @@ function artisan(args) {
 }
 async function run() {
     const processorVersion = await currentProcessorVersion();
-    const batch = artisan(['question-bank:export', `--processor=${processorVersion}`, `--limit=${limit}`]);
+    const batch = artisan(['question-bank:export', `--processor=${processorVersion}`, `--limit=${limit}`, ...lessonFilters]);
     if (!batch.jobs.length) return { pending_jobs: 0 };
     let bank, stats;
     const onlySourceKeys = new Set(batch.jobs.map(job => sourceKey({ ...batch.manifest.find(s => s.lesson_id === job.lesson_id && s.slot === job.slot), ...job })));
-    try { ({ bank, stats } = await processLessonBank({ root, manifest: batch.manifest, processorVersion, extract: extractPdfSource, onlySourceKeys })); }
+    try { ({ bank, stats } = await processLessonBank({ root, manifest: batch.manifest, processorVersion, extract: extractPdfSource, onlySourceKeys, maxQuestions: QUESTIONS_PER_PDF })); }
     catch (error) { console.error(`Local bank processing failed: ${error.message}`); }
     const results = batch.jobs.map(job => {
         if (job.action === 'remove') return { ...job, status: bank ? 'removed' : 'failed' };
         const source = batch.manifest.find(s => s.lesson_id === job.lesson_id && s.slot === job.slot);
         const processed = source && bank?.sources[sourceKey(source)];
         if (!processed || processed.status === 'failed') return { ...job, status: 'failed' };
-        return { ...job, status: processed.status, source_sha256: processed.sha256, processor_version: processorVersion,
+        return { ...job, status: processed.status, source_sha256: processed.sha256, processor_version: processed.processor_version,
             question_ids: [...new Set(processed.occurrences.map(o => o.question_id))], rejected_count: processed.rejected?.length || 0, skipped_count: processed.skipped_pages?.length || 0 };
     });
     const relative = `question-bank-worker/results/${randomUUID()}.json`;

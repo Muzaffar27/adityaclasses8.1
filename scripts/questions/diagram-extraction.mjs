@@ -120,6 +120,11 @@ export async function extractDiagramRegion({root, bytes, page, region, graphics,
     const combined=proseLines.join('\n').trim();
     const text=combined.startsWith(region.label) ? combined.slice(region.label.length).trim() : combined;
     if (!text && !instructions) throw new Error('diagram_question_instructions_missing');
+    return {text:text || 'Diagram:', diagrams:await renderPdfCrops(root, bytes, page, crops)};
+}
+
+export async function renderPdfCrops(root, bytes, page, crops) {
+    if (!root) throw new Error('diagram_storage_unavailable');
     const temporary=await mkdtemp(path.join(tmpdir(),'aditya-diagram-'));
     const input=path.join(temporary,'source.pdf'),output=path.join(temporary,'diagram');
     const diagrams=[];
@@ -137,5 +142,5 @@ export async function extractDiagramRegion({root, bytes, page, region, graphics,
     } finally {
         await unlink(input).catch(()=>{}); await unlink(output+'.png').catch(()=>{}); await rmdir(temporary);
     }
-    return {text:text || 'Diagram:', diagrams};
+    return diagrams;
 }

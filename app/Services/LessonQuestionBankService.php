@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Lesson;
 use App\Models\LessonQuestionSource;
+use App\Models\Subject;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -40,9 +41,9 @@ class LessonQuestionBankService
         }
     }
 
-    public function reconcile(): void
+    public function reconcile(array $lessonIds = []): void
     {
-        Lesson::query()->where(function ($query) {
+        Lesson::query()->when($lessonIds, fn ($query) => $query->whereIn('id', $lessonIds))->where(function ($query) {
             $query->whereNotNull('question_pdf_path')->orWhereNotNull('question_pdf_2_path')
                 ->orWhereIn('id', LessonQuestionSource::query()->select('lesson_id'));
         })->chunkById(100, function ($lessons) {
@@ -50,6 +51,7 @@ class LessonQuestionBankService
         });
         // Query-builder bulk deletes/renames do not fire model events; reconcile them too.
         LessonQuestionSource::whereNotIn('lesson_id', Lesson::query()->select('id'))
+            ->when($lessonIds, fn ($query) => $query->whereIn('lesson_id', $lessonIds))
             ->where('status', '!=', 'removed')->update([
                 'status' => 'removed', 'pdf_path' => null, 'source_sha256' => null,
                 'question_ids' => null, 'question_count' => 0, 'processed_at' => null,
@@ -57,16 +59,18 @@ class LessonQuestionBankService
             ]);
     }
 
-    public function exportWork(string $processor, int $limit = 100): array
+    public function exportWork(string $processor, int $limit = 100, array $lessonIds = []): array
     {
-        $this->reconcile();
-        // A parser update must invalidate the processed marker as well as a PDF update.
+        $this->reconcile($lessonIds);
+        // A parser update can recover incomplete sources. Complete, unchanged PDFs keep their review history.
         LessonQuestionSource::whereIn('status', ['processed', 'processed_with_issues'])
+            ->when($lessonIds, fn ($query) => $query->whereIn('lesson_id', $lessonIds))
+            ->where('question_count', '<', StarterQuestionReviewService::TARGET)
             ->where(function ($query) use ($processor) { $query->whereNull('processor_version')->orWhere('processor_version', '!=', $processor); })
             ->update(['status' => 'pending', 'question_ids' => null, 'question_count' => 0, 'processed_at' => null, 'updated_at' => now()]);
 
-        return DB::transaction(function () use ($limit) {
-            $jobs = LessonQuestionSource::where(function ($query) {
+        return DB::transaction(function () use ($limit, $lessonIds) {
+            $jobs = LessonQuestionSource::when($lessonIds, fn ($query) => $query->whereIn('lesson_id', $lessonIds))->where(function ($query) {
                 $query->where(function ($pending) {
                     $pending->where('status', 'pending')
                         ->orWhere(fn ($retry) => $retry->where('status', 'failed')->where('attempts', '<', config('question_bank.max_source_attempts'))->where('next_attempt_at', '<=', now()))
@@ -75,9 +79,12 @@ class LessonQuestionBankService
             })
                 ->orderBy('id')->limit(max(1, min(100, $limit)))->lockForUpdate()->get();
             foreach ($jobs as $source) $source->update(['status' => 'processing', 'claimed_at' => now(), 'attempts' => $source->attempts + 1]);
-            $manifest = LessonQuestionSource::whereNotNull('pdf_path')->where('status', '!=', 'removed')->get()->map(fn ($source) => [
+            $sources = LessonQuestionSource::whereNotNull('pdf_path')->where('status', '!=', 'removed')->get();
+            $subjects = Subject::whereIn('id', $sources->pluck('subject_id')->unique())->pluck('name', 'id');
+            $manifest = $sources->map(fn ($source) => [
                 'lesson_id' => (int) $source->lesson_id, 'grade_id' => (int) $source->grade_id,
                 'subject_id' => (int) $source->subject_id, 'topic' => $source->topic,
+                'subject' => $subjects->get($source->subject_id),
                 'slot' => $source->slot, 'local_pdf' => $source->pdf_path, 'force_reprocess' => (bool) $source->force_reprocess,
             ])->all();
             return ['jobs' => $jobs->map(fn ($source) => ['id' => $source->id, 'revision' => $source->revision, 'lesson_id' => (int) $source->lesson_id, 'slot' => $source->slot, 'action' => $source->pdf_path ? 'process' : 'remove'])->all(), 'manifest' => $manifest];

@@ -84,6 +84,24 @@ class LessonQuestionBankUploadTest extends TestCase
         $this->assertSame(0, LessonQuestionSource::count());
     }
 
+    public function test_worker_can_claim_only_selected_lessons_with_a_full_source_manifest(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
+        $first = $this->lesson();
+        $second = $first->replicate();
+        $second->title = 'Sale prices part 2';
+        $second->save();
+        $this->upload($first);
+        $this->upload($second);
+
+        $batch = app(LessonQuestionBankService::class)->exportWork(str_repeat('a', 64), 5, [$second->id]);
+
+        $this->assertSame([$second->id], array_column($batch['jobs'], 'lesson_id'));
+        $this->assertEqualsCanonicalizing([$first->id, $second->id], array_column($batch['manifest'], 'lesson_id'));
+        $this->assertSame(['Mathematics', 'Mathematics'], array_column($batch['manifest'], 'subject'));
+        $this->assertSame('pending', LessonQuestionSource::where('lesson_id', $first->id)->sole()->status);
+    }
+
     public function test_both_question_slots_are_independent_and_answer_pdf_does_not_queue(): void
     {
         Sanctum::actingAs(User::factory()->create(['role' => 'admin']));

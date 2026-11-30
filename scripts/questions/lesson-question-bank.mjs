@@ -18,6 +18,10 @@ export function questionFingerprint(question) {
     return hash(JSON.stringify(normalise(questionContent(question))));
 }
 
+function hasEnoughQuestions(record, maxQuestions) {
+    return maxQuestions !== null && new Set(record.occurrences.map(occurrence => occurrence.question_id)).size >= maxQuestions;
+}
+
 export function sourceKey(source) {
     const slot = source.slot || (/question2[-.]/i.test(source.local_pdf) ? 'question2' : 'question');
     if (!['question', 'question2'].includes(slot)) throw new Error('Unsupported question PDF slot.');
@@ -79,7 +83,7 @@ export function eligibleQuestions(bank, currentKeys = new Set(Object.keys(bank.s
     return result;
 }
 
-export async function processLessonBank({ root, manifest, processorVersion, extract, onlySourceKeys = null }) {
+export async function processLessonBank({ root, manifest, processorVersion, extract, onlySourceKeys = null, maxQuestions = null }) {
     root = await realpath(root);
     await mkdir(path.join(root, 'structured'), { recursive: true });
     const lockFile = path.join(root, 'structured/bank.lock');
@@ -99,7 +103,10 @@ export async function processLessonBank({ root, manifest, processorVersion, extr
             try {
                 current = await sourceBytes(root, source);
                 const binding = bindingHash(source);
-                if (!source.force_reprocess && previous && previous.sha256 === current.sha256 && previous.binding_hash === binding && previous.processor_version === processorVersion && ['processed', 'processed_with_issues'].includes(previous.status)) {
+                const sameSource = previous && previous.sha256 === current.sha256 && previous.binding_hash === binding
+                    && ['processed', 'processed_with_issues'].includes(previous.status);
+                const hasEnough = sameSource && hasEnoughQuestions(previous, maxQuestions);
+                if (hasEnough || (sameSource && !source.force_reprocess && previous.processor_version === processorVersion)) {
                     previous.local_pdf = source.local_pdf;
                     stats.skipped_unchanged_pdfs++; continue;
                 }
@@ -107,18 +114,24 @@ export async function processLessonBank({ root, manifest, processorVersion, extr
                 bank.sources[key] = { lesson_id: source.lesson_id, grade_id: source.grade_id, subject_id: source.subject_id, topic: source.topic, local_pdf: source.local_pdf, status: 'processing', sha256: current.sha256, binding_hash: binding, processor_version: processorVersion, occurrences: [] };
                 await atomicJson(path.join(root, 'structured/bank.json'), bank);
                 stats.scanned_pdfs++;
-                const extracted = await extract(source, current.bytes, current.sha256, { root });
-                const occurrences = [];
+                const extracted = await extract(source, current.bytes, current.sha256, { root, maxQuestions });
+                const occurrences = sameSource && maxQuestions !== null ? [...previous.occurrences] : [];
+                const retained = new Set(occurrences.map(occurrence => occurrence.question_id));
                 for (const candidate of extracted.questions) {
                     if (candidate.grade_id !== source.grade_id || candidate.subject_id !== source.subject_id) throw new Error('Extracted question does not match its source course.');
                     const id = questionFingerprint(candidate);
+                    if (maxQuestions !== null && retained.has(id)) continue;
                     if (!bank.questions[id]) {
                         bank.questions[id] = { id, ...questionContent(candidate), created_at: new Date().toISOString(), active: false, origins: [], status: 'structured_unverified' };
                         stats.added_questions++;
                     } else stats.duplicate_occurrences++;
                     occurrences.push({ question_id: id, page: candidate.page, label: candidate.label });
+                    retained.add(id);
+                    if (retained.size === maxQuestions) break;
                 }
-                bank.sources[key] = { ...bank.sources[key], status: extracted.rejected.length || !occurrences.length ? 'processed_with_issues' : 'processed', processed_at: new Date().toISOString(), occurrences, rejected: extracted.rejected, skipped_pages: extracted.skipped_pages };
+                const complete = retained.size === maxQuestions;
+                bank.sources[key] = { ...bank.sources[key], status: !complete && (extracted.rejected.length || !occurrences.length) ? 'processed_with_issues' : 'processed',
+                    processed_at: new Date().toISOString(), occurrences, rejected: complete ? [] : extracted.rejected, skipped_pages: complete ? [] : extracted.skipped_pages };
             } catch (error) {
                 stats.failed_pdfs++;
                 bank.sources[key] = { lesson_id: source.lesson_id, grade_id: source.grade_id, subject_id: source.subject_id, topic: source.topic, local_pdf: source.local_pdf, sha256: current?.sha256 || null, processor_version: processorVersion, status: 'failed', error: error.message, occurrences: [], failed_at: new Date().toISOString() };
@@ -137,14 +150,15 @@ export async function processLessonBank({ root, manifest, processorVersion, extr
 }
 
 // Hash checks are cheap file reads, not OCR/PDF parsing. Never serve stale questions after an upload changes.
-export async function loadCurrentQuestions(root, manifest, processorVersion) {
+export async function loadCurrentQuestions(root, manifest, processorVersion, { maxQuestions = null } = {}) {
     root = await realpath(root);
     const bank = await readBank(root), currentKeys = new Set(), pending = [];
     for (const source of manifest) {
         const key = sourceKey(source), record = bank.sources[key];
         try {
             const current = await sourceBytes(root, source);
-            if (record && ['processed', 'processed_with_issues'].includes(record.status) && record.sha256 === current.sha256 && record.binding_hash === bindingHash(source) && record.processor_version === processorVersion) currentKeys.add(key);
+            if (record && ['processed', 'processed_with_issues'].includes(record.status) && record.sha256 === current.sha256
+                && record.binding_hash === bindingHash(source) && (record.processor_version === processorVersion || hasEnoughQuestions(record, maxQuestions))) currentKeys.add(key);
             else pending.push({ lesson_id: source.lesson_id, source_key: key, status: record?.status === 'failed' ? 'failed' : 'pending' });
         } catch { pending.push({ lesson_id: source.lesson_id, source_key: key, status: 'unavailable' }); }
     }

@@ -44,6 +44,16 @@ test('an unchanged PDF is not extracted a second time', async t => {
     assert.equal(second.stats.scanned_pdfs, 0);
     assert.equal(second.stats.skipped_unchanged_pdfs, 1);
 });
+
+test('a complete unchanged PDF keeps its prior questions after a parser update', async t => {
+    const f = await fixture(t);
+    const first = await processLessonBank({ ...f, extract: async source => result(source, ['A', 'B', 'C', 'D', 'E', 'F']) });
+    const updated = await processLessonBank({ ...f, processorVersion: 'v2', maxQuestions: 5,
+        extract: async () => assert.fail('A complete unchanged PDF should not be scanned again') });
+    assert.equal(updated.stats.scanned_pdfs, 0);
+    assert.deepEqual(updated.bank.sources, first.bank.sources);
+    assert.equal((await loadCurrentQuestions(f.root, f.manifest, 'v2', { maxQuestions: 5 })).questions.length, 6);
+});
 test('a rejected extraction forces an unchanged PDF to be scanned again without duplicating content', async t => {
     const f = await fixture(t); let calls = 0;
     const extract = async source => { calls++; return result(source, ['A']); };

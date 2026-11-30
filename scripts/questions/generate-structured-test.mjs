@@ -5,11 +5,12 @@ import { selectTest } from './pdf-question-core.mjs';
 import { renderStructuredTest } from './structured-maths.mjs';
 import { loadCurrentQuestions } from './lesson-question-bank.mjs';
 import { currentProcessorVersion } from './processor-version.mjs';
+import { QUESTIONS_PER_PDF } from './structured-pdf-source.mjs';
 
 const root = path.resolve(process.argv[2] || 'storage/app/ocr-samples/grade-8-mathematics');
 const topics = process.argv[3]?.split('|') || ['2. Fractions', '4. BODMAS', '11. Indices'];
 const manifest = JSON.parse((await readFile(path.join(root, 'manifest.json'), 'utf8')).replace(/^\uFEFF/, ''));
-const bank = await loadCurrentQuestions(root, manifest.filter(source => topics.includes(source.topic)), await currentProcessorVersion());
+const bank = await loadCurrentQuestions(root, manifest.filter(source => topics.includes(source.topic)), await currentProcessorVersion(), { maxQuestions: QUESTIONS_PER_PDF });
 const questions = selectTest(bank.questions, topics, Number(process.argv[4] || 15));
 const id = randomUUID();
 const output = path.join(root, 'tests', id);
