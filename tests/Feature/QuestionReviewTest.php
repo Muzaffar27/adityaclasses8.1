@@ -92,6 +92,23 @@ class QuestionReviewTest extends TestCase
         $this->assertSame(1, QuestionCorrection::count());
     }
 
+    public function test_local_draft_import_refuses_an_open_correction_for_the_same_pdf_item(): void
+    {
+        $this->coverageBank();
+        $issue = $this->getJson('/api/admin/question-reviews?status=skipped')->assertOk()->json('data.0');
+        $revision = $issue['coverage']['source_revision'];
+        app(QuestionCorrectionService::class)->draftFromExtractionIssue($issue['id'], $revision, auth()->id(), '(a)');
+        Storage::disk('local')->put('question-bank-worker/recovery.json', json_encode([[
+            'source_id' => $this->source->id, 'revision' => $revision, 'page' => $issue['origins'][0]['page'],
+            'label' => '(A).', 'content' => ['text' => 'Simplify 1 + 2.'],
+        ]], JSON_THROW_ON_ERROR));
+
+        $this->artisan('question-bank:import-local-drafts', [
+            'manifest' => 'recovery.json', '--reviewer' => (string) auth()->id(), '--apply' => true,
+        ])->expectsOutputToContain('already has a correction draft')->assertFailed();
+        $this->assertSame('needs_manual', QuestionCorrection::sole()->status);
+    }
+
     public function test_sidebar_starter_review_badge_excludes_the_correction_queue(): void
     {
         $url = '/api/admin/question-reviews';

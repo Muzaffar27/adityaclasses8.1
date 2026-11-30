@@ -14,7 +14,10 @@ class QuestionCorrectionService
 {
     public function available(): bool { return Schema::hasTable('question_corrections'); }
 
-    public function createFromLessonSource(int $sourceId, int $revision, int $page, string $label, array $content, int $reviewer, array $localCropHashes = []): QuestionReview
+    public function createFromLessonSource(
+        int $sourceId, int $revision, int $page, string $label, array $content, int $reviewer,
+        array $localCropHashes = [], bool $checkOpenDrafts = false,
+    ): QuestionReview
     {
         $content = $this->validateContent($content);
         $diagrams = $localCropHashes ? ['diagrams' => $this->localSourceCrops($localCropHashes)] : [];
@@ -22,7 +25,7 @@ class QuestionCorrectionService
         $normalise = fn (string $value) => mb_strtolower(rtrim(preg_replace('/\s+/u', '', $value), '.'));
         abort_if($normalise($label) === '', 422, 'Enter the question number or label from the PDF.');
 
-        return DB::transaction(function () use ($sourceId, $revision, $page, $label, $content, $reviewer, $normalise, $diagrams) {
+        return DB::transaction(function () use ($sourceId, $revision, $page, $label, $content, $reviewer, $normalise, $diagrams, $checkOpenDrafts) {
             $source = LessonQuestionSource::whereKey($sourceId)->lockForUpdate()->firstOrFail();
             abort_unless($source->revision === $revision && in_array($source->status, ['processed', 'processed_with_issues'], true),
                 409, 'This PDF changed or is still processing. Reopen the lesson before saving.');
@@ -38,13 +41,25 @@ class QuestionCorrectionService
                 $page, $normalise($label)], JSON_THROW_ON_ERROR));
             $existing = QuestionCorrection::find($id);
             if ($existing) {
-                abort_unless($existing->corrected_content === $content + $diagrams, 409, 'A question already uses this page and label. Reopen it to edit.');
+                abort_unless($existing->corrected_content === ($content + $diagrams), 409, 'A question already uses this page and label. Reopen it to edit.');
                 return QuestionReview::findOrFail($existing->replacement_id);
             }
             foreach (app(QuestionReviewService::class)->currentQuestions([$source->id]) as $question) {
                 foreach ($question['origins'] as $origin) {
                     abort_if($origin['source_id'] === $source->id && $origin['page'] === $page && $normalise($origin['label']) === $normalise($label),
                         409, 'This question is already in the bank. Open it to review or correct it.');
+                }
+            }
+            if ($checkOpenDrafts) {
+                $openDrafts = QuestionCorrection::whereIn('status', ['needs_manual', 'queued'])->get(['original', 'sources']);
+                foreach ($openDrafts as $draft) {
+                    $origin = collect($draft->original['origins'] ?? [])->firstWhere('source_id', $source->id);
+                    if (!$origin || $origin['page'] !== $page || $normalise($origin['label']) !== $normalise($label)) {
+                        continue;
+                    }
+                    $snapshot = collect($draft->sources)->firstWhere('id', $source->id);
+                    abort_if($snapshot && $snapshot['source_sha256'] === $source->source_sha256 && $snapshot['pdf_path'] === $source->pdf_path,
+                        409, 'This PDF question already has a correction draft. Reopen it to edit.');
                 }
             }
 

@@ -59,7 +59,8 @@ class ImportLocalQuestionDrafts extends Command
         try {
             foreach ($drafts as $draft) {
                 $corrections->createFromLessonSource((int) $draft['source_id'], (int) $draft['revision'],
-                    (int) $draft['page'], $draft['label'], $draft['content'], (int) $reviewerId, $draft['crops'] ?? []);
+                    (int) $draft['page'], $draft['label'], $draft['content'], (int) $reviewerId,
+                    $draft['crops'] ?? [], checkOpenDrafts: true);
                 $count++;
             }
             $apply ? DB::commit() : DB::rollBack();
