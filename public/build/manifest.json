@@ -1,6 +1,6 @@
 {
-  "_packagePricing-HJU3Ar2W.js": {
-    "file": "assets/packagePricing-HJU3Ar2W.js",
+  "_packagePricing-CK1aSmC_.js": {
+    "file": "assets/packagePricing-CK1aSmC_.js",
     "name": "packagePricing"
   },
   "node_modules/pdfjs-dist/build/pdf.mjs": {
@@ -14,7 +14,7 @@
     "src": "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
   },
   "resources/js/app.js": {
-    "file": "assets/app-PY7QAdSR.js",
+    "file": "assets/app-DfyAnm7Y.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -29,14 +29,14 @@
       "resources/js/components/TutorSpace.vue"
     ],
     "css": [
-      "assets/app-D95D2CwK.css"
+      "assets/app-DOxfLQej.css"
     ],
     "assets": [
       "assets/pdf.worker.min-Cpi8b8z3.mjs"
     ]
   },
   "resources/js/components/MyCourse.vue": {
-    "file": "assets/MyCourse-B8aDH6lB.js",
+    "file": "assets/MyCourse-RE95MT_E.js",
     "name": "MyCourse",
     "src": "resources/js/components/MyCourse.vue",
     "isDynamicEntry": true,
@@ -44,37 +44,37 @@
       "resources/js/app.js"
     ],
     "css": [
-      "assets/MyCourse-DWmkFhJX.css"
+      "assets/MyCourse-DU0a0Jy5.css"
     ]
   },
   "resources/js/components/PackageBuilder.vue": {
-    "file": "assets/PackageBuilder-DcUAgpi3.js",
+    "file": "assets/PackageBuilder-V_g-Z2UU.js",
     "name": "PackageBuilder",
     "src": "resources/js/components/PackageBuilder.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_packagePricing-HJU3Ar2W.js"
+      "_packagePricing-CK1aSmC_.js"
     ],
     "css": [
-      "assets/PackageBuilder-D8Z8Vkt2.css"
+      "assets/PackageBuilder-CIZ4Otyk.css"
     ]
   },
   "resources/js/components/PackagePage.vue": {
-    "file": "assets/PackagePage-jM8H9CTb.js",
+    "file": "assets/PackagePage-CG8k9QRj.js",
     "name": "PackagePage",
     "src": "resources/js/components/PackagePage.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_packagePricing-HJU3Ar2W.js"
+      "_packagePricing-CK1aSmC_.js"
     ],
     "css": [
-      "assets/PackagePage-DRV894li.css"
+      "assets/PackagePage-BKfgzSYZ.css"
     ]
   },
   "resources/js/components/Profile.vue": {
-    "file": "assets/Profile-DDunh3rA.js",
+    "file": "assets/Profile-BrOSzN4D.js",
     "name": "Profile",
     "src": "resources/js/components/Profile.vue",
     "isDynamicEntry": true,
@@ -86,7 +86,7 @@
     ]
   },
   "resources/js/components/StudentManagement.vue": {
-    "file": "assets/StudentManagement-DgM9s65A.js",
+    "file": "assets/StudentManagement-BETRkmHQ.js",
     "name": "StudentManagement",
     "src": "resources/js/components/StudentManagement.vue",
     "isDynamicEntry": true,
@@ -98,14 +98,14 @@
     ]
   },
   "resources/js/components/TutorSpace.vue": {
-    "file": "assets/TutorSpace-8TeV61Ed.js",
+    "file": "assets/TutorSpace-CxMsG4nE.js",
     "name": "TutorSpace",
     "src": "resources/js/components/TutorSpace.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
       "resources/js/components/PackageBuilder.vue",
-      "_packagePricing-HJU3Ar2W.js",
+      "_packagePricing-CK1aSmC_.js",
       "resources/js/components/StudentManagement.vue"
     ],
     "dynamicImports": [
@@ -116,7 +116,7 @@
     ]
   },
   "resources/js/components/tutor/RegistrationPage.vue": {
-    "file": "assets/RegistrationPage-DuJVANqt.js",
+    "file": "assets/RegistrationPage-CxutnkZc.js",
     "name": "RegistrationPage",
     "src": "resources/js/components/tutor/RegistrationPage.vue",
     "isDynamicEntry": true,
@@ -126,7 +126,7 @@
     ]
   },
   "resources/js/components/tutor/RegistrationPanel.vue": {
-    "file": "assets/RegistrationPanel-BG8xwk8n.js",
+    "file": "assets/RegistrationPanel-aLs9Up-I.js",
     "name": "RegistrationPanel",
     "src": "resources/js/components/tutor/RegistrationPanel.vue",
     "isDynamicEntry": true,
