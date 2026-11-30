@@ -67,4 +67,14 @@ class QuestionCorrectionController extends Controller
         $review = $service->correct($id, $input['revision'], $input['content'], $request->user()->id, $input['approve'] ?? false);
         return response()->json(['id' => $review->id, 'status' => $review->status]);
     }
+
+    public function createFromLessonSource(Request $request, int $source, QuestionCorrectionService $service)
+    {
+        $this->authorizeStaff($request, $service);
+        $input = $request->validate(['revision' => 'required|integer|min:1', 'page' => 'required|integer|min:1|max:10000',
+            'label' => 'required|string|max:80', 'content' => 'required|array']);
+        $review = $service->createFromLessonSource($source, $input['revision'], $input['page'], $input['label'],
+            $input['content'], $request->user()->id);
+        return response()->json(['id' => $review->id, 'status' => $review->status]);
+    }
 }

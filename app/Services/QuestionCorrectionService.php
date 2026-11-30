@@ -14,6 +14,51 @@ class QuestionCorrectionService
 {
     public function available(): bool { return Schema::hasTable('question_corrections'); }
 
+    public function createFromLessonSource(int $sourceId, int $revision, int $page, string $label, array $content, int $reviewer): QuestionReview
+    {
+        $content = $this->validateContent($content);
+        $label = trim($label);
+        $normalise = fn (string $value) => mb_strtolower(rtrim(preg_replace('/\s+/u', '', $value), '.'));
+        abort_if($normalise($label) === '', 422, 'Enter the question number or label from the PDF.');
+
+        return DB::transaction(function () use ($sourceId, $revision, $page, $label, $content, $reviewer, $normalise) {
+            $source = LessonQuestionSource::whereKey($sourceId)->lockForUpdate()->firstOrFail();
+            abort_unless($source->revision === $revision && in_array($source->status, ['processed', 'processed_with_issues'], true),
+                409, 'This PDF changed or is still processing. Reopen the lesson before saving.');
+            $lesson = Lesson::findOrFail($source->lesson_id);
+            $field = LessonQuestionBankService::FIELDS[$source->slot] ?? null;
+            $path = Storage::disk('local')->path($source->pdf_path);
+            abort_unless($field && $lesson->is_active && $lesson->{$field} === $source->pdf_path
+                && $lesson->topic === $source->topic && (int) $lesson->grade_id === (int) $source->grade_id
+                && (int) $lesson->subject_id === (int) $source->subject_id && is_file($path)
+                && hash_equals($source->source_sha256 ?? '', hash_file('sha256', $path)), 409, 'This PDF is no longer current.');
+
+            $id = hash('sha256', json_encode(['lesson-source-draft', $source->id, $source->pdf_path, $source->source_sha256,
+                $page, $normalise($label)], JSON_THROW_ON_ERROR));
+            $existing = QuestionCorrection::find($id);
+            if ($existing) {
+                abort_unless($existing->corrected_content === $content, 409, 'A question already uses this page and label. Reopen it to edit.');
+                return QuestionReview::findOrFail($existing->replacement_id);
+            }
+            foreach (app(QuestionReviewService::class)->currentQuestions([$source->id]) as $question) {
+                foreach ($question['origins'] as $origin) {
+                    abort_if($origin['source_id'] === $source->id && $origin['page'] === $page && $normalise($origin['label']) === $normalise($label),
+                        409, 'This question is already in the bank. Open it to review or correct it.');
+                }
+            }
+
+            $origin = ['source_id' => $source->id, 'lesson_id' => $lesson->id, 'lesson_title' => $lesson->title,
+                'topic' => $lesson->topic, 'slot' => $source->slot, 'page' => $page, 'label' => $label];
+            $original = ['id' => $id, 'grade_id' => $source->grade_id, 'subject_id' => $source->subject_id,
+                'content' => [], 'origins' => [$origin]];
+            $review = QuestionReview::create($original + ['status' => 'needs_correction', 'reviewer_id' => $reviewer, 'rejected_at' => now()]);
+            QuestionCorrection::create(['question_id' => $id, 'status' => 'needs_manual', 'flagged_by' => $reviewer,
+                'flagged_at' => now(), 'original' => $original,
+                'sources' => [$source->only(['id', 'source_sha256', 'revision', 'lesson_id', 'slot', 'pdf_path', 'grade_id', 'subject_id', 'topic'])]]);
+            return $this->correct($id, $review->refresh()->revision, $content, $reviewer);
+        }, 3);
+    }
+
     public function draftFromExtractionIssue(string $id, int $revision, int $reviewer, ?string $label, ?int $sourceId = null): QuestionCorrection
     {
         abort_unless($this->available(), 503, 'Question correction setup is pending.');
@@ -132,12 +177,17 @@ class QuestionCorrectionService
         return DB::transaction(function () use ($id, $revision, $content, $reviewer, $approve) {
             $issue = QuestionCorrection::whereKey($id)->lockForUpdate()->firstOrFail();
             $original = QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
+            // Preserve original figures; no arbitrary asset paths can be submitted by an editor.
+            $content += array_intersect_key($issue->original['content'], ['diagrams' => true]);
+            if ($approve && $issue->status === 'resolved' && $content === $issue->corrected_content) {
+                $saved = QuestionReview::find($issue->replacement_id);
+                abort_unless($saved?->status === 'approved' && $saved->content === $content, 409, 'This approved correction changed.');
+                return $saved;
+            }
             abort_unless($original->revision === $revision && in_array($issue->status, ['queued', 'needs_manual', 'review_needed'], true), 409, 'This correction changed or is processing. Reload it.');
             LessonQuestionSource::whereIn('id', array_column($issue->sources, 'id'))->orderBy('id')->lockForUpdate()->get();
             $origins = $this->validOrigins($issue);
             abort_unless($origins, 409, 'This source changed or is processing. Review its current extraction.');
-            // Preserve original figures; no arbitrary asset paths can be submitted by an editor.
-            $content += array_intersect_key($issue->original['content'], ['diagrams' => true]);
             if ($approve && $content === $issue->corrected_content) {
                 $saved = QuestionReview::find($issue->replacement_id);
                 abort_unless($saved && $saved->content === $content, 409, 'The saved correction changed. Reload it.');

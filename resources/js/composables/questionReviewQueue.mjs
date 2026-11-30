@@ -5,7 +5,7 @@ export function createQuestionReviewQueue({ api, storage, key }) {
     const fingerprint = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
     function valid(job) {
         if (!job || !Number.isInteger(job.sourceId) || job.sourceId < 1) return false;
-        if (job.kind === 'flag') return fingerprint(job.questionId) && Number.isInteger(job.revision) && job.revision > 0;
+        if (job.kind === 'flag' || job.kind === 'approve-question') return fingerprint(job.questionId) && Number.isInteger(job.revision) && job.revision > 0;
         return job.kind === 'approve' && fingerprint(job.snapshot) && Array.isArray(job.questionIds) && job.questionIds.length > 0 && job.questionIds.length <= 5000 && job.questionIds.every(fingerprint);
     }
     let restored = [];
@@ -14,11 +14,20 @@ export function createQuestionReviewQueue({ api, storage, key }) {
     const result = shallowRef(null);
     const pending = computed(() => jobs.value.filter(job => job.status !== 'failed'));
     const failures = computed(() => jobs.value.filter(job => job.status === 'failed'));
-    const hiddenIds = computed(() => new Set(pending.value.flatMap(job => job.kind === 'flag' ? [job.questionId] : job.questionIds)));
+    const hiddenIds = computed(() => new Set(pending.value.flatMap(job => job.questionId ? [job.questionId] : job.questionIds)));
     const flaggedIds = computed(() => new Set(jobs.value.filter(job => job.kind === 'flag').map(job => job.questionId)));
     let running = false;
     function persist() { try { storage.setItem(key, JSON.stringify(jobs.value)); } catch { /* Pending decisions also remain in memory. */ } }
     async function run(job) {
+        if (job.kind === 'approve-question') {
+            if (job.content) {
+                const { data: flag } = await api.post(`/admin/question-reviews/${job.questionId}/flag`, { revision: job.revision });
+                const { data } = await api.put(`/admin/question-corrections/${job.questionId}`, { revision: flag.revision, content: job.content, approve: true });
+                return data;
+            }
+            const { data } = await api.put(`/admin/question-reviews/${job.questionId}`, { approved: true, revision: job.revision });
+            return data;
+        }
         if (job.kind === 'flag') {
             const { data } = await api.post(`/admin/question-reviews/${job.questionId}/flag`, { revision: job.revision, source_id: job.sourceId, reason: job.reason });
             // Only our acknowledged flags can update an already captured approval snapshot.
@@ -59,7 +68,7 @@ export function createQuestionReviewQueue({ api, storage, key }) {
     }
     function enqueue(decision) {
         if (!valid(decision)) throw new Error('The review decision is incomplete. Reload this PDF.');
-        if (jobs.value.some(job => job.kind === decision.kind && (job.kind === 'flag' ? job.questionId === decision.questionId : job.sourceId === decision.sourceId))) return false;
+        if (jobs.value.some(job => job.kind === decision.kind && (job.questionId ? job.questionId === decision.questionId : job.sourceId === decision.sourceId))) return false;
         jobs.value.push({ ...JSON.parse(JSON.stringify(decision)), id: globalThis.crypto.randomUUID(), status: 'queued', error: '' });
         persist(); void drain(); return true;
     }

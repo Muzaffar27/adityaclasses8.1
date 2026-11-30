@@ -8,6 +8,51 @@ class StarterQuestionReviewService
 {
     public const TARGET = 5;
 
+    public function lessonShortlists(array $current, Collection $reviews, Collection $corrections, array $sources): array
+    {
+        $reviews = $reviews->keyBy('id');
+        $candidates = [];
+        foreach ($current as $id => $question) {
+            $priority = match ($reviews->get($id)?->status ?? 'pending') {
+                'approved' => 0,
+                'needs_correction' => 1,
+                'pending', 'review_again' => isset($question['correction_of']) ? 1 : 2,
+                default => null,
+            };
+            if ($priority === null) continue;
+            foreach ($question['origins'] as $origin) {
+                $candidates[$origin['lesson_id']][$id] = $priority;
+            }
+        }
+        foreach ($corrections as $correction) {
+            if (!in_array($correction->status, ['needs_manual', 'review_needed', 'queued'], true)
+                || trim($correction->original['content']['text'] ?? '') === ''
+                || isset($current[$correction->question_id]) || isset($current[$correction->replacement_id ?? ''])) continue;
+            foreach ($correction->sources as $snapshot) {
+                $source = $sources[$snapshot['id']] ?? null;
+                if ($source && $source->pdf_path === $snapshot['pdf_path'] && $source->source_sha256 === $snapshot['source_sha256']
+                    && $source->topic === ($correction->original['origins'][0]['topic'] ?? null)
+                    && $source->grade_id === (int) $correction->original['grade_id']
+                    && $source->subject_id === (int) $correction->original['subject_id']) {
+                    $candidates[$source->lesson_id][$correction->question_id] = 1;
+                }
+            }
+        }
+
+        $shortlists = [];
+        foreach ($candidates as $lessonId => $questions) {
+            ksort($questions);
+            asort($questions, SORT_NUMERIC);
+            $selected = array_slice($questions, 0, self::TARGET, true);
+            $shortlists[$lessonId] = [
+                'available' => count($selected),
+                'approved' => count(array_filter($selected, fn ($priority) => $priority === 0)),
+                'ids' => array_values(array_filter(array_keys($selected), fn ($id) => isset($current[$id]))),
+            ];
+        }
+        return $shortlists;
+    }
+
     public function select(array $current, Collection $reviews, iterable $lessons = [], iterable $issues = [],
         iterable $corrections = [], array $currentSources = []): array
     {

@@ -140,6 +140,17 @@ class QuestionReviewService
         return [$this->synchronize($sources), $withIssues ? $this->currentExtractionIssues($sources) : [], $this->sourcesById($sources)];
     }
 
+    public function lessonReviewQueue(int $lessonId): array
+    {
+        $ids = LessonQuestionSource::where('lesson_id', $lessonId)->pluck('id')->all();
+        $sources = $this->currentSources($ids);
+        $current = $this->currentQuestions($ids, $sources);
+        foreach ($current as $id => $question) {
+            QuestionReview::firstOrCreate(['id' => $id], $question + ['status' => 'pending']);
+        }
+        return [$current, $this->currentExtractionIssues($sources), $this->sourcesById($sources)];
+    }
+
     public function reviewCountSnapshot(): array
     {
         $sources = $this->currentSources(verifyFiles: false);

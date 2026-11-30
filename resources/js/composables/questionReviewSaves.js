@@ -6,7 +6,7 @@ export function useQuestionReviewSaves() {
     const tokenId = (localStorage.getItem('auth_token') || '').split('|')[0];
     const key = `question-review-saves:${tokenId}`;
     if (!queues.has(key)) {
-        const guardedApi = Object.fromEntries(['get', 'post'].map(method => [method, (...args) => {
+        const guardedApi = Object.fromEntries(['get', 'post', 'put'].map(method => [method, (...args) => {
             if ((localStorage.getItem('auth_token') || '').split('|')[0] !== tokenId) throw new Error('The signed-in session changed. Review these changes again.');
             return api[method](...args);
         }]));

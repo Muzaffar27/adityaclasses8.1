@@ -122,7 +122,7 @@ async function renderPages() {
             }
         }
         loading.value = false;
-        emit('ready', props.url);
+        emit('ready', props.url, pageCount.value);
     } catch (loadError) {
         if (version !== renderVersion) return;
         console.error('PDF rendering failed:', loadError);

@@ -137,6 +137,59 @@ class QuestionReviewTest extends TestCase
         $this->getJson('/api/admin/question-reviews?review_scope=all')->assertJsonPath('total', 15);
     }
 
+    public function test_starter_lesson_tiles_show_metadata_and_open_only_the_selected_lesson(): void
+    {
+        $this->pdfBatch(8);
+        $emptyLesson = Lesson::create(['grade_id' => $this->lesson->grade_id, 'subject_id' => $this->lesson->subject_id,
+            'topic' => $this->lesson->topic, 'title' => 'Comparing &amp; ordering fractions', 'is_active' => true]);
+        $before = QuestionReview::count();
+        $endpoint = '/api/admin/question-reviews?review_scope=starter&starter_view=';
+        $overview = $this->getJson($endpoint . 'overview')->assertOk()->assertJsonCount(0, 'data')->json();
+        $tiles = collect($overview['lessons'])->keyBy('id');
+        $this->assertSame(5, $tiles[$this->lesson->id]['starter_available']);
+        $this->assertSame(0, $tiles[$this->lesson->id]['starter_approved']);
+        $this->assertSame(0, $tiles[$emptyLesson->id]['starter_available']);
+        $this->assertSame('Comparing & ordering fractions', $tiles[$emptyLesson->id]['title']);
+        $this->assertSame($before, QuestionReview::count());
+
+        $url = $endpoint . 'lesson&lesson_id=' . $this->lesson->id;
+        $questions = $this->getJson($url)->assertOk()->assertJsonCount(5, 'data')->json('data');
+        $first = $questions[0];
+        $this->putJson('/api/admin/question-reviews/' . $first['id'], ['approved' => true, 'revision' => $first['revision']])->assertOk();
+        $reviewed = $this->getJson($url)->assertOk()->assertJsonCount(5, 'data')->json();
+        $this->assertSame('approved', collect($reviewed['data'])->firstWhere('id', $first['id'])['status']);
+        $reviewedTiles = collect($reviewed['lessons'])->keyBy('id');
+        $this->assertSame(1, $reviewedTiles[$this->lesson->id]['starter_approved']);
+        foreach (array_slice($questions, 1) as $item) {
+            $this->putJson('/api/admin/question-reviews/' . $item['id'], ['approved' => true, 'revision' => $item['revision']])->assertOk();
+        }
+        $approvedTiles = collect($this->getJson($endpoint . 'overview')->assertOk()->json('lessons'))->keyBy('id');
+        $this->assertSame(5, $approvedTiles[$this->lesson->id]['starter_approved']);
+        $this->getJson($endpoint . 'lesson&lesson_id=' . $emptyLesson->id)->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_staff_can_save_a_source_linked_question_without_an_extraction_issue(): void
+    {
+        $url = '/api/admin/question-corrections/lesson-sources/' . $this->source->id;
+        $input = ['revision' => $this->source->revision, 'page' => 1, 'label' => '2(a)', 'content' => ['text' => 'Add 1/4 and 1/2.']];
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->postJson($url, $input)->assertForbidden();
+        Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
+        $this->postJson($url, array_replace($input, ['revision' => $this->source->revision + 1]))->assertConflict();
+        $this->postJson($url, array_replace($input, ['label' => '1']))->assertConflict();
+        $this->postJson($url, array_replace($input, ['content' => ['text' => '']]))->assertUnprocessable();
+        $this->assertSame(0, QuestionCorrection::count());
+        $created = $this->postJson($url, $input)->assertOk()->assertJsonPath('status', 'pending')->json('id');
+        $this->postJson($url, array_replace($input, ['label' => ' 2 (A). ']))->assertOk()->assertJsonPath('id', $created);
+        $this->postJson($url, array_replace($input, ['content' => ['text' => 'Different question.']]))->assertConflict();
+        $this->assertSame(1, QuestionCorrection::count());
+        $this->getJson('/api/admin/question-reviews?starter_view=lesson&lesson_id=' . $this->lesson->id)
+            ->assertOk()->assertJsonPath('lessons.0.starter_available', 2)->assertJsonPath('lesson_sources.0.id', $this->source->id)
+            ->assertJsonFragment(['id' => $created, 'status' => 'pending']);
+        $approved = app(QuestionReviewService::class)->approvedQuestions($this->lesson->grade_id, $this->lesson->subject_id);
+        $this->assertNotContains($created, array_column($approved, 'id'));
+    }
+
     public function test_flagged_starter_questions_are_not_automatically_replaced(): void
     {
         $this->pdfBatch(20);
@@ -263,6 +316,12 @@ class QuestionReviewTest extends TestCase
         $this->assertSame('resolved', QuestionCorrection::sole()->status);
         $this->assertSame($original, QuestionReview::findOrFail($this->fingerprint)->content);
         $this->assertSame('32 and 36', QuestionReview::findOrFail($response->json('id'))->content['text']);
+        $retryRevision = $this->postJson('/api/admin/question-reviews/' . $this->fingerprint . '/flag', ['revision' => 1])
+            ->assertOk()->json('revision');
+        $this->putJson('/api/admin/question-corrections/' . $this->fingerprint, [
+            'revision' => $retryRevision, 'content' => ['text' => '32 and 36'], 'approve' => true,
+        ])->assertOk()->assertJsonPath('id', $response->json('id'));
+        $this->assertSame(2, QuestionReview::count());
         $this->getJson('/api/admin/question-corrections')->assertJsonPath('total', 0);
         $this->assertCount(1, app(QuestionReviewService::class)->approvedQuestions($this->lesson->grade_id, $this->lesson->subject_id));
     }

@@ -83,3 +83,29 @@ test('a malformed journal cannot fall back to approving a whole PDF', async () =
     assert.equal(queue.jobs.value.length, 0);
     assert.throws(() => queue.enqueue({ ...approval, questionIds: [] }), /incomplete/);
 });
+
+test('individual approvals advance immediately and edited approvals are retryable', async () => {
+    const calls = [], journal = storage();
+    let shouldFail = true;
+    const queue = createQuestionReviewQueue({ key: 'test', storage: journal, api: {
+        post: async (url, body) => { calls.push({ url, body }); return { data: { revision: 2 } }; },
+        put: async (url, body) => {
+            calls.push({ url, body });
+            if (body.content && shouldFail) throw Error('offline');
+            return { data: { status: 'approved' } };
+        },
+    } });
+    const decision = { kind: 'approve-question', sourceId: 1, revision: 1 };
+    const content = { text: 'Corrected question' };
+    queue.enqueue({ ...decision, questionId: id('a') });
+    queue.enqueue({ ...decision, questionId: id('b'), content });
+    assert.deepEqual([...queue.hiddenIds.value], [id('a'), id('b')]);
+    await until(() => queue.failures.value.length === 1);
+    assert.deepEqual(calls[0].body, { approved: true, revision: 1 });
+    assert.equal(queue.hiddenIds.value.has(id('b')), false);
+    shouldFail = false;
+    queue.retry(queue.failures.value[0].id);
+    await until(() => queue.jobs.value.length === 0);
+    assert.deepEqual(calls.at(-1).body, { revision: 2, content, approve: true });
+    assert.deepEqual(JSON.parse(journal.getItem()), []);
+});

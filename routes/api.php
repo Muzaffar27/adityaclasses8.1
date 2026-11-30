@@ -184,6 +184,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/admin/question-corrections', [\App\Http\Controllers\QuestionCorrectionController::class, 'index']);
     Route::post('/admin/question-reviews/{id}/flag', [\App\Http\Controllers\QuestionCorrectionController::class, 'flag']);
     Route::put('/admin/question-corrections/{id}', [\App\Http\Controllers\QuestionCorrectionController::class, 'correct']);
+    Route::post('/admin/question-corrections/lesson-sources/{source}', [\App\Http\Controllers\QuestionCorrectionController::class, 'createFromLessonSource'])->whereNumber('source');
     Route::get('/admin/question-reviews/pdfs', [\App\Http\Controllers\QuestionReviewController::class, 'pdfs']);
     Route::get('/admin/question-reviews/pdfs/{source}', [\App\Http\Controllers\QuestionReviewController::class, 'pdf'])->whereNumber('source');
     Route::post('/admin/question-reviews/pdfs/{source}/approve', [\App\Http\Controllers\QuestionReviewController::class, 'approvePdf'])->whereNumber('source');
