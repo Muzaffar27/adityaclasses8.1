@@ -47,6 +47,7 @@ export function subjectTermPrice(pkg, item, term) {
 }
 
 export function termPrice(pkg, term) {
+    if (pkg.whole_package) return discountPrice(pkg[term.key + '_price'], 0);
     if (!(pkg.items || []).some(item => item[term.key + '_price'] != null)) return legacyTermPrice(pkg, term);
     const details = Object.values(itemTermDetails(pkg, term));
     const sum = key => Math.round(details.reduce((total, price) => total + price[key], 0) * 100) / 100;

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Package;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PackageController extends Controller
 {
@@ -21,6 +22,9 @@ class PackageController extends Controller
             'name' => 'required|string',
             'grade_id' => 'required|exists:grades,id',
             'subject_id' => 'nullable|exists:subjects,id',
+            'whole_package' => 'sometimes|boolean',
+            'group_in_my_courses' => 'sometimes|boolean',
+            'my_courses_group_name' => 'nullable|string|max:100',
             'base_price' => 'required|numeric|min:0',
             'three_month_price' => 'required|numeric|min:0',
             'six_month_price' => 'required|numeric|min:0',
@@ -58,10 +62,26 @@ class PackageController extends Controller
     {
         return DB::transaction(function () use ($package, $data) {
             $items = $data['items'];
+            $wholePackage = (bool) ($data['whole_package'] ?? $package->whole_package);
+            if ($wholePackage) {
+                validator($data, [
+                    'three_month_price' => 'required|numeric|decimal:0,2|min:0|max:99999999.99',
+                    'six_month_price' => 'required|numeric|decimal:0,2|min:0|max:99999999.99',
+                    'twelve_month_price' => 'required|numeric|decimal:0,2|min:0|max:99999999.99',
+                ])->validate();
+                if ((array_key_exists('subject_id', $data) ? $data['subject_id'] : $package->subject_id) !== null) {
+                    throw ValidationException::withMessages(['subject_id' => 'Choose No main subject to sell all included subjects together.']);
+                }
+                $scopes = collect($items)->flatMap(fn ($item) => collect($item['subjects'])
+                    ->map(fn ($subject) => ($item['grade_id'] ?? $data['grade_id']).':'.$subject));
+                if ($scopes->duplicates()->isNotEmpty()) {
+                    throw ValidationException::withMessages(['items' => 'Include each subject only once per grade.']);
+                }
+            }
             $existing = $package->exists ? $package->items()->get() : collect();
             unset($data['items']);
             foreach (['three_month', 'six_month', 'twelve_month'] as $term) {
-                $data[$term.'_discount_percent'] = $data[$term.'_discount_percent'] ?? 0;
+                $data[$term.'_discount_percent'] = $wholePackage ? 0 : ($data[$term.'_discount_percent'] ?? 0);
             }
             $data['total_price'] = $data['base_price'] + array_sum(array_column($items, 'price'));
             $package->fill($data)->save();
@@ -74,7 +94,7 @@ class PackageController extends Controller
                     foreach (['three_month', 'six_month', 'twelve_month'] as $term) {
                         foreach (['_price', '_discount_percent'] as $suffix) {
                             $field = $term.$suffix;
-                            $pricing[$field] = array_key_exists($field, $item) ? $item[$field] : $previous?->{$field};
+                            $pricing[$field] = $wholePackage ? null : (array_key_exists($field, $item) ? $item[$field] : $previous?->{$field});
                         }
                     }
                     $package->items()->create(array_merge([

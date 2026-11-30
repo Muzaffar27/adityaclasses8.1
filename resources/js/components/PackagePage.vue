@@ -1,7 +1,7 @@
 <template>
     <Layout title="Store">
         <div class="store-page">
-            <p class="store-description">Choose your subjects and a term for each. Prices include the applicable discounts.</p>
+            <p class="store-description">Choose a subject or package and select an access term.</p>
 
             <div v-if="loading" class="store-state" role="status"><Loader /><p>Loading your packages...</p></div>
             <div v-else-if="loadError" class="store-state" role="alert">
@@ -68,7 +68,23 @@
                             <h2>{{ selectedPackage.name }}</h2>
                         </header>
 
-                        <section class="store-card" aria-labelledby="subjects-heading">
+                        <section v-if="selectedPackage.whole_package" class="store-card" aria-labelledby="package-term-heading">
+                            <div class="section-heading"><h3 id="package-term-heading">Package access</h3></div>
+                            <ul class="included-subjects">
+                                <li v-for="item in selectedPackage.items" :key="item.id">
+                                    {{ item.subject?.name || 'Subject' }}<small v-if="item.grade_id && item.grade_id !== selectedPackage.grade_id"> &middot; {{ getGradeName(item.grade_id) }}</small>
+                                </li>
+                            </ul>
+                            <div class="item-term-options" role="group" aria-label="Package access term">
+                                <button v-for="term in durationOptions" :key="term.months" type="button"
+                                    :disabled="buttonLoad" :aria-pressed="packageDuration === term.months"
+                                    :class="{ active: packageDuration === term.months }" @click="packageDuration = term.months">
+                                    <span>{{ term.months }} months</span>
+                                    <strong>{{ money(termPrice(selectedPackage, term).final) }}</strong>
+                                </button>
+                            </div>
+                        </section>
+                        <section v-else class="store-card" aria-labelledby="subjects-heading">
                             <div class="section-heading"><h3 id="subjects-heading">Subjects and access</h3>
                                 <button type="button" class="text-button" :disabled="buttonLoad" @click="selectAllSubjects">Select all</button>
                             </div>
@@ -99,7 +115,8 @@
 
                     <aside class="order-summary store-card" aria-labelledby="summary-heading">
                         <h3 id="summary-heading">Your selection</h3>
-                        <div v-if="selectedItemIds.length" class="summary-items">
+                        <p v-if="selectedPackage.whole_package" class="selection-hint">{{ selectedPackage.name }} &middot; {{ packageDuration }} months access</p>
+                        <div v-else-if="selectedItemIds.length" class="summary-items">
                             <div v-for="item in selectedItems" :key="item.id">
                                 <span>{{ item.subject?.name || 'Subject' }}<small>{{ durationForItem(item) }} months access</small></span>
                                 <span class="selection-price">
@@ -111,10 +128,10 @@
                         <p v-else class="selection-hint">Select at least one subject to see your total.</p>
                         <div class="checkout-actions">
                         <div class="summary-total" aria-live="polite" aria-atomic="true">
-                            <span>{{ selectedItemIds.length ? 'Total' : 'No subjects selected' }}</span>
-                            <strong v-if="selectedItemIds.length">{{ money(dynamicTotal) }}</strong>
+                            <span>{{ canRequest ? 'Total' : 'No subjects selected' }}</span>
+                            <strong v-if="canRequest">{{ money(dynamicTotal) }}</strong>
                         </div>
-                        <button class="button is-primary request-button" :disabled="buttonLoad || !selectedItemIds.length" @click="submitRequest">
+                        <button class="button is-primary request-button" :disabled="buttonLoad || !canRequest" @click="submitRequest">
                             {{ buttonLoad ? 'Sending request...' : 'Request access' }}
                         </button>
                         </div>
@@ -131,7 +148,7 @@ import { useRoute } from 'vue-router'
 import { CheckIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 import Layout from './common/Layout.vue'
 import api from "../api"
-import { packageTerms, subjectTermPrice, itemTermPrices } from "../utils/packagePricing.mjs"
+import { packageTerms, subjectTermPrice, itemTermPrices, termPrice } from "../utils/packagePricing.mjs"
 import { useCacheStore } from "../stores/cache"
 
 import { storeToRefs } from "pinia"
@@ -152,6 +169,10 @@ const selectedSubjectId = ref(null)
 const browseMode = computed(() => selectedSubjectId.value === null ? 'bundle' : 'subject')
 const selectedItemIds = ref([])
 const itemDurations = ref({})
+const packageDuration = ref(3)
+const canRequest = computed(() => selectedPackage.value?.whole_package
+    ? Boolean(selectedPackage.value.items?.length)
+    : selectedItemIds.value.length > 0)
 const excludedSubjects = ['mechanics', 'statistics 1', 'statistics 2']
 const durationOptions = packageTerms
 
@@ -228,6 +249,9 @@ function selectAllSubjects() { selectedItemIds.value = (selectedPackage.value?.i
 
 const dynamicTotal = computed(() => {
     if (!selectedPackage.value || !selectedPackage.value.items) return 0;
+    if (selectedPackage.value.whole_package) {
+        return termPrice(selectedPackage.value, durationOptions.find(term => term.months === packageDuration.value)).final;
+    }
 
     return selectedPackage.value.items
         .filter(item => selectedItemIds.value.includes(item.id))
@@ -272,6 +296,7 @@ function selectBundle(bundle) {
 // select package
 function selectPackage(pkg) {
     selectedPackage.value = pkg
+    packageDuration.value = 3
     itemDurations.value = {}
     selectedItemIds.value = (pkg.items || []).map(item => item.id)
 }
@@ -309,9 +334,7 @@ async function fetchAllPackagesForGrade() {
 
 async function submitRequest() {
     if (!selectedPackage.value) return
-    const selectedItems = selectedPackage.value.items.filter(item => selectedItemIds.value.includes(item.id))
-
-    if (!selectedItems.length) {
+    if (!canRequest.value) {
         await showAlert({
             title: "Select a Subject",
             message: "Please select at least one subject before requesting access.",
@@ -319,7 +342,10 @@ async function submitRequest() {
         return
     }
 
-    const payload = selectedItems.map(item => ({
+    const whole = selectedPackage.value.whole_package
+    const payload = whole
+        ? { package_id: selectedPackage.value.id, duration_months: packageDuration.value }
+        : selectedItems.value.map(item => ({
         package_id: selectedPackage.value.id,
         package_item_id: item.id,
         subject_id: item.subject_id || item.subject?.id,
@@ -329,7 +355,7 @@ async function submitRequest() {
     }))
     buttonLoad.value = true
     try {
-        const req = await api.post('/lesson-access/request', payload)
+        const req = await api.post(whole ? '/package-access/request' : '/lesson-access/request', payload)
         if (req.data.message) {
             await showAlert({
                 title: "Request Sent",
@@ -482,6 +508,9 @@ watch(gradeId, fetchAllPackagesForGrade)
 .section-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .section-heading h3, .order-summary h3 { color: #e2e8f0; font-size: .85rem; font-weight: 600; }
 .text-button { background: none; border: none; color: #a5b4fc; font: inherit; font-size: .72rem; margin-left: auto; cursor: pointer; min-height: 44px; padding: 4px; }
+.included-subjects { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
+.included-subjects li { max-width: 100%; overflow-wrap: anywhere; border-radius: 7px; padding: 5px 9px; background: #252b46; color: #e0e7ff; font-size: .78rem; }
+.included-subjects small { color: #c0c9ed; }
 .subject-items { display: grid; }
 .subject-item { display: grid; grid-template-columns: minmax(140px,1fr) minmax(0,1.8fr); align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid rgba(255,255,255,.07); }
 .subject-toggle { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; min-height: 44px; }

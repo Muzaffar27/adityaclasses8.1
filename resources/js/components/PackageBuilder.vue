@@ -75,6 +75,43 @@
 
             </div>
 
+            <div v-if="form.subject_id == null" class="package-settings">
+                <fieldset class="course-config">
+                    <legend>Pricing</legend>
+                    <label class="radio">
+                        <input type="radio" :name="'package-pricing-' + (editPackage?.id ?? 'new')"
+                            :checked="form.whole_package" @change="setWholePackage(true)" />
+                        <span><strong>Price subjects as one package</strong><small>One total per term. Students request all subjects together.</small></span>
+                    </label>
+                    <label class="radio">
+                        <input type="radio" :name="'package-pricing-' + (editPackage?.id ?? 'new')"
+                            :checked="!form.whole_package" @change="setWholePackage(false)" />
+                        <span><strong>Price each subject separately</strong><small>Students pick their subjects and a term for each.</small></span>
+                    </label>
+                </fieldset>
+
+                <fieldset v-if="wholePackage" class="course-config">
+                    <legend>My Courses display</legend>
+                    <label class="radio">
+                        <input type="radio" :name="'my-courses-display-' + (editPackage?.id ?? 'new')"
+                            v-model="form.group_in_my_courses" :value="true" />
+                        <span><strong>Show one package first</strong><small>Students open the package, then pick a subject.</small></span>
+                    </label>
+                    <label class="radio">
+                        <input type="radio" :name="'my-courses-display-' + (editPackage?.id ?? 'new')"
+                            v-model="form.group_in_my_courses" :value="false" />
+                        <span><strong>Show each subject separately</strong><small>Students open each subject directly.</small></span>
+                    </label>
+                    <label v-if="form.group_in_my_courses" class="group-name-field">
+                        <span>
+                            <span class="custom-label">Name students will see</span>
+                        </span>
+                        <input v-model.trim="form.my_courses_group_name" class="input custom-input" maxlength="100"
+                            :placeholder="form.name || 'Optional'" />
+                    </label>
+                </fieldset>
+            </div>
+
             <div class="section-title subject-title">
                 📚 Subject Details
             </div>
@@ -120,9 +157,7 @@
                 📋 Package Contents
             </div>
 
-            <div style="flex:1;">
-                <label class="custom-label">Click a subject to edit its term prices and discounts.</label>
-            </div>
+            <p v-if="!wholePackage" class="pricing-help">Click a subject to edit its term prices and discounts.</p>
             <!-- =========================
                  ITEMS LIST
                  ========================= -->
@@ -157,13 +192,20 @@
             </div>
 
             <div class="section-title price-title">
-                Price Details<span v-if="pricingItem"> - {{ pricingSubjectName }}</span>
+                {{ wholePackage ? 'Package prices' : 'Price Details' }}<span v-if="!wholePackage && pricingItem"> - {{ pricingSubjectName }}</span>
+            </div>
+            <div v-if="wholePackage" class="duration-price-fields mt-2">
+                <div v-for="term in packageTerms" :key="term.months" class="term-price-card">
+                    <label class="custom-label" :for="term.key + '-package-price'">{{ term.label }} total (Rs)</label>
+                    <input :id="term.key + '-package-price'" v-model.number="wholeTermPrices[term.key]"
+                        class="input custom-input" type="number" min="0" step="0.01" />
+                </div>
             </div>
 
-            <p v-if="pricingItem" class="pricing-help">Prices and discounts below apply only to {{ pricingSubjectName }}. Select another subject above to edit its prices.</p>
-            <p v-else class="pricing-help">Add a subject to Package Contents to set its prices and discounts.</p>
+            <p v-if="!wholePackage && pricingItem" class="pricing-help">Prices and discounts below apply only to {{ pricingSubjectName }}. Select another subject above to edit its prices.</p>
+            <p v-else-if="!wholePackage" class="pricing-help">Add a subject to Package Contents to set its prices and discounts.</p>
             <!-- TERM PRICES -->
-            <div v-if="pricingItem" class="total-bar mt-2">
+            <div v-if="!wholePackage && pricingItem" class="total-bar mt-2">
                 <div class="duration-price-fields">
                     <div v-for="term in packageTerms" :key="term.months" class="term-price-card">
                         <label class="custom-label" :for="term.key + '-price'">{{ term.label }} - price (Rs)</label>
@@ -193,7 +235,7 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
 import api from "../api";
-import { packageTerms, subjectTermPrice } from "../utils/packagePricing.mjs";
+import { packageTerms, subjectTermPrice, termPrice } from "../utils/packagePricing.mjs";
 import { useCacheStore } from "../stores/cache";
 import { storeToRefs } from "pinia";
 import { showAlert } from "../composables/dialog";
@@ -222,6 +264,9 @@ const form = ref({
     name: "",
     grade_id: null,     // ✔ MAIN PACKAGE GRADE
     subject_id: null,   // ✔ MAIN PACKAGE SUBJECT
+    whole_package: true,
+    group_in_my_courses: true,
+    my_courses_group_name: '',
     base_price: 0,
     three_month_price: 0,
     six_month_price: 0,
@@ -231,6 +276,19 @@ const form = ref({
     twelve_month_discount_percent: 0,
     items: []
 });
+
+const wholeTermPrices = ref({});
+const wholePackage = computed(() => form.value.subject_id == null && form.value.whole_package);
+
+function setWholePackage(value) {
+    if (value && !props.editPackage?.whole_package && Object.keys(wholeTermPrices.value).length === 0) {
+        const current = pricingPackage();
+        for (const term of packageTerms) {
+            wholeTermPrices.value[term.key] = termPrice(current, term).final;
+        }
+    }
+    form.value.whole_package = value;
+}
 
 const newItem = ref({
     price: 0,
@@ -328,7 +386,17 @@ function resetItem() {
    SUBMIT
    ========================= */
 async function submit() {
-    if (form.value.items.some(item => packageTerms.some(term => {
+    const payload = { ...form.value, whole_package: wholePackage.value };
+    for (const term of packageTerms) {
+        const key = term.key + '_price';
+        const value = wholePackage.value ? wholeTermPrices.value[term.key] : payload[key];
+        if (wholePackage.value && (value == null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0)) {
+            await showAlert('Enter a total price for each package term.');
+            return;
+        }
+        payload[key] = value === '' || value == null ? 0 : value;
+    }
+    if (!wholePackage.value && form.value.items.some(item => packageTerms.some(term => {
         const price = item[term.key + '_price'];
         const discount = item[term.key + '_discount_percent'];
         return (price != null && (!Number.isFinite(Number(price)) || Number(price) < 0))
@@ -341,10 +409,10 @@ async function submit() {
 
     try {
         if (isEdit.value) {
-            const res = await api.put(`/packages/update/${props.editPackage.id}`, form.value);
+            const res = await api.put(`/packages/update/${props.editPackage.id}`, payload);
             emit("saved", res.data);
         } else {
-            const res = await api.post("/packages/store", form.value);
+            const res = await api.post("/packages/store", payload);
             emit("saved", res.data);
         }
         await showAlert({
@@ -399,14 +467,15 @@ function getGradeName(id) {
    INIT EDIT MODE
    ========================= */
 onMounted(async () => {
-    await cacheStore.fetchAllMetadata();
-
     if (props.editPackage) {
 
         form.value = {
             name: props.editPackage.name,
             grade_id: props.editPackage.grade_id,     // ✔ RESTORED
             subject_id: props.editPackage.subject_id, // ✔ RESTORED
+            whole_package: Boolean(props.editPackage.whole_package),
+            group_in_my_courses: props.editPackage.group_in_my_courses ?? true,
+            my_courses_group_name: props.editPackage.my_courses_group_name ?? '',
             base_price: props.editPackage.base_price,
             three_month_price: Number(props.editPackage.three_month_price ?? props.editPackage.total_price ?? 0),
             six_month_price: Number(props.editPackage.six_month_price ?? 0),
@@ -426,12 +495,83 @@ onMounted(async () => {
                 type: "subject"
             });
         });
+        if (props.editPackage.whole_package) {
+            for (const term of packageTerms) wholeTermPrices.value[term.key] = form.value[term.key + '_price'];
+        }
         if (form.value.items.length) pricingIndex.value = 0;
     }
+
+    await cacheStore.fetchAllMetadata();
 });
 </script>
 
 <style scoped>
+.package-settings {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+    gap: 12px 22px;
+    margin: 4px 0 12px;
+    padding: 11px 12px;
+    border: 1px solid #414c70;
+    border-radius: 13px;
+    background: linear-gradient(140deg, #222941 0%, #1b2030 62%);
+}
+.course-config { min-width: 0; margin: 0; padding: 0; border: 0; }
+.course-config legend {
+    margin-bottom: 4px;
+    padding: 0 0 0 8px;
+    border-left: 3px solid #919dff;
+    color: #f1f4ff;
+    font-size: .85rem;
+    font-weight: 700;
+}
+.course-config .radio {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin: 2px 0 0;
+    padding: 3px 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #e2e8f0;
+    cursor: pointer;
+}
+.course-config .radio:hover { background: #29314b; }
+.course-config .radio:has(input:checked) {
+    border-color: #707ccc;
+    background: #30385d;
+    color: #fff;
+}
+.course-config .radio:has(input:focus-visible) { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.course-config .radio > span { display: block; min-width: 0; }
+.course-config input[type="radio"] { flex: 0 0 auto; accent-color: #a3acff; }
+.course-config strong { display: block; color: inherit; font-size: .82rem; line-height: 1.25; }
+.course-config small { display: block; margin-top: 2px; color: #c1cbe5; font-size: .73rem; line-height: 1.25; }
+.group-name-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: center;
+    gap: 8px;
+    max-width: 430px;
+    margin-top: 6px;
+    padding: 3px 0 0 6px;
+    border-top: 1px solid #3b4566;
+}
+.group-name-field .custom-label { color: #e0e6f9; font-weight: 600; }
+.group-name-field .input {
+    min-width: 0;
+    min-height: 44px;
+    border-color: #4b587f;
+    border-radius: 8px;
+    background: #171d2e;
+    color: #f5f7ff;
+}
+.group-name-field .input::placeholder { color: #a4b0d1; }
+.group-name-field .input:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+@media (max-width: 600px) {
+    .group-name-field .input { font-size: 16px; }
+}
 .pricing-help { color: #cbd5e1; font-size: 0.8rem; margin-bottom: 0.75rem; }
 .term-price-card { min-width: 0; padding: 12px; border: 1px solid #64748b; border-radius: 8px; }
 .term-final { color: #cbd5e1; font-size: 0.85rem; }
