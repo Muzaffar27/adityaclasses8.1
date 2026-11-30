@@ -62,6 +62,36 @@ class QuestionReviewTest extends TestCase
 
     private function queue(): void { $this->getJson('/api/admin/question-reviews')->assertOk(); }
 
+    public function test_local_draft_import_preserves_verified_source_crops_and_can_be_retried(): void
+    {
+        $disk = Storage::disk('local');
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a02cAAAAASUVORK5CYII=');
+        $hash = hash('sha256', $png);
+        $path = "structured/diagrams/{$hash}.png";
+        $disk->put($path, $png);
+        $draft = [
+            'source_id' => $this->source->id, 'revision' => $this->source->revision,
+            'page' => 2, 'label' => '2(a)', 'content' => ['text' => 'Find the unknown length.'], 'crops' => [$hash],
+        ];
+        $manifest = 'recovery.json';
+        $disk->put("question-bank-worker/{$manifest}", json_encode([$draft], JSON_THROW_ON_ERROR));
+        $args = ['manifest' => $manifest, '--reviewer' => (string) auth()->id()];
+
+        $this->artisan('question-bank:import-local-drafts', $args)->assertSuccessful();
+        $this->assertNull(QuestionCorrection::first());
+        $this->artisan('question-bank:import-local-drafts', $args + ['--apply' => true])->assertSuccessful();
+        $this->artisan('question-bank:import-local-drafts', $args + ['--apply' => true])->assertSuccessful();
+
+        $replacement = QuestionReview::findOrFail(QuestionCorrection::sole()->replacement_id);
+        $this->assertSame('pending', $replacement->status);
+        $this->assertSame([$path], array_column($replacement->content['diagrams'], 'path'));
+        $this->assertArrayHasKey($replacement->id, app(QuestionReviewService::class)->currentQuestions());
+
+        $disk->put($path, 'changed');
+        $this->artisan('question-bank:import-local-drafts', $args + ['--apply' => true])->assertFailed();
+        $this->assertSame(1, QuestionCorrection::count());
+    }
+
     public function test_sidebar_starter_review_badge_excludes_the_correction_queue(): void
     {
         $url = '/api/admin/question-reviews';

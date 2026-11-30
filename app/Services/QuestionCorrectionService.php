@@ -14,14 +14,15 @@ class QuestionCorrectionService
 {
     public function available(): bool { return Schema::hasTable('question_corrections'); }
 
-    public function createFromLessonSource(int $sourceId, int $revision, int $page, string $label, array $content, int $reviewer): QuestionReview
+    public function createFromLessonSource(int $sourceId, int $revision, int $page, string $label, array $content, int $reviewer, array $localCropHashes = []): QuestionReview
     {
         $content = $this->validateContent($content);
+        $diagrams = $localCropHashes ? ['diagrams' => $this->localSourceCrops($localCropHashes)] : [];
         $label = trim($label);
         $normalise = fn (string $value) => mb_strtolower(rtrim(preg_replace('/\s+/u', '', $value), '.'));
         abort_if($normalise($label) === '', 422, 'Enter the question number or label from the PDF.');
 
-        return DB::transaction(function () use ($sourceId, $revision, $page, $label, $content, $reviewer, $normalise) {
+        return DB::transaction(function () use ($sourceId, $revision, $page, $label, $content, $reviewer, $normalise, $diagrams) {
             $source = LessonQuestionSource::whereKey($sourceId)->lockForUpdate()->firstOrFail();
             abort_unless($source->revision === $revision && in_array($source->status, ['processed', 'processed_with_issues'], true),
                 409, 'This PDF changed or is still processing. Reopen the lesson before saving.');
@@ -37,7 +38,7 @@ class QuestionCorrectionService
                 $page, $normalise($label)], JSON_THROW_ON_ERROR));
             $existing = QuestionCorrection::find($id);
             if ($existing) {
-                abort_unless($existing->corrected_content === $content, 409, 'A question already uses this page and label. Reopen it to edit.');
+                abort_unless($existing->corrected_content === $content + $diagrams, 409, 'A question already uses this page and label. Reopen it to edit.');
                 return QuestionReview::findOrFail($existing->replacement_id);
             }
             foreach (app(QuestionReviewService::class)->currentQuestions([$source->id]) as $question) {
@@ -50,13 +51,31 @@ class QuestionCorrectionService
             $origin = ['source_id' => $source->id, 'lesson_id' => $lesson->id, 'lesson_title' => $lesson->title,
                 'topic' => $lesson->topic, 'slot' => $source->slot, 'page' => $page, 'label' => $label];
             $original = ['id' => $id, 'grade_id' => $source->grade_id, 'subject_id' => $source->subject_id,
-                'content' => [], 'origins' => [$origin]];
+                'content' => $diagrams, 'origins' => [$origin]];
             $review = QuestionReview::create($original + ['status' => 'needs_correction', 'reviewer_id' => $reviewer, 'rejected_at' => now()]);
             QuestionCorrection::create(['question_id' => $id, 'status' => 'needs_manual', 'flagged_by' => $reviewer,
                 'flagged_at' => now(), 'original' => $original,
                 'sources' => [$source->only(['id', 'source_sha256', 'revision', 'lesson_id', 'slot', 'pdf_path', 'grade_id', 'subject_id', 'topic'])]]);
             return $this->correct($id, $review->refresh()->revision, $content, $reviewer);
         }, 3);
+    }
+
+    private function localSourceCrops(array $hashes): array
+    {
+        abort_unless(app()->environment(['local', 'testing']) && array_is_list($hashes) && count($hashes) <= 12,
+            422, 'Local drafts accept up to 12 source crops.');
+        $disk = Storage::disk('local');
+        return array_map(function ($hash) use ($disk) {
+            abort_unless(is_string($hash) && preg_match('/^[a-f0-9]{64}$/D', $hash), 422, 'Invalid source crop hash.');
+            $path = "structured/diagrams/{$hash}.png";
+            $file = $disk->path($path);
+            abort_unless(is_file($file) && is_readable($file) && hash_equals($hash, hash_file('sha256', $file)),
+                422, 'A source crop is missing or has changed.');
+            $size = @getimagesize($file);
+            abort_unless($size && $size[2] === IMAGETYPE_PNG && $size[0] > 0 && $size[1] > 0,
+                422, 'A source crop is not a PNG.');
+            return ['sha256' => $hash, 'path' => $path, 'width' => $size[0], 'height' => $size[1]];
+        }, $hashes);
     }
 
     public function draftFromExtractionIssue(string $id, int $revision, int $reviewer, ?string $label, ?int $sourceId = null): QuestionCorrection
