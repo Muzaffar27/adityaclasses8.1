@@ -10,6 +10,7 @@ use App\Models\QuestionReview;
 use App\Services\QuestionReviewService;
 use App\Services\QuestionCorrectionService;
 use App\Services\StarterQuestionReviewService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Storage;
 
 class QuestionReviewController extends Controller
 {
-    private const COUNTS_CACHE_KEY = 'question-review.badge-counts.v1';
+    private const COUNTS_CACHE_KEY = 'question-review.badge-counts.v3';
     private const COUNTS_TTL_SECONDS = 30;
 
     private function authorizeStaff(Request $request): void
@@ -33,13 +34,10 @@ class QuestionReviewController extends Controller
         if ($request->boolean('refresh')) Cache::forget(self::COUNTS_CACHE_KEY);
         $counts = Cache::remember(self::COUNTS_CACHE_KEY, self::COUNTS_TTL_SECONDS, function () use ($service, $starter) {
             [$current, $sources] = $service->reviewCountSnapshot();
-            $reviews = QuestionReview::whereIn('id', array_keys($current))->get(['id', 'status'])->keyBy('id');
-            foreach (array_keys($current) as $id) {
-                $reviews[$id] ??= new QuestionReview(['id' => $id, 'status' => 'pending']);
-            }
+            $reviews = QuestionReview::whereIn('id', array_keys($current))->get(['id', 'status']);
             $corrections = $this->openCorrections();
-            $selection = $starter->select($current, $reviews, corrections: $corrections, currentSources: $sources);
-            return $this->notificationCounts($current, $reviews, $corrections, $selection);
+            $shortlists = $starter->lessonShortlists($current, $reviews, $corrections, $sources);
+            return $this->notificationCounts($shortlists, $this->reviewLessons()->get());
         });
         return response()->json(['notification_counts' => $counts]);
     }
@@ -85,11 +83,10 @@ class QuestionReviewController extends Controller
             ?? $issues->first(fn ($issue) => in_array($issue['coverage']['audit_hint'], ['question_markers_found', 'exercise_heading_found'], true))
             ?? $issues->first()) : null;
         $corrections = $this->openCorrections();
-        $lessons = Lesson::where('is_active', true)->whereNotNull('topic')->whereRaw("TRIM(topic) <> ''")
-            ->orderBy('title')->get(['id', 'title', 'grade_id', 'subject_id', 'topic', 'question_pdf_path', 'question_pdf_2_path']);
+        $lessons = $this->reviewLessons()->orderBy('title')->get();
         $starter = app(StarterQuestionReviewService::class);
         $selection = $starter->select($current, $reviews, $lessons, $allIssues, $corrections, $currentSources);
-        $shortlists = $starterView ? $starter->lessonShortlists($current, $reviews, $corrections, $currentSources) : [];
+        $shortlists = $starter->lessonShortlists($current, $reviews, $corrections, $currentSources);
         $needsRecovery = $lessonView && ($shortlists[$filters['lesson_id']]['available'] ?? 0) < StarterQuestionReviewService::TARGET;
         $recovery = $needsRecovery ? $issues->map(fn ($issue) => [
             'id' => $issue['id'], 'kind' => $issue['status'], ...$issue['origins'][0], 'rect' => $issue['coverage']['rect'],
@@ -101,7 +98,7 @@ class QuestionReviewController extends Controller
                 $lesson->title = html_entity_decode($lesson->title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             }
         }
-        $notificationCounts = $lessonView ? null : $this->notificationCounts($current, $reviews, $corrections, $selection);
+        $notificationCounts = $lessonView ? null : $this->notificationCounts($shortlists, $lessons);
         if ($notificationCounts !== null) Cache::put(self::COUNTS_CACHE_KEY, $notificationCounts, self::COUNTS_TTL_SECONDS);
         if ($overview) {
             return response()->json(['data' => [], 'total' => 0, 'last_page' => 1,
@@ -193,13 +190,21 @@ class QuestionReviewController extends Controller
             : collect();
     }
 
-    private function notificationCounts(array $current, Collection $reviews, Collection $corrections, array $selection): array
+    private function reviewLessons(): Builder
     {
-        $correctionIds = $corrections->pluck('question_id')->merge($corrections->pluck('replacement_id'))->filter()->unique();
+        return Lesson::where('is_active', true)->whereNotNull('topic')->whereRaw("TRIM(topic) <> ''")
+            ->select(['id', 'title', 'grade_id', 'subject_id', 'topic', 'question_pdf_path', 'question_pdf_2_path']);
+    }
+
+    private function notificationCounts(array $shortlists, Collection $lessons): array
+    {
         return [
-            'important' => $selection['remaining'],
-            'optional' => $reviews->filter(fn ($row) => isset($current[$row->id]))
-                ->whereIn('status', ['pending', 'review_again'])->whereNotIn('id', $selection['ids'])->whereNotIn('id', $correctionIds)->count(),
+            'pending_lessons' => $lessons->filter(function (Lesson $lesson) use ($shortlists) {
+                $shortlist = $shortlists[$lesson->id] ?? null;
+                return ($lesson->has_question_pdf || $lesson->has_question_pdf_2) && $shortlist
+                    && $shortlist['available'] >= StarterQuestionReviewService::TARGET
+                    && $shortlist['approved'] < StarterQuestionReviewService::TARGET;
+            })->count(),
         ];
     }
 

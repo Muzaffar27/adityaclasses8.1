@@ -63,6 +63,28 @@ test('other API offline behavior remains unchanged', async () => {
     assert.deepEqual(await response, {privateCachedRecord: true});
 });
 
+test('question review never falls back to stale counts or cached private PDFs', async () => {
+    const paths = ['/api/admin/question-reviews?starter_view=overview', '/api/admin/question-reviews/counts',
+        '/api/admin/question-reviews/pdfs/12', '/api/admin/question-corrections'];
+    const removed = [];
+    const listeners = worker({caches: {
+        keys: async () => [version+'-runtime'],
+        match: async () => ({stale: true}),
+        open: async () => ({
+            keys: async () => [...paths, '/logo.png'].map(path => ({url: 'https://example.test'+path})),
+            delete: async request => {removed.push(new URL(request.url).pathname);},
+        }),
+    }});
+    for (const path of paths) {
+        let response;
+        listeners.get('fetch')({request: {method: 'GET', mode: 'cors', url: 'https://example.test'+path}, respondWith: promise => {response = promise;}});
+        await assert.rejects(response, /offline/);
+    }
+    let activated;
+    listeners.get('activate')({waitUntil: promise => {activated = promise;}});
+    assert.deepEqual(await activated.then(() => removed), paths.map(path => path.split('?')[0]));
+});
+
 test('saved papers and diagrams never return another account cached data offline', async () => {
     const listeners = worker();
     for (const path of ['/api/test-papers/attention', '/api/test-papers?page=2', '/api/test-papers/paper-id', '/api/test-papers/paper-id/diagrams/hash', '/api/admin/test-papers']) {

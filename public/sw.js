@@ -55,6 +55,7 @@ function isPrivateApiPath(pathname) {
     return /^\/api\/admin\/registrations(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/automatic-test-papers(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/question-answer-keys(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/question-(?:reviews|corrections)(?:\/|$)/.test(pathname)
         || /^\/api\/(?:admin\/)?test-papers(?:\/|$)/.test(pathname);
 }
 
@@ -67,7 +68,7 @@ self.addEventListener("fetch", (event) => {
 
     const url = new URL(request.url);
 
-    // Registrations and saved papers/diagrams contain private account data.
+    // Staff review, registrations and saved papers/diagrams contain private data.
     // Never fall back to a cached response, including after a user signs out.
     if (url.origin === self.location.origin && isPrivateApiPath(url.pathname)) {
         event.respondWith(fetch(request, { cache: "no-store" }));

@@ -24,10 +24,10 @@
                 <label>Question status
                     <select v-model="tileFilter" aria-label="Question status">
                         <option value="">All statuses</option>
-                        <option value="red">Write questions</option>
-                        <option value="amber">Approve only</option>
-                        <option value="green">Already approved</option>
-                        <option value="black">Questions not uploaded</option>
+                        <option value="red">Issues</option>
+                        <option value="amber">Pending</option>
+                        <option value="green">Approved</option>
+                        <option value="black">No PDF</option>
                     </select>
                 </label>
             </div>
@@ -231,7 +231,7 @@ const QuestionDiagrams = defineAsyncComponent(() => import('./QuestionDiagrams.v
 const diagramsReady = ref(false);
 const items = ref([]), counts = ref({}), grades = ref([]), subjects = ref([]), lessons = ref([]);
 const grade = ref(''), subject = ref(''), lesson = ref(''), status = ref('pending');
-const tileFilter = ref('');
+const tileFilter = ref('amber');
 const reviewScope = ref('starter'), reviewSelection = ref(null), topic = ref('');
 const starterLessonOpen = ref(false);
 const lessonEditor = ref(null), lessonSources = ref([]), suggestedPage = ref(null), recoveryCandidates = ref([]);
@@ -369,28 +369,22 @@ async function load(silent = false, correctionChanged = false) {
             suggestedPage.value = data.suggested_page;
             recoveryCandidates.value = data.recovery_candidates || [];
         }
-        const firstOverview = showStarterTiles.value && !reviewSelection.value;
         reviewSelection.value = data.selection || null;
         items.value = showQueuedApprovals(data.data);
-        counts.value = data.counts; grades.value = data.grades; subjects.value = data.subjects; lessons.value = data.lessons;
+        counts.value = data.counts;
+        grades.value = [...data.grades].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+        subjects.value = data.subjects;
+        lessons.value = data.lessons;
         if (showStarterLesson.value && !lessonReviewReady.value) {
             if (reviewApproved.value) closeSource();
             reviewApproved.value = false;
         } else if (showStarterLesson.value && !lessonComplete.value) {
             reviewApproved.value = true;
         }
-        if (firstOverview) {
-            const gradeIds = new Set(lessons.value.map(item => Number(item.grade_id)));
-            const firstGrade = grades.value.filter(item => gradeIds.has(Number(item.id)))
-                .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))[0];
-            if (firstGrade) {
-                grade.value = firstGrade.id;
-                if (starterSubjects.value.length === 1) subject.value = starterSubjects.value[0].id;
-            }
-        }
         total.value = data.total; lastPage.value = data.last_page;
         const acknowledgement = reviewSaves.result.value;
-        const selectedId = acknowledgement?.job.questionId === previousId ? acknowledgement.data.id || previousId : previousId;
+        const selectedId = acknowledgement && acknowledgement.job.questionId === previousId
+            ? acknowledgement.data.id || previousId : previousId;
         const previousIndex = activeItems.value.findIndex(q => q.id === selectedId);
         index.value = silent && previousIndex >= 0 ? previousIndex : 0;
         if (page.value > lastPage.value) { page.value = lastPage.value; return load(); }

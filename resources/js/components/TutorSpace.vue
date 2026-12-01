@@ -88,7 +88,7 @@ let countSerial = 0, disposed = false, lastCountAt = 0, countRefresh;
 function updateReviewCount(counts) {
     if (!counts) { loadReviewCount(); return; }
     countSerial++;
-    reviewCount.value = counts;
+    reviewCount.value = counts.pending_lessons;
     countsError.value = false;
     countsLoading.value = false;
     lastCountAt = Date.now();
@@ -100,7 +100,7 @@ async function loadReviewCount(refresh = false) {
     try {
         const { data } = await api.get('/admin/question-reviews/counts', { params: refresh === true ? { refresh: 1 } : undefined });
         if (disposed || serial !== countSerial) return;
-        reviewCount.value = data.notification_counts;
+        reviewCount.value = data.notification_counts.pending_lessons;
         countsError.value = false;
         lastCountAt = Date.now();
     } catch {

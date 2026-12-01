@@ -109,27 +109,27 @@ class QuestionReviewTest extends TestCase
         $this->assertSame('needs_manual', QuestionCorrection::sole()->status);
     }
 
-    public function test_sidebar_starter_review_badge_excludes_the_correction_queue(): void
+    public function test_sidebar_badge_excludes_a_lesson_that_needs_more_questions(): void
     {
         $url = '/api/admin/question-reviews';
-        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['important' => 1, 'optional' => 0]);
+        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['pending_lessons' => 0]);
         $this->flagQuestion();
-        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['important' => 0, 'optional' => 0])
+        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['pending_lessons' => 0])
             ->assertJsonPath('counts.corrections', 1);
         $saved = app(QuestionCorrectionService::class)->correct($this->fingerprint, 2, ['text' => 'Corrected question'], auth()->id());
-        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['important' => 0, 'optional' => 0])
+        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['pending_lessons' => 0])
             ->assertJsonPath('counts.corrections', 1);
         $this->putJson('/api/admin/question-reviews/'.$saved->id, ['approved' => true, 'revision' => $saved->revision])->assertOk();
-        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['important' => 0, 'optional' => 0]);
+        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['pending_lessons' => 0]);
     }
 
-    public function test_sidebar_counts_starter_reviews_and_optional_reviews_independent_of_filters(): void
+    public function test_sidebar_counts_pending_lessons_once_and_independent_of_filters(): void
     {
         $this->pdfBatch(10);
         $this->getJson('/api/admin/question-reviews?review_scope=starter')->assertOk()
-            ->assertJsonPath('counts.pending', 5)->assertJsonPath('notification_counts', ['important' => 5, 'optional' => 5]);
+            ->assertJsonPath('counts.pending', 5)->assertJsonPath('notification_counts', ['pending_lessons' => 1]);
         $this->getJson('/api/admin/question-reviews?grade_id=999&topic=Other')->assertOk()
-            ->assertJsonPath('total', 0)->assertJsonPath('notification_counts', ['important' => 5, 'optional' => 5]);
+            ->assertJsonPath('total', 0)->assertJsonPath('notification_counts', ['pending_lessons' => 1]);
     }
 
     public function test_sidebar_does_not_count_questions_that_cannot_be_reviewed(): void
@@ -137,20 +137,22 @@ class QuestionReviewTest extends TestCase
         $this->queue();
         QuestionReview::findOrFail($this->fingerprint)->update(['status' => 'needs_attention']);
         $this->getJson('/api/admin/question-reviews')->assertOk()
-            ->assertJsonPath('notification_counts', ['important' => 0, 'optional' => 0]);
+            ->assertJsonPath('notification_counts', ['pending_lessons' => 0]);
     }
 
     public function test_sidebar_count_endpoint_is_cached_and_does_not_materialize_review_rows(): void
     {
+        $this->pdfBatch(5);
         $url = '/api/admin/question-reviews/counts';
-        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['important' => 1, 'optional' => 0]);
-        $this->assertSame(0, QuestionReview::count());
+        $before = QuestionReview::count();
+        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts', ['pending_lessons' => 1]);
+        $this->assertSame($before, QuestionReview::count());
 
         $path = $this->source->pdf_path;
         Storage::disk('local')->put($path, 'new bytes at the old path');
-        $this->getJson($url . '?refresh=1')->assertOk()->assertJsonPath('notification_counts.important', 1);
-        $this->getJson('/api/admin/question-reviews')->assertOk()->assertJsonPath('notification_counts.important', 0);
-        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts.important', 0);
+        $this->getJson($url . '?refresh=1')->assertOk()->assertJsonPath('notification_counts.pending_lessons', 1);
+        $this->getJson('/api/admin/question-reviews')->assertOk()->assertJsonPath('notification_counts.pending_lessons', 0);
+        $this->getJson($url)->assertOk()->assertJsonPath('notification_counts.pending_lessons', 0);
 
         Sanctum::actingAs(User::factory()->create(['role' => 'student']));
         $this->getJson($url)->assertForbidden();
@@ -191,7 +193,10 @@ class QuestionReviewTest extends TestCase
             'topic' => $this->lesson->topic, 'title' => 'Comparing &amp; ordering fractions', 'is_active' => true]);
         $before = QuestionReview::count();
         $endpoint = '/api/admin/question-reviews?review_scope=starter&starter_view=';
-        $overview = $this->getJson($endpoint . 'overview')->assertOk()->assertJsonCount(0, 'data')->json();
+        $badge = '/api/admin/question-reviews/counts?refresh=1';
+        $this->getJson($badge)->assertOk()->assertJsonPath('notification_counts.pending_lessons', 1);
+        $overview = $this->getJson($endpoint . 'overview')->assertOk()->assertJsonCount(0, 'data')
+            ->assertJsonPath('notification_counts.pending_lessons', 1)->json();
         $tiles = collect($overview['lessons'])->keyBy('id');
         $this->assertSame(5, $tiles[$this->lesson->id]['starter_available']);
         $this->assertSame(0, $tiles[$this->lesson->id]['starter_approved']);
@@ -203,6 +208,7 @@ class QuestionReviewTest extends TestCase
         $questions = $this->getJson($url)->assertOk()->assertJsonCount(5, 'data')->json('data');
         $first = $questions[0];
         $this->putJson('/api/admin/question-reviews/' . $first['id'], ['approved' => true, 'revision' => $first['revision']])->assertOk();
+        $this->getJson($badge)->assertOk()->assertJsonPath('notification_counts.pending_lessons', 1);
         $reviewed = $this->getJson($url)->assertOk()->assertJsonCount(5, 'data')->json();
         $this->assertSame('approved', collect($reviewed['data'])->firstWhere('id', $first['id'])['status']);
         $reviewedTiles = collect($reviewed['lessons'])->keyBy('id');
@@ -210,7 +216,9 @@ class QuestionReviewTest extends TestCase
         foreach (array_slice($questions, 1) as $item) {
             $this->putJson('/api/admin/question-reviews/' . $item['id'], ['approved' => true, 'revision' => $item['revision']])->assertOk();
         }
-        $approvedTiles = collect($this->getJson($endpoint . 'overview')->assertOk()->json('lessons'))->keyBy('id');
+        $this->getJson($badge)->assertOk()->assertJsonPath('notification_counts.pending_lessons', 0);
+        $approvedTiles = collect($this->getJson($endpoint . 'overview')->assertOk()
+            ->assertJsonPath('notification_counts.pending_lessons', 0)->json('lessons'))->keyBy('id');
         $this->assertSame(5, $approvedTiles[$this->lesson->id]['starter_approved']);
         $this->getJson($endpoint . 'lesson&lesson_id=' . $emptyLesson->id)->assertOk()->assertJsonCount(0, 'data');
     }
