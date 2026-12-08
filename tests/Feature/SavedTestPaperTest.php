@@ -401,15 +401,19 @@ class SavedTestPaperTest extends TestCase
             ->assertJsonPath('responses.answers.1.answer', $formattedAnswer)->assertJsonPath('responses.answers.1.working', $formattedWorking);
         $this->travel(10)->seconds();
         $this->postJson("/api/test-papers/$id/submit", ['revision' => 1, 'score' => 100])->assertOk()
-            ->assertJsonPath('status', 'awaiting_review')->assertJsonPath('answering_available', false);
+            ->assertJsonPath('status', 'awaiting_review')->assertJsonPath('answering_available', false)
+            ->assertJsonPath('attempt.duration_seconds', 10);
         $submitted = TestPaperAttempt::sole()->submitted_at->toISOString();
         $this->postJson("/api/test-papers/$id/submit", ['revision' => 1])->assertOk()->assertJsonPath('attempt.submitted_at', $submitted);
         $this->assertNull(TestPaperAttempt::sole()->score); $this->assertNull(TestPaperAttempt::sole()->marked_at);
         $this->assertSame(10, TestPaperAttempt::sole()->duration_seconds);
         $this->assertSame(5, DB::table('test_paper_events')->count());
         $this->getJson('/api/student/dashboard')->assertOk()->assertJsonPath('stats.tests_attempted', 1)->assertJsonPath('stats.average_score', null);
+        $this->getJson('/api/admin/test-papers/timing')->assertForbidden();
         Sanctum::actingAs($this->tutor);
         $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('responses.answers.0.answer', '5/4');
+        $this->getJson('/api/admin/test-papers/timing')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.submissions', 1)->assertJsonPath('data.0.average_seconds', 10);
     }
 
     public function test_stale_tabs_and_late_autosaves_cannot_overwrite_saved_or_submitted_answers(): void

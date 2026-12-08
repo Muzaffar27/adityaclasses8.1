@@ -142,6 +142,7 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::get('/test-papers', [\App\Http\Controllers\TestPaperController::class, 'index']);
     Route::get('/test-papers/attention', [\App\Http\Controllers\TestPaperController::class, 'attention']);
     Route::get('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'adminIndex']);
+    Route::get('/admin/test-papers/timing', [\App\Http\Controllers\TestPaperController::class, 'timing']);
     Route::post('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'store'])->middleware('throttle:10,1,saved-test-paper-create:');
     Route::get('/test-papers/{paper}', [\App\Http\Controllers\TestPaperController::class, 'show'])->whereUuid('paper');
     Route::post('/test-papers/{paper}/start', [\App\Http\Controllers\TestPaperController::class, 'start'])->whereUuid('paper');

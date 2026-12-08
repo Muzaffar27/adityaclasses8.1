@@ -4,6 +4,20 @@
             <header v-if="!viewingPaper" class="page-heading"><div><h1>Test papers</h1><p>{{ staff ? 'Manage automatic topic tests and view saved papers.' : 'Your saved papers stay the same each time you open them.' }}</p><router-link :to="{ name: 'testPaperDemo' }">Try the maths keypad demo</router-link></div><button type="button" :disabled="loading || busy || saving || dirty.size > 0" @click="load">Refresh</button></header>
             <p v-if="error" class="error" role="alert">{{ error }} <button type="button" @click="load">Try again</button></p>
             <p v-if="notice && !viewingPaper" class="notice" role="status">{{ notice }}</p>
+            <details v-if="staff && !viewingPaper" class="activation" @toggle="loadTimingOnOpen">
+                <summary>Average completion time</summary>
+                <p>Time from Start answering to submission, including any breaks.</p>
+                <p v-if="timingLoading" role="status">Loading completion times…</p>
+                <p v-else-if="timingError" class="error" role="alert">{{ timingError }} <button type="button" @click="loadTiming">Retry</button></p>
+                <ul v-else-if="timingRows.length">
+                    <li v-for="row in timingRows" :key="`${row.grade_id}:${row.subject_id}:${row.blueprint}`">
+                        <strong>{{ row.grade }} · {{ row.subject }}</strong>
+                        <template v-if="row.blueprint !== 'three-topics-15-v1'"> ({{ row.blueprint }})</template>
+                        <span> · {{ formatElapsedTime(row.average_seconds) }} average · {{ row.submissions }} {{ row.submissions === 1 ? 'submission' : 'submissions' }}</span>
+                    </li>
+                </ul>
+                <p v-else>No timed student submissions yet.</p>
+            </details>
             <section v-if="staff && !viewingPaper" class="activation" aria-labelledby="automatic-heading">
                 <h2 id="automatic-heading">Automatic topic tests</h2>
                 <div class="fields">
@@ -32,6 +46,9 @@
                     <span class="status-pill">{{ statusLabel(paper.status) }}</span>
                     <button v-if="paper.status === 'available' && paper.answering_available" class="primary-action" type="button" :disabled="busy" @click="startPaper">Start answering</button>
                     <p v-if="paperStatusNote">{{ paperStatusNote }}</p>
+                    <p v-if="paper.attempt?.duration_seconds != null">
+                        Time from start to submission · {{ formatElapsedTime(paper.attempt.duration_seconds) }}
+                    </p>
                 </header>
                 <section v-if="canEdit" ref="savePanel" class="save-panel" aria-label="Answer saving and submission" tabindex="-1">
                     <div class="submission-bar">
@@ -99,6 +116,7 @@ const staff = computed(() => ['tutor', 'admin'].includes(auth.user?.role));
 const students = ref([]), grades = ref([]), subjects = ref([]), papers = ref([]), enrolments = ref([]), paper = ref(null);
 const studentId = ref(''), gradeId = ref(''), subjectId = ref(''), page = ref(1), lastPage = ref(1);
 const loading = ref(false), busy = ref(false), error = ref(''), notice = ref(''), images = ref({}), imageErrors = ref({});
+const timingRows = ref([]), timingLoading = ref(false), timingError = ref('');
 const drafts = ref({}), revision = ref(0), questionPage = ref(1), dirty = ref(new Set()), saving = ref(false), saveError = ref(''), conflict = ref(false), confirmSubmission = ref(false);
 const viewingPaper = computed(() => Boolean(paper.value || route.params.paper));
 const reviewing = computed(() => staff.value && Number(paper.value?.student_id) !== auth.user?.id);
@@ -129,6 +147,27 @@ const statusLabel = status => ({ pending: 'Waiting to prepare', available: 'Read
 const gradeName = id => grades.value.find(g => g.id === id)?.name || 'Grade';
 const subjectName = id => subjects.value.find(s => s.id === id)?.name || 'Subject';
 const message = e => Object.values(e.response?.data?.errors || {}).flat()[0] || e.response?.data?.message || 'Could not load this information. Please try again.';
+function formatElapsedTime(seconds) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds % 3600 / 60);
+    return [hours && `${hours} hr`, minutes && `${minutes} min`, `${seconds % 60} sec`].filter(Boolean).join(' ');
+}
+function loadTimingOnOpen(event) {
+    if (event.target.open) void loadTiming();
+}
+async function loadTiming() {
+    if (timingLoading.value) return;
+    timingLoading.value = true;
+    timingError.value = '';
+    try {
+        const { data } = await api.get('/admin/test-papers/timing');
+        timingRows.value = data.data;
+    } catch (e) {
+        timingError.value = message(e);
+    } finally {
+        timingLoading.value = false;
+    }
+}
 function batchDetail(batch) {
     if (batch.details.message || batch.details.reason) return batch.details.message || batch.details.reason;
     try { const detail = JSON.parse(batch.details.errors.topics[0].replace(/^No paper saved: /, '')); return `${detail.available_unique} distinct approved questions available; 15 needed. ` + detail.topics.map(t => `${t.topic.replace(/^\d+\.\s*/, '')}: ${t.available} available`).join('; '); }

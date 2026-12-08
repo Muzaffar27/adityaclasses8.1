@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\TestPaper;
 use App\Services\SavedTestPaperService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class TestPaperController extends Controller
 {
@@ -66,6 +67,35 @@ class TestPaperController extends Controller
         return response()->json(['total' => $available + $started, 'available_count' => $available, 'started_count' => $started,
             'next' => $next ? ['id' => $next->id, 'status' => $next->status, 'grade' => $next->grade_name, 'subject' => $next->subject_name] : null],
             200, self::PRIVATE_HEADERS);
+    }
+
+    public function timing(Request $request, SavedTestPaperService $service)
+    {
+        $service->staff($request->user());
+        $service->ensureReady();
+
+        $courses = DB::table('test_paper_attempts as attempts')
+            ->join('test_papers as papers', 'papers.id', '=', 'attempts.paper_id')
+            ->join('assessment_batches as batches', 'batches.id', '=', 'papers.batch_id')
+            ->join('users as students', 'students.id', '=', 'batches.student_id')
+            ->join('grades', 'grades.id', '=', 'batches.grade_id')
+            ->join('subjects', 'subjects.id', '=', 'batches.subject_id')
+            ->where('students.role', 'student')
+            ->whereIn('papers.status', ['submitted', 'awaiting_review', 'marked'])
+            ->whereNotNull(['attempts.started_at', 'attempts.submitted_at', 'attempts.duration_seconds'])
+            ->select('batches.grade_id', 'batches.subject_id', 'grades.name as grade', 'subjects.name as subject', 'papers.blueprint')
+            ->selectRaw('COUNT(*) as submissions, AVG(attempts.duration_seconds) as average_seconds')
+            ->groupBy('batches.grade_id', 'batches.subject_id', 'grades.name', 'subjects.name', 'papers.blueprint')
+            ->orderBy('batches.grade_id')->orderBy('subjects.name')->orderBy('papers.blueprint')
+            ->get()
+            ->map(function ($course) {
+                $course->submissions = (int) $course->submissions;
+                $course->average_seconds = (int) round((float) $course->average_seconds);
+
+                return $course;
+            });
+
+        return response()->json(['data' => $courses], 200, self::PRIVATE_HEADERS);
     }
 
     public function show(Request $request, string $paper, SavedTestPaperService $service)

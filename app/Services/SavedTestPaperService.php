@@ -219,7 +219,12 @@ class SavedTestPaperService
         if (DB::transactionLevel() < 1) throw new \LogicException('Submission requires a transaction.');
         abort_unless((int) $paper->batch->student_id === $actor->id, 403);
         $this->transition($paper, $actor, 'submitted');
-        $paper->attempt()->update(['submitted_at' => now(), 'duration_seconds' => $paper->attempt->started_at ? max(0, now()->diffInSeconds($paper->attempt->started_at)) : null]);
+        $submittedAt = now();
+        $startedAt = $paper->attempt->started_at;
+        $paper->attempt()->update([
+            'submitted_at' => $submittedAt,
+            'duration_seconds' => $startedAt ? max(0, $submittedAt->timestamp - $startedAt->timestamp) : null,
+        ]);
         $this->transition($paper, $actor, 'awaiting_review');
         $paper->unsetRelation('attempt');
         return $paper;
@@ -255,7 +260,8 @@ class SavedTestPaperService
             'marking_ready' => $paper->marking_ready, 'answering_available' => $own
                 && Schema::hasTable('test_paper_answers') && in_array($paper->status, ['available', 'started'], true), 'available_at' => $paper->available_at,
             'attempt' => ['id' => $paper->attempt->id, 'started_at' => $paper->attempt->started_at,
-                'submitted_at' => $paper->attempt->submitted_at, 'marked_at' => $paper->attempt->marked_at]];
+                'submitted_at' => $paper->attempt->submitted_at, 'marked_at' => $paper->attempt->marked_at,
+                'duration_seconds' => $paper->attempt->duration_seconds]];
         if ($questions) $result['questions'] = $this->questionsInDisplayOrder($paper)->map(function ($q) use ($paper, $actor) {
             $content = array_intersect_key($q->content, array_flip(['instructions', 'text', 'math', 'diagrams']));
             if (isset($content['diagrams'])) $content['diagrams'] = array_map(fn ($d) => [
