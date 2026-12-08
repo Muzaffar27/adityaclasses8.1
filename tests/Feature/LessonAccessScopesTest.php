@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Grade;
+use App\Models\Lesson;
 use App\Models\LessonAccess;
 use App\Models\Subject;
 use App\Models\User;
@@ -103,5 +104,42 @@ class LessonAccessScopesTest extends TestCase
         $this->getJson('/api/myCourses?grouped=1')->assertExactJson(['courses' => [], 'groups' => []]);
         $this->assertNotNull($own->fresh());
         $this->assertTrue(LessonAccess::active()->whereKey($other->id)->exists());
+    }
+
+    public function test_grade_copy_requires_a_subject_and_only_copies_its_topics(): void
+    {
+        $source = Grade::create(['name' => 'Grade 9']);
+        $destination = Grade::create(['name' => 'Grade 10']);
+        $maths = Subject::create(['name' => 'Maths']);
+        $science = Subject::create(['name' => 'Science']);
+        $lesson = ['grade_id' => $source->id, 'subject_id' => $maths->id, 'topic' => 'Foundations',
+            'title' => 'Part 1', 'part_number' => 1, 'vimeo_url' => 'https://vimeo.com/123', 'lesson_pdf_path' => 'source.pdf'];
+        Lesson::create($lesson);
+        Lesson::create(array_replace($lesson, ['title' => 'Part 2', 'part_number' => 2]));
+        Lesson::create(array_replace($lesson, ['subject_id' => $science->id, 'topic' => 'Lab work']));
+        Lesson::create(array_replace($lesson, ['topic' => 'Existing']));
+        Lesson::create(array_replace($lesson, ['grade_id' => $destination->id, 'topic' => 'Existing', 'title' => 'Keep me']));
+        Lesson::create(array_replace($lesson, ['grade_id' => $destination->id, 'subject_id' => $science->id]));
+        $url = '/api/admin/lessons/copy-grade-topics';
+        $payload = ['source_grade_id' => $source->id, 'subject_id' => $maths->id, 'grade_id' => $destination->id];
+
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->postJson($url, $payload)->assertForbidden();
+        Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
+        $this->postJson($url, ['grade_id' => $destination->id])->assertUnprocessable()
+            ->assertJsonValidationErrors(['source_grade_id', 'subject_id']);
+        $this->postJson($url, array_replace($payload, ['grade_id' => $source->id]))->assertUnprocessable();
+        $this->postJson($url, $payload)->assertCreated()->assertExactJson(['copied' => 1, 'skipped' => 1]);
+        $this->postJson($url, $payload)->assertCreated()->assertExactJson(['copied' => 0, 'skipped' => 2]);
+
+        $copies = Lesson::where('grade_id', $destination->id)->get();
+        $this->assertCount(4, $copies);
+        $this->assertSame('Keep me', $copies->firstWhere('topic', 'Existing')->title);
+        $this->assertCount(2, $copies->where('subject_id', $maths->id)->where('topic', 'Foundations'));
+        $this->assertFalse($copies->contains('topic', 'Lab work'));
+        $copiedLesson = $copies->where('subject_id', $maths->id)->firstWhere('topic', 'Foundations');
+        $this->assertNull($copiedLesson->lesson_pdf_path);
+        $this->assertSame($lesson['vimeo_url'], $copiedLesson->vimeo_url);
+        $this->assertSame(4, Lesson::where('grade_id', $source->id)->count());
     }
 }

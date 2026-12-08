@@ -1,10 +1,7 @@
 <template>
     <!-- HEADER WITH FILTERS -->
     <div class="admin-header">
-        <div>
-            <p class="has-text-grey">Create, edit, and delete lessons</p>
-        </div>
-        <div class="subject-actions mb-4">
+        <div class="subject-actions">
             <button class="button" @click="openSubjectManager">Manage Subjects</button>
             <button class="button is-primary has-text-white" @click="showCreateSubject = true">
                 <span class="icon">
@@ -67,8 +64,8 @@
     </div>
 
     <!-- INFO SECTION WITH TOPIC COUNT -->
-    <div v-if="!loading && filteredLessons.length > 0" class="lesson-summary-row mb-3 has-text-grey is-size-7">
-        <div class="info-stats">
+    <div class="lesson-summary-row mb-3 has-text-grey is-size-7">
+        <div v-if="!loading && filteredLessons.length > 0" class="info-stats">
             <span>📚 <strong>{{ filteredLessons.length }}</strong> lessons</span>
             <span class="mx-2">•</span>
             <span>📑 <strong>{{ totalTopics }}</strong> topics</span>
@@ -80,17 +77,67 @@
                 <span v-if="!selectedGradeName && !selectedSubjectName">All grades & subjects</span>
             </span>
         </div>
-        <button class="button is-primary has-text-white is-small mr-5" @click="createTopic">
-            <span class="icon">
-                <PlusIcon />
-            </span>
-            <span>{{ creating && createMode === 'topic' ? 'Close Form' : 'New Topic' }}</span>
-        </button>
+        <p v-else-if="!loading" class="info-stats">No lessons found for this selection.</p>
+        <div class="lesson-topic-actions">
+            <button type="button" class="copy-topics-button" aria-haspopup="dialog" @click="openGradeCopy">
+                <span class="copy-topics-icon"><DocumentDuplicateIcon aria-hidden="true" /></span>
+                <span>Copy all topics</span>
+                <ChevronRightIcon class="copy-topics-chevron" aria-hidden="true" />
+            </button>
+            <button v-if="!loading && filteredLessons.length > 0" class="button is-primary has-text-white is-small"
+                @click="createTopic">
+                <span class="icon"><PlusIcon /></span>
+                <span>{{ creating && createMode === 'topic' ? 'Close Form' : 'New Topic' }}</span>
+            </button>
+        </div>
     </div>
 
-    <div v-else-if="!loading && filteredLessons.length === 0" class="mb-3 has-text-grey is-size-7">
-        No lessons found for this selection.
-    </div>
+    <createModal :model-value="showGradeCopy" title="Copy all topics"
+        subtitle="Copy a subject's topics from one grade to another."
+        @update:model-value="value => { if (!gradeCopying) showGradeCopy = value; }">
+        <div class="field copy-grade-field copy-grade-source">
+            <label class="label" for="copy-source-grade">Source grade</label>
+            <div class="select is-fullwidth">
+                <select id="copy-source-grade" v-model="sourceGradeId" :disabled="gradeCopying"
+                    @change="onCopySourceGradeChange">
+                    <option :value="null" disabled>Select a grade</option>
+                    <option v-for="grade in cacheStore.grades" :key="grade.id" :value="grade.id">{{ grade.name }}</option>
+                </select>
+            </div>
+        </div>
+        <div class="field">
+            <label class="label" for="copy-source-subject">Target subject</label>
+            <div class="select is-fullwidth">
+                <select id="copy-source-subject" v-model="sourceSubjectId"
+                    :disabled="gradeCopying || !sourceGradeId || !copySourceSubjects.length">
+                    <option :value="null" disabled>Select a subject</option>
+                    <option v-for="subject in copySourceSubjects" :key="subject.id" :value="subject.id">{{ subject.name }}</option>
+                </select>
+            </div>
+            <p v-if="sourceGradeId && !loading && !copySourceSubjects.length" class="help">This grade has no topics to copy.</p>
+        </div>
+        <div class="field copy-grade-field copy-grade-destination">
+            <label class="label" for="copy-destination-grade">Destination grade</label>
+            <div class="select is-fullwidth">
+                <select id="copy-destination-grade" v-model="destinationGradeId" :disabled="gradeCopying || !sourceGradeId">
+                    <option :value="null" disabled>Select a grade</option>
+                    <option v-for="grade in copyDestinationGrades" :key="grade.id" :value="grade.id">
+                        {{ grade.name }}
+                    </option>
+                </select>
+            </div>
+        </div>
+        <p v-if="gradeCopyError" class="help is-danger" role="alert">{{ gradeCopyError }}</p>
+        <template #actions>
+            <div class="copy-grade-actions">
+                <button type="button" class="button" :disabled="gradeCopying" @click="showGradeCopy = false">Cancel</button>
+                <button type="button" class="button is-primary has-text-white" :class="{ 'is-loading': gradeCopying }"
+                    :disabled="!canCopyGradeTopics || gradeCopying" @click="copyGradeTopics">
+                    Copy topics
+                </button>
+            </div>
+        </template>
+    </createModal>
 
     <!-- LOADING STATE -->
     <div v-if="loading" class="has-text-centered py-5">
@@ -434,7 +481,7 @@
 import { ref, computed, nextTick, onMounted } from 'vue';
 import api from '../../api';
 import LessonEditForm from './LessonEditForm.vue';
-import { MagnifyingGlassIcon, PlusIcon } from '@heroicons/vue/24/outline';
+import { ChevronRightIcon, DocumentDuplicateIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/vue/24/outline';
 import { useCacheStore } from '@/stores/cache';
 import Loader from '../common/Loader.vue';
 import createModal from '../common/CreateModal.vue';
@@ -510,6 +557,22 @@ const selectedGradeId = ref(null);
 const selectedSubjectId = ref(null);
 const searchDraft = ref('');
 const appliedSearch = ref('');
+const showGradeCopy = ref(false);
+const sourceGradeId = ref(null);
+const sourceSubjectId = ref(null);
+const destinationGradeId = ref(null);
+const gradeCopying = ref(false);
+const gradeCopyError = ref('');
+const copySourceSubjects = computed(() => {
+    const ids = new Set(allLessons.value
+        .filter(lesson => lesson.grade_id === sourceGradeId.value && lesson.topic?.trim())
+        .map(lesson => lesson.subject_id));
+    return cacheStore.subjects.filter(subject => ids.has(subject.id));
+});
+const copyDestinationGrades = computed(() => cacheStore.grades.filter(grade => grade.id !== sourceGradeId.value));
+const canCopyGradeTopics = computed(() => sourceGradeId.value && destinationGradeId.value
+    && sourceGradeId.value !== destinationGradeId.value
+    && copySourceSubjects.value.some(subject => subject.id === sourceSubjectId.value));
 const pendingResourceUpdate = ref(null);
 const editingLesson = computed(() => allLessons.value.find(lesson => lesson.id === editingId.value) || null);
 const editModalOpen = computed({
@@ -706,6 +769,43 @@ async function saveTopicCopy(group) {
         alert('Failed to copy topic. Please try again.');
     } finally {
         topicCopying.value = false;
+    }
+}
+
+function openGradeCopy() {
+    sourceGradeId.value = selectedGradeId.value;
+    sourceSubjectId.value = copySourceSubjects.value.find(subject => subject.id === selectedSubjectId.value)?.id ?? null;
+    destinationGradeId.value = null;
+    gradeCopyError.value = '';
+    showGradeCopy.value = true;
+}
+
+function onCopySourceGradeChange() {
+    sourceSubjectId.value = null;
+    if (destinationGradeId.value === sourceGradeId.value) destinationGradeId.value = null;
+}
+
+async function copyGradeTopics() {
+    if (!canCopyGradeTopics.value || gradeCopying.value) return;
+
+    gradeCopying.value = true;
+    gradeCopyError.value = '';
+    try {
+        const { data } = await api.post('/admin/lessons/copy-grade-topics', {
+            source_grade_id: sourceGradeId.value,
+            subject_id: sourceSubjectId.value,
+            grade_id: destinationGradeId.value,
+        });
+        showGradeCopy.value = false;
+        await fetchAllLessons();
+        await showAlert({
+            title: 'Grade copy complete',
+            message: `Topics copied: ${data.copied}. Existing topics skipped: ${data.skipped}.`,
+        });
+    } catch (error) {
+        gradeCopyError.value = error.response?.data?.message || 'Could not copy topics. Please try again.';
+    } finally {
+        gradeCopying.value = false;
     }
 }
 
@@ -994,7 +1094,7 @@ onMounted(async () => {
 <style scoped>
 .admin-header {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     margin-bottom: 20px;
     flex-wrap: wrap;
@@ -1005,6 +1105,71 @@ onMounted(async () => {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+}
+
+.copy-topics-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 10px 6px 7px;
+    border: 1px solid #6874be;
+    border-radius: 12px;
+    background: linear-gradient(115deg, #323d73, #232b4a);
+    color: #f0f2ff;
+    font: inherit;
+    font-size: .8125rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.copy-topics-button:hover { background: #3c4886; border-color: #9da9fb; }
+.copy-topics-button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; }
+.copy-topics-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #46538e;
+}
+.copy-topics-icon svg, .copy-topics-chevron { width: 18px; height: 18px; flex-shrink: 0; }
+.copy-topics-chevron { margin-left: auto; color: #bdc7ff; }
+
+.copy-grade-source {
+    --copy-grade-accent: #b3c1ff;
+    --copy-grade-border: #6778be;
+    --copy-grade-surface: #252d4a;
+}
+
+.copy-grade-destination {
+    --copy-grade-accent: #f3cc91;
+    --copy-grade-border: #9e774b;
+    --copy-grade-surface: #342b26;
+}
+
+.copy-grade-field .label { color: var(--copy-grade-accent); }
+.copy-grade-field .select select {
+    background-color: var(--copy-grade-surface);
+    border-color: var(--copy-grade-border);
+}
+.copy-grade-field .select select:focus-visible {
+    outline: 2px solid var(--copy-grade-accent);
+    outline-offset: 2px;
+}
+
+.copy-grade-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: min(100%, 16rem);
+}
+
+.copy-grade-actions .button {
+    width: 100%;
+    min-height: 44px;
+    font-size: .875rem;
 }
 
 .filter-section {
@@ -1226,6 +1391,16 @@ onMounted(async () => {
     flex-wrap: wrap;
 }
 
+.lesson-topic-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.lesson-topic-actions .button { min-height: 44px; }
+
 @media (max-width: 768px) {
     .admin-header {
         flex-direction: column;
@@ -1245,9 +1420,8 @@ onMounted(async () => {
         align-items: stretch;
     }
 
-    .lesson-summary-row .button {
-        width: 100%;
-    }
+    .lesson-summary-row .info-stats, .lesson-topic-actions { width: 100%; }
+    .lesson-topic-actions > * { flex: 1 0 auto; }
 
     .info-stats .mx-2 {
         margin: 0 4px;

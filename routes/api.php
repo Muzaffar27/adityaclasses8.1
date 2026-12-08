@@ -176,6 +176,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/admin/lessons/rename-topic', [LessonController::class, 'renameTopic']);
     Route::post('/admin/lessons/move-topic', [LessonController::class, 'moveTopic']);
     Route::post('/admin/lessons/copy-topic', [LessonController::class, 'copyTopic']);
+    Route::post('/admin/lessons/copy-grade-topics', [LessonController::class, 'copyGradeTopics']);
     Route::post('/admin/lessons/delete-topic', [LessonController::class, 'deleteTopic']);
     Route::post('/admin/lessons/{lesson}/pdf', [LessonController::class, 'uploadPdf']);
     Route::get('/admin/lessons/{lesson}/question-bank', [\App\Http\Controllers\LessonQuestionBankController::class, 'show']);

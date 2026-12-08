@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\Grade;
 use App\Models\Lesson;
 use Illuminate\Http\Request;
 use App\Models\LessonAccess;
@@ -138,6 +139,7 @@ class LessonController extends Controller
 
     public function copyTopic(Request $request)
     {
+        $this->ensureTutor($request);
         $validated = $request->validate([
             'lesson_ids' => 'required|array|min:1',
             'lesson_ids.*' => 'integer|exists:lessons,id',
@@ -153,28 +155,64 @@ class LessonController extends Controller
             ->orderBy('id')
             ->get();
 
-        $copied = DB::transaction(function () use ($lessons, $validated, $topic) {
-            return $lessons->map(function (Lesson $lesson) use ($validated, $topic) {
-                $copy = $lesson->replicate();
-                $copy->grade_id = $validated['grade_id'];
-                $copy->subject_id = $validated['subject_id'];
-                if ($topic) {
-                    $copy->topic = $topic;
-                }
-                $copy->lesson_pdf_path = null;
-                $copy->question_pdf_path = null;
-                $copy->question_pdf_2_path = null;
-                $copy->answer_pdf_path = null;
-                $copy->save();
-
-                return $copy;
-            });
+        DB::transaction(function () use ($lessons, $validated, $topic) {
+            foreach ($lessons as $lesson) {
+                $this->copyLesson($lesson, $validated['grade_id'], $validated['subject_id'], $topic ?: $lesson->topic);
+            }
         });
 
         return response()->json([
             'message' => 'Topic copied',
-            'copied' => $copied->count(),
+            'copied' => $lessons->count(),
         ], 201);
+    }
+
+    public function copyGradeTopics(Request $request)
+    {
+        $this->ensureTutor($request);
+        $data = $request->validate([
+            'source_grade_id' => 'required|integer|exists:grades,id',
+            'subject_id' => 'required|integer|exists:subjects,id',
+            'grade_id' => 'required|integer|exists:grades,id|different:source_grade_id',
+        ]);
+
+        $result = DB::transaction(function () use ($data) {
+            $gradeId = (int) $data['grade_id'];
+            $subjectId = (int) $data['subject_id'];
+            Grade::query()->lockForUpdate()->findOrFail($gradeId);
+            $topicKey = fn (Lesson $lesson) => Str::lower(trim($lesson->topic ?? ''));
+            $destination = Lesson::where('grade_id', $gradeId)->where('subject_id', $subjectId)
+                ->get(['topic'])->keyBy($topicKey);
+            $topics = Lesson::where('grade_id', $data['source_grade_id'])->where('subject_id', $subjectId)
+                ->whereRaw("TRIM(topic) <> ''")
+                ->orderBy('part_number')->orderBy('id')->get()->groupBy($topicKey);
+
+            $copied = 0;
+            $skipped = 0;
+            foreach ($topics as $key => $lessons) {
+                if ($destination->has($key)) {
+                    $skipped++;
+                    continue;
+                }
+                foreach ($lessons as $lesson) {
+                    $this->copyLesson($lesson, $gradeId, $subjectId, $lesson->topic);
+                }
+                $copied++;
+            }
+
+            return ['copied' => $copied, 'skipped' => $skipped];
+        });
+
+        return response()->json($result, 201);
+    }
+
+    private function copyLesson(Lesson $lesson, int $gradeId, int $subjectId, ?string $topic): void
+    {
+        $copy = $lesson->replicate(['lesson_pdf_path', 'question_pdf_path', 'question_pdf_2_path', 'answer_pdf_path']);
+        $copy->grade_id = $gradeId;
+        $copy->subject_id = $subjectId;
+        $copy->topic = $topic;
+        $copy->save();
     }
 
     public function deleteTopic(Request $request)
