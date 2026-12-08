@@ -70,7 +70,7 @@
                         </router-link>
                         <button v-else class="button is-primary is-fullwidth is-rounded action-btn has-text-white"
                             @click="viewLessons(card.course.grade_id, card.course.subject_id)">
-                            <span>View videos</span>
+                            <span>View lessons</span>
                             <span class="icon is-small ml-2">
                                 <ArrowRightIcon class="hero-icon-sm" />
                             </span>

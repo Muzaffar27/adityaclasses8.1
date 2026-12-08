@@ -20,12 +20,12 @@
                     <ArrowUpTrayIcon />
                     {{ available.lesson || pendingFiles.lesson ? 'Replace' : 'Choose file' }}
                 </label>
-                <button v-if="available.lesson" type="button" class="lesson-icon-button" title="View lesson"
+                <button v-if="available.lesson" type="button" class="lesson-icon-button" title="View notes"
                     :disabled="Boolean(viewingType)" @click="viewPdf('lesson')">
                     <EyeIcon />
                 </button>
                 <button v-if="available.lesson || pendingFiles.lesson" type="button"
-                    class="lesson-icon-button is-remove" title="Remove lesson"
+                    class="lesson-icon-button is-remove" title="Remove notes"
                     :disabled="Boolean(removingType)" @click="removePdf('lesson')">
                     <TrashIcon />
                 </button>
@@ -90,7 +90,7 @@ const props = defineProps({
 const emit = defineEmits(['changed']);
 
 const allTypes = [
-    { key: 'lesson', label: 'Lesson' },
+    { key: 'lesson', label: 'Notes' },
     { key: 'question', label: 'Question PDF 1' },
     { key: 'question2', label: 'Question PDF 2' },
     { key: 'answer', label: 'Answer PDF' },
@@ -181,9 +181,10 @@ async function removePdf(type) {
         return;
     }
 
+    const label = allTypes.find(item => item.key === type)?.label || 'PDF';
     const confirmed = await showConfirm({
-        title: `Remove ${allTypes.find(item => item.key === type)?.label || 'PDF'}`,
-        message: `Remove this ${type} PDF from the lesson?`,
+        title: `Remove ${label}`,
+        message: `Remove ${label} from the lesson?`,
         confirmText: 'Remove',
         cancelText: 'Keep it',
     });
@@ -197,7 +198,10 @@ async function removePdf(type) {
         closeViewer();
     } catch (error) {
         console.error('Lesson PDF removal failed:', error);
-        await showAlert({ title: 'Remove Failed', message: 'Could not remove this PDF.' });
+        await showAlert({
+            title: 'Remove Failed',
+            message: error.response?.data?.errors?.material?.[0] || 'Could not remove this PDF.',
+        });
     } finally {
         removingType.value = '';
     }
@@ -210,9 +214,9 @@ function statusText(type) {
     return 'No PDF';
 }
 
-async function uploadPending(lessonId) {
+async function uploadPending(lessonId, uploadedType) {
     for (const type of types.value.map(item => item.key)) {
-        if (pendingFiles[type]) await sendPdf(type, pendingFiles[type], lessonId, true);
+        if (type !== uploadedType && pendingFiles[type]) await sendPdf(type, pendingFiles[type], lessonId, true);
     }
 }
 
@@ -220,7 +224,7 @@ function hasResource(type) {
     return Boolean(available[type] || pendingFiles[type]);
 }
 
-defineExpose({ uploadPending, hasResource });
+defineExpose({ uploadPending, hasResource, pendingFile: type => pendingFiles[type] });
 
 function closeViewer() {
     if (viewerUrl.value) URL.revokeObjectURL(viewerUrl.value);

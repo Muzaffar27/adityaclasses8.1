@@ -121,11 +121,11 @@
                     <label class="label is-small">Vimeo URL / Embed Code <span class="has-text-grey-light">(optional)</span></label>
                     <textarea class="textarea is-small" v-model="localLesson.vimeo_url" rows="2"
                         placeholder="Paste the Vimeo player URL or full embed code"></textarea>
-                    <p class="help has-text-grey-light">Add the lesson video here, or use the Lesson upload beside it.</p>
+                    <p class="help has-text-grey-light">Add a Vimeo video, Notes PDF or question PDF.</p>
                 </div>
 
                 <div class="column is-6 lesson-upload-column">
-                    <label class="label is-small">Lesson <span class="has-text-grey-light">(optional)</span></label>
+                    <label class="label is-small">Notes <span class="has-text-grey-light">(optional)</span></label>
                     <LessonPdfManager ref="lessonPdfManager" mode="lesson"
                         :lesson="isEditMode ? lesson : null" @changed="$emit('resource-changed', $event)" />
                 </div>
@@ -307,10 +307,16 @@ const handleSave = async () => {
     localLesson.value.vimeo_url = normalizeVimeoUrl(localLesson.value.vimeo_url);
     localLesson.value.answer_vimeo_url = normalizeVimeoUrl(localLesson.value.answer_vimeo_url);
 
-    if (!localLesson.value.vimeo_url && !lessonPdfManager.value?.hasResource('lesson')) {
+    const pdfTypes = [
+        ['lesson', lessonPdfManager.value],
+        ['question', practicePdfManager.value],
+        ['question2', practicePdfManager.value],
+    ];
+    const material = pdfTypes.find(([type, manager]) => manager?.hasResource(type));
+    if (!localLesson.value.vimeo_url && !material) {
         await showAlert({
             title: 'Lesson Material Required',
-            message: 'Add either a Vimeo video or a Lesson file before saving.',
+            message: 'Add a Vimeo video, Notes PDF or question PDF before saving.',
         });
         return;
     }
@@ -329,11 +335,23 @@ const handleSave = async () => {
             const { data } = await api.put(`/admin/lessons/${localLesson.value.id}`, payload);
             savedLesson = data;
         } else {
-            const { data: createdLesson } = await api.post(`/admin/lessons`, payload);
+            let createPayload = payload;
+            let primaryPdfType;
+            if (!payload.vimeo_url && material) {
+                const [type, manager] = material;
+                primaryPdfType = type;
+                createPayload = new FormData();
+                for (const [key, value] of Object.entries(payload)) {
+                    if (value != null) createPayload.append(key, value);
+                }
+                createPayload.append('material_type', type);
+                createPayload.append('material_pdf', manager.pendingFile(type));
+            }
+            const { data: createdLesson } = await api.post('/admin/lessons', createPayload, { timeout: 60000 });
             savedLesson = createdLesson;
             try {
-                await lessonPdfManager.value?.uploadPending(createdLesson.id);
-                await practicePdfManager.value?.uploadPending(createdLesson.id);
+                await lessonPdfManager.value?.uploadPending(createdLesson.id, primaryPdfType);
+                await practicePdfManager.value?.uploadPending(createdLesson.id, primaryPdfType);
             } catch (error) {
                 console.error('New lesson PDF upload failed:', error);
                 await showAlert({
@@ -347,7 +365,8 @@ const handleSave = async () => {
         console.error("Update failed", error);
         await showAlert({
             title: 'Save Failed',
-            message: 'Failed to update lesson. Please check your internet connection.',
+            message: Object.values(error.response?.data?.errors ?? {})[0]?.[0]
+                || error.response?.data?.message || 'Could not save the lesson. Try again.',
         });
     } finally {
         loading.value = false;

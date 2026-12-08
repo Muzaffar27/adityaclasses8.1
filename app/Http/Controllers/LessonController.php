@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class LessonController extends Controller
 {
@@ -47,18 +48,50 @@ class LessonController extends Controller
             'sub_topic' => 'nullable',
             'part_number' => 'nullable',
             'description' => 'nullable',
-            'vimeo_url' => 'nullable',
+            'vimeo_url' => 'nullable|string',
             'answer_vimeo_url' => 'nullable',
             'duration' => 'nullable',
+            'is_active' => 'sometimes|boolean',
+            'material_type' => 'required_with:material_pdf|in:lesson,question,question2',
+            'material_pdf' => 'required_with:material_type|file|mimes:pdf|max:20480',
         ]);
 
-        return Lesson::create($validated);
+        $this->ensureLessonMaterial($validated['vimeo_url'] ?? null, $request->hasFile('material_pdf'));
+        if (!$request->hasFile('material_pdf')) {
+            return Lesson::create($validated);
+        }
+
+        $type = $validated['material_type'];
+        unset($validated['material_type'], $validated['material_pdf']);
+        $path = null;
+        try {
+            return DB::transaction(function () use ($request, $validated, $type, &$path) {
+                $lesson = Lesson::create($validated);
+                $path = $request->file('material_pdf')->storeAs(
+                    'lesson-pdfs/' . $lesson->id,
+                    $type . '-' . Str::uuid() . '.pdf',
+                    'local'
+                );
+                if (!$path) {
+                    throw ValidationException::withMessages(['material_pdf' => 'Could not store this PDF.']);
+                }
+                $lesson->update([$this->pdfField($type) => $path]);
+
+                return $lesson;
+            });
+        } catch (\Throwable $error) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $error;
+        }
     }
 
     // UPDATE
     public function update(Request $request, Lesson $lesson)
     {
         $this->ensureTutor($request);
+        $request->validate(['vimeo_url' => 'sometimes|nullable|string']);
         $changes = $request->only([
             'grade_id',
             'subject_id',
@@ -72,13 +105,17 @@ class LessonController extends Controller
             'duration',
             'is_active',
         ]);
-        $replacedVideoTypes = collect([
-            'lesson' => 'vimeo_url',
-            'answer' => 'answer_vimeo_url',
-        ])->filter(fn (string $field) => array_key_exists($field, $changes)
-            && trim((string) $changes[$field]) !== trim((string) $lesson->{$field}));
+        return DB::transaction(function () use ($lesson, $changes) {
+            $lesson = Lesson::whereKey($lesson->id)->lockForUpdate()->firstOrFail();
+            $vimeoUrl = array_key_exists('vimeo_url', $changes) ? $changes['vimeo_url'] : $lesson->vimeo_url;
+            $this->ensureLessonMaterial($vimeoUrl, $lesson->has_lesson_pdf
+                || $lesson->has_question_pdf || $lesson->has_question_pdf_2);
 
-        DB::transaction(function () use ($lesson, $changes, $replacedVideoTypes) {
+            $replacedVideoTypes = collect([
+                'lesson' => 'vimeo_url',
+                'answer' => 'answer_vimeo_url',
+            ])->filter(fn (string $field) => array_key_exists($field, $changes)
+                && trim((string) $changes[$field]) !== trim((string) $lesson->{$field}));
             $lesson->update($changes);
 
             if ($replacedVideoTypes->isNotEmpty() && Schema::hasTable('lesson_progress')) {
@@ -92,9 +129,8 @@ class LessonController extends Controller
                         'completed_at' => null,
                     ]);
             }
+            return $lesson;
         });
-
-        return $lesson;
     }
 
     public function renameTopic(Request $request)
@@ -335,9 +371,22 @@ class LessonController extends Controller
         $type = $this->pdfType($type);
         $field = $this->pdfField($type);
 
-        if ($lesson->{$field}) {
-            Storage::disk('local')->delete($lesson->{$field});
-            $lesson->update([$field => null]);
+        [$lesson, $path] = DB::transaction(function () use ($lesson, $field, $type) {
+            $lesson = Lesson::whereKey($lesson->id)->lockForUpdate()->firstOrFail();
+            $path = $lesson->{$field};
+            if ($path) {
+                $lesson->{$field} = null;
+                if ($type !== 'answer') {
+                    $this->ensureLessonMaterial($lesson->vimeo_url, $lesson->has_lesson_pdf
+                        || $lesson->has_question_pdf || $lesson->has_question_pdf_2);
+                }
+                $lesson->save();
+            }
+
+            return [$lesson, $path];
+        });
+        if ($path) {
+            Storage::disk('local')->delete($path);
         }
 
         return response()->json([
@@ -353,6 +402,15 @@ class LessonController extends Controller
         abort_unless(in_array($type, ['lesson', 'question', 'question2', 'answer'], true), 404);
 
         return $type;
+    }
+
+    private function ensureLessonMaterial(?string $vimeoUrl, bool $hasPdf): void
+    {
+        if (trim((string) $vimeoUrl) === '' && !$hasPdf) {
+            throw ValidationException::withMessages([
+                'material' => 'Add a Vimeo video, Notes PDF or question PDF before saving.',
+            ]);
+        }
     }
 
     private function pdfField(string $type): string

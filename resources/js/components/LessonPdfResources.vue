@@ -10,8 +10,8 @@
                 :disabled="Boolean(loadingType)" @click.stop="openPdf('lesson')">
                 <span class="resource-icon"><DocumentTextIcon /></span>
                 <span class="resource-copy">
-                    <strong>{{ loadingType === 'lesson' ? 'Loading lesson...' : 'Open PDF lesson' }}</strong>
-                    <small>Read the lesson material</small>
+                    <strong>{{ loadingType === 'lesson' ? 'Loading notes...' : 'Open notes' }}</strong>
+                    <small>Read the Notes PDF</small>
                 </span>
                 <ChevronRightIcon class="resource-arrow" />
             </button>
@@ -124,9 +124,9 @@ const hasAnswerResources = computed(() => Boolean(
 ));
 const resourcesHelp = computed(() => {
     if (props.lesson.has_lesson_pdf && questionResources.value.length) {
-        return 'Read the lesson, then try the questions when you are ready.';
+        return 'Read the notes, then try the questions when you are ready.';
     }
-    if (props.lesson.has_lesson_pdf) return 'Open the PDF to start this lesson.';
+    if (props.lesson.has_lesson_pdf) return 'Open the notes to start this lesson.';
     return 'Try the questions first, then reveal the answers when you are ready.';
 });
 const questionResources = computed(() => {
@@ -145,7 +145,7 @@ const questionResources = computed(() => {
 });
 const backDestination = computed(() => props.showingAnswerVideo ? 'answer video' : props.returnLabel);
 const viewerTitle = computed(() => {
-    if (viewerType.value === 'lesson') return 'Lesson PDF';
+    if (viewerType.value === 'lesson') return 'Notes PDF';
     if (viewerType.value === 'answer') return 'Answer PDF';
     if (viewerType.value === 'question2') return 'Question PDF 2';
     return props.lesson.has_question_pdf_2 ? 'Question PDF 1' : 'Question PDF';
@@ -170,7 +170,7 @@ const nextResource = computed(() => {
         return { type: 'pdf', value: questionResources.value[0].type, label: 'Go to questions' };
     }
     if (viewerType.value === 'answer' && props.lesson.has_lesson_pdf) {
-        return { type: 'pdf', value: 'lesson', label: 'Go to lesson' };
+        return { type: 'pdf', value: 'lesson', label: 'Go to notes' };
     }
     return null;
 });

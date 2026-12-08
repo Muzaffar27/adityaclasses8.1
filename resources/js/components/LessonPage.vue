@@ -138,7 +138,7 @@
                                                         <div class="lesson-meta">
                                                             <template v-if="isPdfOnlyLesson(lesson)">
                                                                 <DocumentTextIcon class="lesson-format-icon" />
-                                                                <span class="pdf-lesson-format">PDF lesson</span>
+                                                                <span class="pdf-lesson-format">{{ lesson.has_lesson_pdf ? 'Notes' : 'Questions' }}</span>
                                                             </template>
                                                             <template v-else>
                                                                 <span class="duration-label">Duration:</span>
@@ -244,7 +244,7 @@
                                         <div class="lesson-meta">
                                             <template v-if="isPdfOnlyLesson(lesson)">
                                                 <DocumentTextIcon class="lesson-format-icon" />
-                                                <span class="pdf-lesson-format">PDF lesson</span>
+                                                <span class="pdf-lesson-format">{{ lesson.has_lesson_pdf ? 'Notes' : 'Questions' }}</span>
                                             </template>
                                             <template v-else>
                                                 <span class="duration-label">Duration:</span>
@@ -615,7 +615,7 @@ function setResourceRef(lessonId, component) {
 }
 
 function isPdfOnlyLesson(lesson) {
-    return Boolean(!lesson?.vimeo_url && lesson?.has_lesson_pdf);
+    return Boolean(!lesson?.vimeo_url && (lesson?.has_lesson_pdf || lesson?.has_question_pdf || lesson?.has_question_pdf_2));
 }
 
 function openPrimaryLesson(lesson) {
@@ -625,6 +625,8 @@ function openPrimaryLesson(lesson) {
     }
 
     if (lesson?.has_lesson_pdf) resourceRefs.get(lesson.id)?.openPdf('lesson');
+    else if (lesson?.has_question_pdf) resourceRefs.get(lesson.id)?.openPdf('question');
+    else if (lesson?.has_question_pdf_2) resourceRefs.get(lesson.id)?.openPdf('question2');
 }
 
 async function openLesson(lesson, mode = 'lesson') {
