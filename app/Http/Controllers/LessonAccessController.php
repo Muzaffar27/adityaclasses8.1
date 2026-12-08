@@ -119,6 +119,7 @@ class LessonAccessController extends Controller
 
     public function refuseMultiple(Request $request)
     {
+        abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
         LessonAccess::whereIn('id', $request->ids)
             ->update([
                 'status' => 'refused',
@@ -130,6 +131,7 @@ class LessonAccessController extends Controller
 
     public function refuse(Request $request)
     {
+        abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
         DB::table('lesson_access')
             ->where('id', $request->id)
             ->update([
@@ -140,11 +142,25 @@ class LessonAccessController extends Controller
         return response()->json(['message' => 'Refused']);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
+        abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
         LessonAccess::findOrFail($id)->delete();
 
         return response()->json(['message' => 'Removed']);
+    }
+
+    public function leaveCourse(Request $request, int $grade, int $subject)
+    {
+        abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
+
+        LessonAccess::where('user_id', $request->user()->id)
+            ->where('grade_id', $grade)
+            ->where('subject_id', $subject)
+            ->active()
+            ->update(['expires_at' => now()]);
+
+        return response()->noContent();
     }
 
     public function listRequests()

@@ -213,6 +213,8 @@ Route::middleware('auth:sanctum')->group(function () {
 //Lesson routes
 Route::middleware('auth:sanctum')->get('/lessons', [LessonController::class, 'get']);
 Route::middleware('auth:sanctum')->get('/myCourses', [LessonController::class, 'myCourses']);
+Route::middleware('auth:sanctum')->delete('/myCourses/{grade}/{subject}', [LessonAccessController::class, 'leaveCourse'])
+    ->whereNumber('grade')->whereNumber('subject');
 
 //LessonAccess routes
 Route::middleware('auth:sanctum')->group(function () {

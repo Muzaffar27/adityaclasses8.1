@@ -41,8 +41,8 @@
                 <div class="card glass-card">
                     <div class="card-content">
                         <div>
-                            <div class="course-card-top mb-4">
-                                <span class="tag is-dark-accent">{{ card.grade }}</span>
+                            <div class="course-card-top mb-4" :class="{ 'has-remove': card.course && canLeaveCourse }">
+                                <span class="tag is-dark-accent course-grade">{{ card.grade }}</span>
                                 <span v-if="card.group" class="tag is-dark-accent">
                                     {{ card.group.courses.length }} {{ card.group.courses.length === 1 ? 'subject' : 'subjects' }}
                                 </span>
@@ -51,6 +51,11 @@
                                     <span>Exp:</span>
                                     <strong>{{ formatExpiryDate(card.course.expires_at) }}</strong>
                                 </span>
+                                <button v-if="card.course && canLeaveCourse" class="course-remove" type="button"
+                                    :aria-label="`Remove access to ${card.grade} ${card.name}`" title="Remove my access"
+                                    :disabled="leavingCourse" @click="leaveCourse(card)">
+                                    <XMarkIcon aria-hidden="true" />
+                                </button>
                             </div>
                             <h3 class="title is-5 has-text-white mb-5">{{ card.name }}</h3>
                         </div>
@@ -103,17 +108,23 @@ import { computed, ref, onMounted, watch } from 'vue';
 import api from '../api';
 import { useRoute, useRouter } from 'vue-router';
 import Layout from './common/Layout.vue';
+import { useAuthStore } from '../stores/auth';
+import { showAlert, showConfirm } from '../composables/dialog';
 
 // IMPORT HEROICONS (Outline version is usually best for dark mode)
 import {
     CalendarDaysIcon,
     ArrowRightIcon,
     FolderOpenIcon,
-    MagnifyingGlassIcon
+    MagnifyingGlassIcon,
+    XMarkIcon,
 } from '@heroicons/vue/24/outline';
 
 const router = useRouter();
 const route = useRoute();
+const auth = useAuthStore();
+const canLeaveCourse = computed(() => auth.isTutor || auth.isAdmin);
+const leavingCourse = ref(false);
 const enrolledCourses = ref([]);
 const groups = ref([]);
 const loading = ref(true);
@@ -189,6 +200,28 @@ const viewLessons = (gradeId, subjectId) => {
         params: { gradeId, subjectId }
     });
 };
+
+async function leaveCourse(card) {
+    leavingCourse.value = true;
+    try {
+        const confirmed = await showConfirm({
+            title: 'Remove my access?',
+            message: `${card.grade} ${card.name} will be removed from your courses.`,
+            confirmText: 'Remove access',
+        });
+        if (!confirmed) return;
+
+        await api.delete(`/myCourses/${card.course.grade_id}/${card.course.subject_id}`);
+        await fetchMyCourses();
+        if (route.query.package && !openGroup.value && !loadError.value) {
+            await router.replace(allCoursesLocation.value);
+        }
+    } catch {
+        await showAlert({ title: 'Could not remove access', message: 'Please try again.' });
+    } finally {
+        leavingCourse.value = false;
+    }
+}
 
 function formatExpiryDate(value) {
     if (!value) return 'No expiry';
@@ -277,6 +310,27 @@ onMounted(fetchMyCourses);
     justify-content: space-between;
     gap: 10px;
 }
+
+.course-grade { margin-right: auto; }
+.course-card-top.has-remove { position: relative; padding-right: 46px; min-height: 36px; }
+.course-remove {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    min-height: 44px;
+    border: 1px solid #343c57;
+    border-radius: 10px;
+    background: #1b2031;
+    color: #c3cce3;
+    cursor: pointer;
+}
+.course-remove svg { width: 20px; height: 20px; }
+.course-remove:hover { color: #fecaca; border-color: #fca5a5; }
+.course-remove:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+.course-remove:disabled { opacity: .55; cursor: default; }
 
 .expiry-badge {
     display: inline-flex;

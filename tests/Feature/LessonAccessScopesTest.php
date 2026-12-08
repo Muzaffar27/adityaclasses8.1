@@ -81,4 +81,27 @@ class LessonAccessScopesTest extends TestCase
         $this->assertSame([$eligible->id], LessonAccess::where($base)->active()->pluck('id')->all());
         $this->assertSame([], LessonAccess::where($base)->where('status', 'pending')->active()->pluck('id')->all());
     }
+
+    public function test_tutor_can_leave_only_their_own_course_and_students_cannot_leave(): void
+    {
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $grade = Grade::create(['name' => 'Grade 10']);
+        $subject = Subject::create(['name' => 'Maths']);
+        $scope = ['grade_id' => $grade->id, 'subject_id' => $subject->id, 'status' => 'accepted'];
+        $own = LessonAccess::create($scope + ['user_id' => $tutor->id]);
+        LessonAccess::create($scope + ['user_id' => $tutor->id, 'expires_at' => now()->addDay()]);
+        $other = LessonAccess::create($scope + ['user_id' => $student->id]);
+        $url = "/api/myCourses/{$grade->id}/{$subject->id}";
+
+        Sanctum::actingAs($student);
+        $this->deleteJson($url)->assertForbidden();
+        $this->deleteJson("/api/lesson-access/{$own->id}")->assertForbidden();
+        Sanctum::actingAs($tutor);
+        $this->deleteJson($url, ['user_id' => $student->id])->assertNoContent();
+        $this->deleteJson($url)->assertNoContent();
+        $this->getJson('/api/myCourses?grouped=1')->assertExactJson(['courses' => [], 'groups' => []]);
+        $this->assertNotNull($own->fresh());
+        $this->assertTrue(LessonAccess::active()->whereKey($other->id)->exists());
+    }
 }
