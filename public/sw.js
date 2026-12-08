@@ -1,4 +1,4 @@
-const CACHE_VERSION = "aditya-classes-v13-20261112";
+const CACHE_VERSION = "aditya-classes-v14-20261204";
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -52,7 +52,8 @@ self.addEventListener("message", (event) => {
 });
 
 function isPrivateApiPath(pathname) {
-    return /^\/api\/admin\/registrations(?:\/|$)/.test(pathname)
+    return pathname === "/api/me"
+        || /^\/api\/admin\/registrations(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/automatic-test-papers(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/question-answer-keys(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/question-(?:reviews|corrections)(?:\/|$)/.test(pathname)

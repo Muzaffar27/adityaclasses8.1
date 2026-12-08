@@ -53,7 +53,12 @@ class UserController extends Controller
                 $row->grade_id . '-' . $row->subject_id => (int) $row->lesson_count,
             ]);
 
-        return User::select('id', 'name', 'email', 'role', 'created_at')
+        $columns = ['id', 'name', 'email', 'role', 'created_at'];
+        if (array_key_exists('first_name', $request->user()->getAttributes())) {
+            array_push($columns, 'first_name', 'last_name');
+        }
+
+        return User::select($columns)
             ->with([
                 'studentProfile.grade:id,name',
                 'lessonAccess.grade',
@@ -151,8 +156,7 @@ class UserController extends Controller
             }
         }
 
-        $validated = $request->validate([
-            'name' => 'required|string|max:255',
+        $validated = $request->validate(User::NAME_RULES + [
             'email' => 'required|email|unique:users,email,' . $user->id,
             'student_phone' => ['nullable', 'string', 'max:32', self::PHONE_RULE],
             'grade_id' => ['nullable', 'integer', 'exists:grades,id'],
@@ -163,8 +167,7 @@ class UserController extends Controller
         ]);
 
         DB::transaction(function () use ($user, $validated) {
-            $user->update([
-                'name' => $validated['name'],
+            $user->update(User::nameAttributes($validated) + [
                 'email' => $validated['email'],
             ]);
 
@@ -257,8 +260,9 @@ class UserController extends Controller
         $this->ensureTutor($request);
         abort_unless($student->role === 'student', 404);
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
+        $nameRules = $student->first_name && $student->last_name
+            ? User::NAME_RULES : ['name' => 'required|string|max:255'];
+        $validated = $request->validate($nameRules + [
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($student->id)],
             'grade_id' => ['nullable', 'integer', 'exists:grades,id'],
             'academic_year' => ['nullable', 'string', 'max:20'],
@@ -272,8 +276,8 @@ class UserController extends Controller
         $existingConsentAt = $student->studentProfile?->guardian_report_consent_at;
 
         DB::transaction(function () use ($student, $validated, $existingConsentAt) {
-            $student->update([
-                'name' => $validated['name'],
+            $names = isset($validated['first_name']) ? User::nameAttributes($validated) : ['name' => $validated['name']];
+            $student->update($names + [
                 'email' => $validated['email'],
             ]);
 

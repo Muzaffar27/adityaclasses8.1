@@ -12,6 +12,11 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
 
+    public const NAME_RULES = [
+        'first_name' => 'required|string|max:127',
+        'last_name' => 'required|string|max:127',
+    ];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -19,6 +24,8 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
+        'first_name',
+        'last_name',
         'email',
         'password',
         'role'
@@ -47,6 +54,21 @@ class User extends Authenticatable
     public function lessonAccess()
     {
         return $this->hasMany(LessonAccess::class);
+    }
+
+    public static function nameAttributes(array $data): array
+    {
+        return [
+            'first_name' => $data['first_name'],
+            'last_name' => $data['last_name'],
+            'name' => $data['first_name'] . ' ' . $data['last_name'],
+        ];
+    }
+
+    public function requiresNameConfirmation(): bool
+    {
+        return array_key_exists('first_name', $this->attributes)
+            && (trim((string) $this->first_name) === '' || trim((string) $this->last_name) === '');
     }
 
     public function studentProfile()

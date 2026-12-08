@@ -13,9 +13,16 @@
             <form @submit.prevent="submit">
 
                 <div class="field">
-                    <label>Name</label>
-                    <input v-model="form.name" type="text" placeholder="Your name" class="input-field" />
-                    <p v-if="errors.name" class="error-text">{{ errors.name }}</p>
+                    <label for="register-first-name">First name</label>
+                    <input id="register-first-name" v-model.trim="form.first_name" type="text"
+                        autocomplete="given-name" maxlength="127" required class="input-field" />
+                    <p v-if="errors.first_name" class="error-text">{{ errors.first_name }}</p>
+                </div>
+                <div class="field">
+                    <label for="register-last-name">Surname</label>
+                    <input id="register-last-name" v-model.trim="form.last_name" type="text"
+                        autocomplete="family-name" maxlength="127" required class="input-field" />
+                    <p v-if="errors.last_name" class="error-text">{{ errors.last_name }}</p>
                 </div>
 
                 <div class="field">
@@ -77,7 +84,8 @@ const auth = useAuthStore()
 const logoUrl = '/menu_logo.png';
 
 const form = reactive({
-    name: '',
+    first_name: '',
+    last_name: '',
     email: '',
     password: '',
     passwordConfirmation: '',
@@ -100,20 +108,18 @@ async function submit() {
 
     try {
         await auth.register({
-            name: form.name,
+            first_name: form.first_name,
+            last_name: form.last_name,
             email: form.email,
             password: form.password,
             password_confirmation: form.passwordConfirmation,
         })
         router.replace({ name: 'dashboard' })
     } catch (err) {
-        console.error('Full error:', err)
-        console.error('Response:', err.response)
-        console.error('Response data:', err.response?.data)
-        console.error('Validation errors:', err.validationErrors)
-
-        if (err.validationErrors) {
-            Object.assign(errors, err.validationErrors)
+        if (err.response?.data?.errors) {
+            for (const [field, messages] of Object.entries(err.response.data.errors)) {
+                errors[field] = messages[0]
+            }
         } else {
             generalError.value = err.response?.data?.message || 'Something went wrong. Please try again.'
         }

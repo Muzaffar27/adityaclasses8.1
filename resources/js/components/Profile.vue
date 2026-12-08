@@ -1,11 +1,15 @@
 <template>
-    <Layout title="" :loading="false">
+    <ConfirmAccountName v-if="authStore.requiresNameConfirmation" @confirmed="nameConfirmed = true" />
+    <Layout v-else title="" :loading="false">
         <div v-if="user" class="profile-page">
             <header class="profile-header">
                 <p class="eyebrow">Your account</p>
                 <h1>My profile</h1>
                 <p>Manage your personal details and keep your account secure.</p>
             </header>
+            <div v-if="nameConfirmed" class="notification is-success is-light" role="status">
+                Your name is saved. You can now use your account.
+            </div>
             <div v-if="profile.must_change_password" class="password-notice" role="alert">
                 <div>
                     <strong>Your temporary password needs to be changed.</strong>
@@ -80,10 +84,17 @@
                         <form @submit.prevent="updateInfo">
                             <div class="form-grid">
                                 <div class="field-block">
-                                    <label for="profile-name">Full name</label>
-                                    <input id="profile-name" v-model.trim="infoForm.name" class="profile-input"
-                                        autocomplete="name" placeholder="Your full name" />
-                                    <p v-if="infoErrors.name" class="field-error">{{ infoErrors.name[0] }}</p>
+                                    <label for="profile-first-name">First name</label>
+                                    <input id="profile-first-name" v-model.trim="infoForm.first_name" class="profile-input"
+                                        autocomplete="given-name" maxlength="127" required />
+                                    <p v-if="infoErrors.first_name" class="field-error">{{ infoErrors.first_name[0] }}</p>
+                                </div>
+
+                                <div class="field-block">
+                                    <label for="profile-last-name">Surname</label>
+                                    <input id="profile-last-name" v-model.trim="infoForm.last_name" class="profile-input"
+                                        autocomplete="family-name" maxlength="127" required />
+                                    <p v-if="infoErrors.last_name" class="field-error">{{ infoErrors.last_name[0] }}</p>
                                 </div>
 
                                 <div class="field-block">
@@ -274,8 +285,10 @@ import { useAuthStore } from '../stores/auth'
 import api from '../api'
 import Layout from './common/Layout.vue'
 import Modal from './common/GlassModal.vue'
+import ConfirmAccountName from './auth/ConfirmAccountName.vue'
 
 const authStore = useAuthStore()
+const nameConfirmed = ref(false)
 const user = computed(() => authStore.user)
 const isStudent = computed(() => user.value?.role === 'student')
 const profile = computed(() => user.value?.student_profile || {})
@@ -306,7 +319,7 @@ async function loadSubjects() {
     }
 }
 
-watch(() => isStudent.value ? user.value.id : null, (studentId) => {
+watch(() => isStudent.value && !authStore.requiresNameConfirmation ? user.value.id : null, (studentId) => {
     if (studentId) {
         loadSubjects()
     } else {
@@ -346,7 +359,7 @@ const showError = (message) => {
     showErrorModal.value = true
 }
 
-const infoForm = ref({ name: '', email: '', student_phone: '' })
+const infoForm = ref({ first_name: '', last_name: '', email: '', student_phone: '' })
 const studentForm = ref({
     academic_year: '',
     guardian_name: '',
@@ -359,7 +372,8 @@ const infoLoading = ref(false)
 watch(user, (value) => {
     if (!value) return
     infoForm.value = {
-        name: value.name || '',
+        first_name: value.first_name || '',
+        last_name: value.last_name || '',
         email: value.email || '',
         student_phone: value.student_profile?.student_phone || '',
     }

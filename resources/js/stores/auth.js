@@ -12,6 +12,8 @@ export const useAuthStore = defineStore("auth", () => {
     const isStudent = computed(() => user.value?.role === "student");
     const isTutor = computed(() => user.value?.role === "tutor");
     const isAdmin = computed(() => user.value?.role === "admin");
+    const requiresNameConfirmation = computed(() => user.value?.requires_name_confirmation
+        ?? (Object.hasOwn(user.value ?? {}, "first_name") && (!user.value.first_name || !user.value.last_name)));
 
     // ── Actions ───────────────────────────────────────────────────────────────
     async function fetchUser() {
@@ -55,7 +57,6 @@ export const useAuthStore = defineStore("auth", () => {
     async function login(payload) {
         // await api.get("/sanctum/csrf-cookie");
         const { data } = await api.post("/login", payload);
-        console.log("Login response data:", data);
         user.value = data.user;
         localStorage.setItem("auth_token", data.token); // save token
     }
@@ -82,6 +83,7 @@ export const useAuthStore = defineStore("auth", () => {
         isStudent,
         isTutor,
         isAdmin,
+        requiresNameConfirmation,
         fetchUser,
         register,
         login,

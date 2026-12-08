@@ -1,11 +1,13 @@
 import axios from "axios";
 import { useLoaderStore } from "@/stores/loader"; // Use the @ alias for safety
 import router from "../router";
+import { useAuthStore } from "../stores/auth";
 
 const api = axios.create({
     baseURL: window.location.origin + "/api",
     timeout: 12000,
 });
+let nameConfirmationRedirect;
 
 // ── REQUEST INTERCEPTOR ─────────────────────────
 api.interceptors.request.use(
@@ -47,6 +49,14 @@ api.interceptors.response.use(
             localStorage.removeItem("auth_token");
             // Consider using router.push('/login') if you pass router to this file
             router.push("/login");
+        }
+        if (error.response?.data?.code === "account_name_required" && !nameConfirmationRedirect) {
+            const auth = useAuthStore();
+            nameConfirmationRedirect = auth.fetchUser().then(() => {
+                if (!auth.isLoggedIn) return;
+                auth.user.requires_name_confirmation = true;
+                return router.replace({ name: "profile" });
+            }).finally(() => { nameConfirmationRedirect = undefined; });
         }
 
         return Promise.reject(error);

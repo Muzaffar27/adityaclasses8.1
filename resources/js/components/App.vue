@@ -10,7 +10,7 @@
 
         </main>
 
-        <PwaInstallPrompt />
+        <PwaInstallPrompt v-if="!auth.requiresNameConfirmation" />
         <GlobalDialog />
     </div>
 </template>
@@ -19,4 +19,7 @@
 
 import GlobalDialog from './common/GlobalDialog.vue';
 import PwaInstallPrompt from './common/PwaInstallPrompt.vue';
+import { useAuthStore } from '../stores/auth';
+
+const auth = useAuthStore();
 </script>

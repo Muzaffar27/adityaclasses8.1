@@ -13,6 +13,7 @@ use App\Http\Controllers\HomepageContentController;
 use App\Http\Controllers\WhatsAppController;
 use App\Http\Controllers\StudentDashboardController;
 use App\Http\Controllers\LessonProgressController;
+use App\Http\Middleware\RequireConfirmedName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me',      [AuthController::class, 'me']);
+    Route::patch('/account/name', [AuthController::class, 'updateName']);
+    Route::put('/updateUserInfo', [UserController::class, 'updateUserInfo']);
+    Route::put('/updateUserPwd', [UserController::class, 'updateUserPwd']);
 });
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login',    [AuthController::class, 'login']);
@@ -123,7 +127,7 @@ Route::post('/client-error', function (Request $request) {
 });
 
 //User routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
     Route::post('/admin/students/{student}/automatic-test-papers', [\App\Http\Controllers\AutomaticAssessmentController::class, 'enrol'])->whereNumber('student');
     Route::get('/admin/automatic-test-papers', [\App\Http\Controllers\AutomaticAssessmentController::class, 'index']);
     Route::put('/admin/automatic-test-papers/{enrolment}', [\App\Http\Controllers\AutomaticAssessmentController::class, 'update'])->whereNumber('enrolment');
@@ -159,8 +163,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/students/{student}/profile', [UserController::class, 'updateStudentProfile']);
     Route::post('/students/{student}/reset-password', [UserController::class, 'resetPassword']);
     Route::get('/students/{student}/learning-activity', [UserController::class, 'learningActivity']);
-    Route::put('/updateUserInfo', [UserController::class, 'updateUserInfo']);
-    Route::put('/updateUserPwd', [UserController::class, 'updateUserPwd']);
     Route::post('/whatsapp/test', [WhatsAppController::class, 'sendTest']);
     Route::get('/student/dashboard', [StudentDashboardController::class, 'show']);
     Route::get('/lesson-progress/{lesson}', [LessonProgressController::class, 'show']);
@@ -172,7 +174,7 @@ Route::middleware('auth:sanctum')->group(function () {
 Route::get('/lessons', [LessonController::class, 'get']);
 Route::get('/lessons/all', [LessonController::class, 'all']);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
     Route::post('/admin/lessons/rename-topic', [LessonController::class, 'renameTopic']);
     Route::post('/admin/lessons/move-topic', [LessonController::class, 'moveTopic']);
     Route::post('/admin/lessons/copy-topic', [LessonController::class, 'copyTopic']);
@@ -205,20 +207,20 @@ Route::post('/addGrade', [GradeController::class, 'add']);
 
 //Subject routes
 Route::get('/subjects', [SubjectController::class, 'get']);
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
     Route::post('/addSubject', [SubjectController::class, 'add']);
     Route::put('/subjects/{subject}', [SubjectController::class, 'update']);
     Route::delete('/subjects/{subject}', [SubjectController::class, 'destroy']);
 });
 
 //Lesson routes
-Route::middleware('auth:sanctum')->get('/lessons', [LessonController::class, 'get']);
-Route::middleware('auth:sanctum')->get('/myCourses', [LessonController::class, 'myCourses']);
-Route::middleware('auth:sanctum')->delete('/myCourses/{grade}/{subject}', [LessonAccessController::class, 'leaveCourse'])
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->get('/lessons', [LessonController::class, 'get']);
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->get('/myCourses', [LessonController::class, 'myCourses']);
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->delete('/myCourses/{grade}/{subject}', [LessonAccessController::class, 'leaveCourse'])
     ->whereNumber('grade')->whereNumber('subject');
 
 //LessonAccess routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
     Route::post('/lesson-access/request', [LessonAccessController::class, 'request']);
     Route::post('/lesson-access/accept', [LessonAccessController::class, 'accept']);
     Route::post('/lesson-access/refuse', [LessonAccessController::class, 'refuse']);
@@ -229,7 +231,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Route::get('/lesson-access/count', [LessonAccessController::class, 'count']);
 });
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
     Route::post('/package-access/request', [PackageAccessController::class, 'store']);
     Route::get('/package-access/requests', [PackageAccessController::class, 'index']);
     Route::put('/package-access/requests/{packageRequest}', [PackageAccessController::class, 'decide']);

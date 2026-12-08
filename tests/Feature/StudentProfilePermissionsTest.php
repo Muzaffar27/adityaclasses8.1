@@ -21,8 +21,11 @@ class StudentProfilePermissionsTest extends TestCase
     {
         parent::setUp();
         $this->prepareLearningDatabase();
+        (require database_path('migrations/2026_12_04_000001_add_name_parts_to_users.php'))->up();
         $this->grade = Grade::create(['name' => 'Grade 10']);
-        $this->student = User::factory()->create(['id' => random_int(1000000, 2000000), 'role' => 'student']);
+        $this->student = User::factory()->create([
+            'id' => random_int(1000000, 2000000), 'role' => 'student', 'first_name' => 'Existing', 'last_name' => 'Student',
+        ])->refresh();
         $this->student->studentProfile()->create(['grade_id' => $this->grade->id]);
         Sanctum::actingAs($this->student);
     }
@@ -35,7 +38,7 @@ class StudentProfilePermissionsTest extends TestCase
 
     private function personalPayload(): array
     {
-        return ['name' => 'Updated student', 'email' => $this->student->email];
+        return ['first_name' => 'Updated', 'last_name' => 'Student', 'email' => $this->student->email];
     }
 
     public function test_student_cannot_change_clear_or_resubmit_assigned_grade(): void
@@ -84,8 +87,8 @@ class StudentProfilePermissionsTest extends TestCase
 
     public function test_invalid_personal_input_returns_field_errors_without_saving(): void
     {
-        $this->putJson('/api/updateUserInfo', ['name' => '', 'email' => 'invalid', 'student_phone' => 'abc'])
-            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'email', 'student_phone']);
+        $this->putJson('/api/updateUserInfo', ['first_name' => '', 'email' => 'invalid', 'student_phone' => 'abc'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['first_name', 'last_name', 'email', 'student_phone']);
         $this->assertSame($this->student->name, $this->student->fresh()->name);
     }
 
@@ -151,6 +154,45 @@ class StudentProfilePermissionsTest extends TestCase
         $this->getJson('/api/myCourses')->assertUnauthorized();
         $this->putJson('/api/updateUserInfo', $this->personalPayload())->assertUnauthorized();
         $this->putJson('/api/students/' . $this->student->id . '/profile', $this->personalPayload())->assertUnauthorized();
+    }
+
+    public function test_existing_user_must_confirm_both_names_before_using_courses(): void
+    {
+        $this->student->update(['first_name' => null, 'last_name' => null]);
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('user.requires_name_confirmation', true);
+        $this->getJson('/api/myCourses')->assertForbidden()->assertJsonPath('code', 'account_name_required');
+        $this->putJson('/api/updateUserInfo', ['first_name' => 'Anne Marie', 'last_name' => '  ', 'email' => $this->student->email])
+            ->assertUnprocessable()->assertJsonValidationErrors('last_name');
+        $this->putJson('/api/updateUserInfo', $this->personalPayload())
+            ->assertOk()->assertJsonPath('user.name', 'Updated Student');
+        Sanctum::actingAs($this->student->fresh());
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('user.requires_name_confirmation', false);
+        $this->getJson('/api/myCourses')->assertOk();
+    }
+
+    public function test_registration_requires_two_names(): void
+    {
+        $payload = ['email' => 'registration@example.test', 'password' => 'test-password-123',
+            'password_confirmation' => 'test-password-123', 'first_name' => ' Anne Marie '];
+        $this->postJson('/api/register', $payload)->assertUnprocessable()->assertJsonValidationErrors('last_name');
+        $this->postJson('/api/register', $payload + ['last_name' => " D'Souza "])->assertCreated()
+            ->assertJsonPath('user.name', "Anne Marie D'Souza")->assertJsonPath('user.requires_name_confirmation', false);
+    }
+
+    public function test_name_confirmation_updates_only_the_signed_in_users_name(): void
+    {
+        $this->student->update(['last_name' => null]);
+        $email = $this->student->email;
+        $this->patchJson('/api/account/name', ['first_name' => 'Anne Marie'])
+            ->assertUnprocessable()->assertJsonValidationErrors('last_name');
+        $this->assertNull($this->student->fresh()->last_name);
+
+        $this->patchJson('/api/account/name', [
+            'first_name' => 'Anne Marie', 'last_name' => 'Du Bois', 'email' => 'ignored@example.test', 'role' => 'admin',
+        ])->assertOk()->assertJsonPath('user.name', 'Anne Marie Du Bois')
+            ->assertJsonPath('user.requires_name_confirmation', false)
+            ->assertJsonPath('user.email', $email)->assertJsonPath('user.role', 'student');
+        $this->assertSame($this->grade->id, $this->student->fresh()->studentProfile->grade_id);
     }
 
     public function test_active_subject_source_filters_status_expiry_and_duplicate_pairs(): void

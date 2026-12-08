@@ -248,7 +248,19 @@
                 </div>
 
                 <div class="profile-form-grid">
-                    <div class="profile-field">
+                    <template v-if="editingStudent?.first_name && editingStudent?.last_name">
+                        <div class="profile-field">
+                            <label for="student-first-name">First name</label>
+                            <input id="student-first-name" v-model.trim="profileForm.first_name" class="input" maxlength="127" required />
+                            <p v-if="profileErrors.first_name" class="help is-danger">{{ profileErrors.first_name[0] }}</p>
+                        </div>
+                        <div class="profile-field">
+                            <label for="student-last-name">Surname</label>
+                            <input id="student-last-name" v-model.trim="profileForm.last_name" class="input" maxlength="127" required />
+                            <p v-if="profileErrors.last_name" class="help is-danger">{{ profileErrors.last_name[0] }}</p>
+                        </div>
+                    </template>
+                    <div v-else class="profile-field">
                         <label for="student-name">Full name</label>
                         <input id="student-name" v-model.trim="profileForm.name" class="input" autocomplete="off" />
                         <p v-if="profileErrors.name" class="help is-danger">{{ profileErrors.name[0] }}</p>
@@ -470,6 +482,8 @@ const openProfileEditor = (student) => {
     profileErrors.value = {};
     profileForm.value = {
         name: student.name || '',
+        first_name: student.first_name || '',
+        last_name: student.last_name || '',
         email: student.email || '',
         grade_id: profile.grade_id || null,
         academic_year: profile.academic_year || '',

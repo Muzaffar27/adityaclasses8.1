@@ -150,6 +150,10 @@ router.beforeEach(async (to) => {
     }
     if (to.meta.requiresStaff && !auth.isTutor && !auth.isAdmin) return { name: 'dashboard' };
 
+    if (auth.requiresNameConfirmation && to.name !== 'profile') {
+        return { name: 'profile' };
+    }
+
     // 🚫 Prevent logged-in users from going to login/register
     if (
         auth.isStudent &&
