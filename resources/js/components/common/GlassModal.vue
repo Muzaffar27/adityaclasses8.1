@@ -1,6 +1,7 @@
 <template>
     <transition name="fade">
-        <div v-if="modelValue" class="modal-overlay" @click.self="handleOverlay">
+        <div v-if="modelValue" ref="modalRoot" class="modal-overlay" :class="{ 'is-priority': priority }"
+            role="dialog" aria-modal="true" :aria-label="title" @click.self="handleOverlay" @keydown.esc.stop="handleOverlay">
 
             <div class="glass-modal glass-card" :class="{ 'is-wide': size === 'wide' }">
 
@@ -50,10 +51,12 @@
 </template>
 
 <script setup>
+import { nextTick, watch } from 'vue';
 import { useModal } from '../../composables/modal';
 
 const props = defineProps({
     modelValue: Boolean,
+    priority: Boolean,
 
     // 🔥 reusable props
     title: String,
@@ -97,7 +100,18 @@ const emit = defineEmits([
     "cancel"
 ]);
 
-const { close, handleOverlay } = useModal(props, emit, { emitCancel: true });
+const { modalRoot, close, handleOverlay } = useModal(props, emit, { emitCancel: true });
+let previousFocus;
+watch(() => props.modelValue, async (visible) => {
+    if (!props.priority) return;
+    if (visible) {
+        previousFocus = document.activeElement;
+        await nextTick();
+        modalRoot.value?.querySelector('button')?.focus();
+    } else if (previousFocus?.isConnected) {
+        previousFocus.focus();
+    }
+});
 
 const onConfirmClick = () => {
     emit("confirm");
@@ -116,6 +130,10 @@ const onConfirmClick = () => {
     z-index: 999;
     opacity: 1;
     will-change: opacity;
+}
+
+.modal-overlay.is-priority {
+    z-index: 11000;
 }
 
 .glass-modal {
