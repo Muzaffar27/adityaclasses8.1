@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Package;
+use App\Services\PackageEnrollmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -61,6 +62,10 @@ class PackageController extends Controller
     private function savePackage(Package $package, array $data)
     {
         return DB::transaction(function () use ($package, $data) {
+            $updating = $package->exists;
+            if ($updating) {
+                $package = Package::query()->lockForUpdate()->findOrFail($package->id);
+            }
             $items = $data['items'];
             $wholePackage = (bool) ($data['whole_package'] ?? $package->whole_package);
             if ($wholePackage) {
@@ -105,7 +110,12 @@ class PackageController extends Controller
                     ], $pricing));
                 }
             }
-            return response()->json($package->load('items'));
+            $package->load('items');
+            if ($updating && $wholePackage) {
+                app(PackageEnrollmentService::class)->syncAddedSubjects($package);
+            }
+
+            return response()->json($package);
         });
     }
 

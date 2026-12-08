@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Grade;
 use App\Models\LessonAccess;
 use App\Models\Package;
+use App\Models\PackageAccessRequest;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
@@ -33,6 +34,20 @@ class PackageDurationTest extends TestCase
             '2026_06_04_000003_replace_package_duration_multipliers_with_prices.php',
             '2026_06_04_000004_replace_twelve_month_price_with_nine_month_price.php',
         ] as $migration) {
+            if ($migration === '2026_04_16_161656_create_package_table.php') {
+                // SQLite cannot apply the historical column change without DBAL.
+                Schema::create('packages', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('name');
+                    $table->text('description')->nullable();
+                    $table->decimal('base_price', 10, 2)->default(0);
+                    $table->decimal('total_price', 10, 2)->default(0);
+                    $table->foreignId('grade_id')->constrained()->cascadeOnDelete();
+                    $table->foreignId('subject_id')->nullable()->constrained()->cascadeOnDelete();
+                    $table->timestamps();
+                });
+                continue;
+            }
             (require database_path('migrations/'.$migration))->up();
         }
         Schema::table('users', fn (Blueprint $table) => $table->string('role')->default('student'));
@@ -43,6 +58,67 @@ class PackageDurationTest extends TestCase
     {
         DB::purge('package_testing');
         parent::tearDown();
+    }
+
+    public function test_whole_package_updates_grant_added_subjects_for_the_existing_term(): void
+    {
+        foreach ([
+            '2026_11_19_000001_restore_twelve_month_package_price.php',
+            '2026_11_19_000002_add_subject_term_prices_to_package_items.php',
+            '2026_11_29_000002_add_whole_package_pricing.php',
+            '2026_11_29_000003_add_my_courses_package_display.php',
+        ] as $migration) {
+            (require database_path('migrations/'.$migration))->up();
+        }
+
+        $grade = Grade::create(['name' => 'Grade 10']);
+        $maths = Subject::create(['name' => 'Maths']);
+        $science = Subject::create(['name' => 'Science']);
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $active = User::factory()->create(['role' => 'student']);
+        $pending = User::factory()->create(['role' => 'student']);
+        $expired = User::factory()->create(['role' => 'student']);
+        $payload = [
+            'name' => 'STEM Bundle', 'grade_id' => $grade->id, 'whole_package' => true,
+            'base_price' => 0, 'three_month_price' => 100, 'six_month_price' => 200, 'twelve_month_price' => 400,
+            'items' => [['price' => 100, 'subjects' => [$maths->id]]],
+        ];
+
+        Sanctum::actingAs($tutor);
+        $packageId = $this->postJson('/api/packages/store', $payload)->assertOk()->json('id');
+        foreach ([$active, $pending, $expired] as $student) {
+            Sanctum::actingAs($student);
+            $this->postJson('/api/package-access/request', ['package_id' => $packageId, 'duration_months' => 3])->assertOk();
+        }
+
+        Sanctum::actingAs($tutor);
+        $requests = PackageAccessRequest::all()->keyBy('user_id');
+        foreach ([$active, $expired] as $student) {
+            $this->putJson('/api/package-access/requests/'.$requests[$student->id]->id, ['status' => 'accepted'])->assertOk();
+        }
+        $requests[$expired->id]->update(['expires_at' => now()->subDay()]);
+        $expiry = $requests[$active->id]->fresh()->expires_at;
+        $this->travel(1)->days();
+        $payload['items'][0]['subjects'][] = $science->id;
+        $payload['three_month_price'] = 150;
+        $url = "/api/packages/update/{$packageId}";
+        $this->putJson($url, $payload)->assertOk();
+        $this->putJson($url, $payload)->assertOk();
+
+        $grants = LessonAccess::where('subject_id', $science->id)->get();
+        $this->assertCount(1, $grants);
+        $this->assertEquals($active->id, $grants->first()->user_id);
+        $this->assertTrue($grants->first()->expires_at->eq($expiry));
+        $this->assertSame('100.00', $requests[$active->id]->fresh()->requested_price);
+        $this->assertSame('100.00', $requests[$pending->id]->fresh()->requested_price);
+        $this->assertCount(2, $requests[$pending->id]->fresh()->subjects);
+        $this->assertCount(1, $requests[$expired->id]->fresh()->subjects);
+        $this->putJson('/api/package-access/requests/'.$requests[$pending->id]->id, ['status' => 'accepted'])->assertOk();
+        $this->assertSame(2, LessonAccess::where('user_id', $pending->id)->active()->count());
+
+        Sanctum::actingAs($active);
+        $this->getJson('/api/myCourses?grouped=1')->assertOk()
+            ->assertJsonPath('groups.0.courses.1.subject_id', $science->id);
     }
 
     public function test_migration_preserves_three_term_prices_and_existing_access(): void
