@@ -98,9 +98,10 @@ class TestPaperController extends Controller
         return response()->json(['data' => $courses], 200, self::PRIVATE_HEADERS);
     }
 
-    public function show(Request $request, string $paper, SavedTestPaperService $service)
+    public function show(Request $request, string $paper, SavedTestPaperService $service, \App\Services\TestPaperResponseService $responses)
     {
         $record = $service->findFor($request->user(), $paper);
+        $record = $responses->recheck($record, $request->user());
         return response()->json($service->payload($record, $request->user()), 200, self::PRIVATE_HEADERS);
     }
 

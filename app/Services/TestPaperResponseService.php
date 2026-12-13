@@ -3,13 +3,18 @@
 namespace App\Services;
 
 use App\Models\{TestPaper, User};
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class TestPaperResponseService
 {
-    public function __construct(private SavedTestPaperService $papers) {}
+    public function __construct(
+        private SavedTestPaperService $papers,
+        private ExactMathAnswerService $maths,
+        private QuestionAnswerKeyService $answerKeys,
+    ) {}
 
     private function authorize(User $actor, string $id): void
     {
@@ -65,7 +70,8 @@ class TestPaperResponseService
         $this->authorize($actor, $id);
         return DB::transaction(function () use ($actor, $id, $revision) {
             $paper = TestPaper::with(['batch', 'attempt'])->whereKey($id)->lockForUpdate()->firstOrFail();
-            if (in_array($paper->status, ['submitted', 'awaiting_review', 'marked'], true)) return $paper;
+            if ($paper->status === 'awaiting_review') return $this->markPending($paper, $actor);
+            if (in_array($paper->status, ['submitted', 'marked'], true)) return $paper;
             abort_unless($paper->status === 'started', 409, 'Start the paper before submitting.');
             $current = (int) (DB::table('test_paper_response_versions')->where('attempt_id', $paper->attempt->id)->value('revision') ?? 0);
             abort_unless($current === $revision, 409, 'Newer answers were saved in another tab. Reload before submitting.');
@@ -82,7 +88,84 @@ class TestPaperResponseService
                     'answers' => 'Final answers missing for questions '.implode(', ', $missing).'.',
                 ]);
             }
-            return $this->papers->submitForReview($paper, $actor);
+            return $this->papers->recordSubmission($paper, $actor, $this->automaticResult($paper, $savedAnswers));
         }, 3);
     }
+
+    public function recheck(TestPaper $paper, User $actor): TestPaper
+    {
+        if ($paper->status !== 'awaiting_review' || !Schema::hasTable('test_paper_answers')) return $paper;
+
+        return DB::transaction(function () use ($paper, $actor) {
+            $locked = TestPaper::with(['batch', 'attempt'])->whereKey($paper->id)->lockForUpdate()->firstOrFail();
+            return $this->markPending($locked, $actor);
+        }, 3);
+    }
+
+    public function recheckQuestion(string $questionId, User $actor): void
+    {
+        if (!Schema::hasTable('test_paper_questions') || !Schema::hasTable('test_paper_answers')) return;
+
+        TestPaper::where('status', 'awaiting_review')
+            ->whereIn('id', DB::table('test_paper_questions')->where('source_question_id', $questionId)->select('paper_id'))
+            ->eachById(fn (TestPaper $paper) => $this->recheck($paper, $actor));
+    }
+
+    private function markPending(TestPaper $paper, User $actor): TestPaper
+    {
+        if ($paper->status !== 'awaiting_review' || !$paper->attempt?->submitted_at) return $paper;
+
+        $answers = DB::table('test_paper_answers')->where('attempt_id', $paper->attempt->id)
+            ->pluck('answer', 'question_id');
+        $result = $this->automaticResult($paper, $answers);
+        if ($result !== null) $this->papers->recordMarking($paper, $actor, $result);
+
+        return $paper;
+    }
+
+    private function automaticResult(TestPaper $paper, Collection $answers): ?array
+    {
+        if (!Schema::hasColumn('test_paper_attempts', 'marking_results') || $paper->questions->isEmpty()) return null;
+
+        $needsKey = $paper->questions->reject(fn ($q) => $this->canMark($q->marking_snapshot['answer'] ?? []))
+            ->keyBy('source_question_id')->map(fn ($q) => ['content' => $q->content])->all();
+        $current = $this->answerKeys->approvedFor($needsKey);
+        $score = $total = 0;
+        $lateKeys = [];
+        $results = [];
+        foreach ($paper->questions as $question) {
+            $key = $question->marking_snapshot['answer'] ?? [];
+            if (isset($needsKey[$question->source_question_id])) {
+                $approved = $current[$question->source_question_id] ?? null;
+                if (!$approved || !$this->canMark($approved->answer)) return null;
+                $key = $approved->answer;
+                $lateKeys[$question->position] = $approved->id;
+            }
+
+            if (trim((string) $answers->get($question->id)) === '') return null;
+            $correct = $this->maths->matchesFinalAnswer($answers->get($question->id), $key);
+            $marks = (int) round((float) $key['marks'] * 100);
+            $total += $marks;
+            if ($correct) $score += $marks;
+            $results[$question->position] = $correct ? ['correct' => true] : [
+                'correct' => false,
+                'final_answer' => $key['final_answer'],
+                'unit' => $key['unit'] ?? null,
+                'working' => $key['working'] ?? [],
+            ];
+        }
+
+        return [
+            'score' => number_format($score / 100, 2, '.', ''),
+            'total_marks' => number_format($total / 100, 2, '.', ''),
+            'late_keys' => $lateKeys,
+            'questions' => $results,
+        ];
+    }
+
+    private function canMark(array $key): bool
+    {
+        return isset($key['marks']) && trim($key['final_answer'] ?? '') !== '';
+    }
+
 }

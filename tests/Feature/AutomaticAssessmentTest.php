@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\{AutomaticAssessmentBatch, Grade, Lesson, LessonAccess, LessonProgress, LessonQuestionSource, QuestionReview, StudentAssessmentEnrolment, StudentTopicCompletion, Subject, TestPaper, User};
-use App\Services\{AutomaticAssessmentService, LessonProgressService};
+use App\Services\{AutomaticAssessmentService, LessonProgressService, QuestionAnswerKeyService};
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\UsesIsolatedLearningDatabase;
 use Tests\TestCase;
 
@@ -23,7 +26,9 @@ class AutomaticAssessmentTest extends TestCase
         parent::setUp(); $this->prepareLearningDatabase(true);
         foreach (['2026_10_19_000001_create_lesson_question_sources_table.php', '2026_10_19_000002_create_question_reviews_table.php',
             '2026_11_01_000001_create_question_corrections_table.php', '2026_11_12_000001_create_saved_test_papers.php',
-            '2026_11_12_000003_create_automatic_assessment_tracking.php'] as $file) (require database_path('migrations/'.$file))->up();
+            '2026_11_12_000002_create_question_answer_keys.php', '2026_11_12_000003_create_automatic_assessment_tracking.php',
+            '2026_11_12_000004_create_test_paper_responses.php',
+            '2026_12_12_000001_add_marking_results_to_test_paper_attempts.php'] as $file) (require database_path('migrations/'.$file))->up();
         Storage::fake('local');
         $this->student = User::factory()->create(['role' => 'student']); $this->tutor = User::factory()->create(['role' => 'tutor']);
         $this->grade = Grade::create(['name' => 'Grade 8'])->id; $this->subject = Subject::create(['name' => 'Mathematics'])->id;
@@ -63,6 +68,129 @@ class AutomaticAssessmentTest extends TestCase
     }
 
     private function reconcile(int $id): array { return app(AutomaticAssessmentService::class)->reconcile($id); }
+
+    public static function scoringCases(): array
+    {
+        return [
+            'equivalent fractions and decimals' => [['\(\frac12\)', '\(0.5\)', '\(\dfrac{2}{4}\)', '.5', '1/3'], '12.00'],
+            'all numeric answers incorrect' => [['1/3'], '0.00'],
+            'unevaluated arithmetic in the final answer' => [['1/2', '\(\frac14+\frac14\)'], '8.00'],
+        ];
+    }
+
+    public function test_late_answer_approval_marks_the_existing_submission(): void
+    {
+        foreach (['A', 'B', 'C'] as $topic) $this->complete($topic);
+        $this->assertSame('issued', $this->reconcile(StudentAssessmentEnrolment::sole()->id)['status']);
+        $paper = TestPaper::with('questions')->sole();
+        $url = '/api/test-papers/'.$paper->id;
+        $this->postJson("$url/start")->assertOk()->assertJsonPath('marking_ready', false);
+
+        $answers = $paper->questions->map(fn ($question) => [
+            'number' => $question->position,
+            'answer' => match ($question->position) { 1 => '1/3', 15 => '\(4ba\)', default => '\(0.5\)' },
+            'working' => $question->position === 1 ? 'The answer is one half.' : 'This working does not affect the score.',
+        ])->all();
+        $this->putJson("$url/answers", ['revision' => 0, 'answers' => $answers])->assertOk();
+        $submitted = $this->postJson("$url/submit", ['revision' => 1])->assertOk()
+            ->assertJsonPath('status', 'awaiting_review')->assertJsonMissingPath('attempt.score')
+            ->assertJsonMissingPath('topic_feedback')->assertJsonMissingPath('questions.0.result')->json();
+
+        Sanctum::actingAs($this->tutor);
+        $keys = app(QuestionAnswerKeyService::class);
+        foreach ($paper->questions as $question) {
+            $id = $question->source_question_id;
+            $hash = $keys->contentHash($question->content);
+            $key = $this->postJson("/api/admin/question-answer-keys/questions/$id", [
+                'request_key' => (string) Str::uuid(), 'question_content_hash' => $hash,
+                'answer' => $question->position === 15
+                    ? ['final_answer' => '4ab', 'accepted_answers' => [], 'working' => ['Use every factor.'], 'marks' => '1.00',
+                        'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'unit' => null,
+                        'rubric' => [['description' => 'Correct LCM', 'marks' => '1.00']]]
+                    : ['final_answer' => '1/2', 'accepted_answers' => ['0.5'], 'working' => ['2 divided by 4'],
+                        'marks' => '1.00', 'marking_method' => 'exact_numeric', 'answer_form' => 'equivalent_numeric', 'unit' => null, 'rubric' => []],
+            ])->assertOk()->json('id');
+            $this->postJson("/api/admin/question-answer-keys/$key/approve", ['question_content_hash' => $hash])->assertOk();
+            $this->assertSame($question->position === 15 ? 'marked' : 'awaiting_review', $paper->fresh()->status);
+        }
+
+        Sanctum::actingAs($this->student);
+        $result = $this->getJson($url)->assertOk()->assertJsonPath('status', 'marked')
+            ->assertJsonPath('marking_ready', true)->assertJsonPath('attempt.score', '14.00')
+            ->assertJsonPath('attempt.total_marks', '15.00')->assertJsonPath('attempt.submitted_at', $submitted['attempt']['submitted_at'])
+            ->assertJsonPath('attempt.duration_seconds', $submitted['attempt']['duration_seconds'])
+            ->assertJsonPath('topic_feedback.0', ['topic' => 'A', 'correct' => 4, 'total' => 5])
+            ->assertJsonMissingPath('events')->assertJsonMissingPath('questions.0.marking_snapshot')->json();
+        $questionResults = array_column($result['questions'], 'result', 'number');
+        $this->assertSame(['correct' => false, 'final_answer' => '1/2', 'unit' => null, 'working' => ['2 divided by 4']], $questionResults[1]);
+        $this->assertSame(['correct' => true], $questionResults[15]);
+        $this->postJson("$url/submit", ['revision' => 1])->assertOk()->assertJsonPath('attempt.marked_at', $result['attempt']['marked_at']);
+        $this->assertEquals(0, DB::table('test_paper_questions')->whereNotNull('marking_snapshot')->count());
+        $this->assertSame(1, $paper->events()->where('to_status', 'marked')->count());
+
+        $this->travel(1)->minute();
+        Sanctum::actingAs($this->tutor);
+        $revision = $this->postJson('/api/admin/test-papers', [
+            'student_id' => $this->student->id, 'grade_id' => $this->grade, 'subject_id' => $this->subject,
+            'batch_key' => (string) Str::uuid(), 'purpose' => 'revision', 'topics' => ['A', 'B', 'C'],
+        ])->assertOk()->json();
+        $algebraId = $paper->questions->firstWhere('position', 15)->source_question_id;
+        $revisionAnswers = array_map(fn ($question) => [
+            'number' => $question['number'],
+            'answer' => $question['source_question_id'] === $algebraId ? '4ab' : '1/2',
+            'working' => '',
+        ], $revision['questions']);
+        Sanctum::actingAs($this->student);
+        $revisionUrl = '/api/test-papers/'.$revision['id'];
+        $this->postJson("$revisionUrl/start")->assertOk();
+        $this->putJson("$revisionUrl/answers", ['revision' => 0, 'answers' => $revisionAnswers])->assertOk();
+        $revisionResult = $this->postJson("$revisionUrl/submit", ['revision' => 1])->assertOk()
+            ->assertJsonPath('attempt.score', '15.00')->json();
+    }
+
+    #[DataProvider('scoringCases')]
+    public function test_automatic_paper_compares_final_answers(array $responses, string $score): void
+    {
+        Sanctum::actingAs($this->tutor);
+        $keys = app(QuestionAnswerKeyService::class);
+        foreach (['A', 'B', 'C'] as $topic) {
+            for ($i = 0; $i < 5; $i++) {
+                $question = hash('sha256', "$topic:$i");
+                $hash = $keys->contentHash($keys->currentQuestion($question)['content']);
+                $key = $this->postJson("/api/admin/question-answer-keys/questions/$question", [
+                    'request_key' => (string) Str::uuid(), 'question_content_hash' => $hash,
+                    'answer' => ['final_answer' => '1/2', 'accepted_answers' => ['0.5'], 'working' => ['2 ÷ 4 = 1/2'],
+                        'marks' => '1.00', 'marking_method' => 'exact_numeric', 'answer_form' => 'equivalent_numeric', 'unit' => null, 'rubric' => []],
+                ])->assertOk()->json('id');
+                $this->postJson("/api/admin/question-answer-keys/$key/approve", ['question_content_hash' => $hash])
+                    ->assertOk()->assertJsonPath('status', 'approved');
+            }
+        }
+
+        $this->complete('A');
+        $this->complete('B');
+        $enrolment = StudentAssessmentEnrolment::sole()->id;
+        $this->assertSame('waiting_topics', $this->reconcile($enrolment)['status']);
+        $this->complete('C');
+        $this->assertSame('issued', $this->reconcile($enrolment)['status']);
+        $url = '/api/test-papers/'.TestPaper::sole()->id;
+        $paper = $this->postJson("$url/start")->assertOk()->assertJsonPath('marking_ready', true)
+            ->assertJsonCount(15, 'questions')->json();
+        $answers = array_map(fn (array $q, int $i) => [
+            'number' => $q['number'], 'answer' => $responses[$i % count($responses)], 'working' => '',
+        ], $paper['questions'], array_keys($paper['questions']));
+        $this->putJson("$url/answers", ['revision' => 0, 'answers' => $answers])->assertOk()->assertJsonPath('revision', 1);
+        $submitted = $this->postJson("$url/submit", ['revision' => 1])->assertOk()
+            ->assertJsonPath('status', 'marked')
+            ->assertJsonMissingPath('questions.0.marking_snapshot');
+        $attempt = TestPaper::sole()->attempt;
+        $this->assertSame($score, $attempt->score);
+        $submitted->assertJsonPath('attempt.score', $score)->assertJsonPath('attempt.total_marks', '15.00');
+        $this->assertNotNull($attempt->marked_at);
+        $this->getJson($url)->assertOk()->assertJsonPath('attempt.score', $score);
+        $this->postJson("$url/submit", ['revision' => 1])->assertOk()->assertJsonPath('attempt.marked_at', $submitted->json('attempt.marked_at'));
+        $this->putJson("$url/answers", ['revision' => 1, 'answers' => $answers])->assertConflict();
+    }
 
     public function test_six_topics_create_two_disjoint_fifteen_question_papers_in_completion_order(): void
     {

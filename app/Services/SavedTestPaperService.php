@@ -214,27 +214,48 @@ class SavedTestPaperService
             403, 'The student needs active access to this grade and subject.');
     }
 
-    public function submitForReview(TestPaper $paper, User $actor): TestPaper
+    public function recordSubmission(TestPaper $paper, User $actor, ?array $marking): TestPaper
     {
         if (DB::transactionLevel() < 1) throw new \LogicException('Submission requires a transaction.');
         abort_unless((int) $paper->batch->student_id === $actor->id, 403);
         $this->transition($paper, $actor, 'submitted');
         $submittedAt = now();
         $startedAt = $paper->attempt->started_at;
-        $paper->attempt()->update([
+        $result = [
             'submitted_at' => $submittedAt,
             'duration_seconds' => $startedAt ? max(0, $submittedAt->timestamp - $startedAt->timestamp) : null,
-        ]);
-        $this->transition($paper, $actor, 'awaiting_review');
-        $paper->unsetRelation('attempt');
+        ];
+        $paper->attempt()->update($result);
+        if ($marking === null) {
+            $this->transition($paper, $actor, 'awaiting_review');
+            $paper->unsetRelation('attempt');
+        } else {
+            $this->recordMarking($paper, $actor, $marking);
+        }
         return $paper;
+    }
+
+    public function recordMarking(TestPaper $paper, User $actor, array $marking): void
+    {
+        if (DB::transactionLevel() < 1) throw new \LogicException('Marking requires a transaction.');
+        abort_unless((int) $paper->batch->student_id === $actor->id || in_array($actor->role, ['admin', 'tutor'], true), 403);
+        $paper->attempt->forceFill([
+            'score' => $marking['score'],
+            'total_marks' => $marking['total_marks'],
+            'marked_at' => now(),
+            'marking_results' => $marking['questions'],
+        ])->save();
+        $reason = $marking['late_keys']
+            ? 'Automatic marking with approved key versions by question position: '.json_encode($marking['late_keys'], JSON_THROW_ON_ERROR)
+            : null;
+        $this->transition($paper, $actor, 'marked', $reason);
+        $paper->unsetRelation('attempt');
     }
 
     private function transition(TestPaper $paper, User $actor, string $to, ?string $reason = null): void
     {
         $from = $paper->status;
         abort_unless(in_array($to, TestPaper::TRANSITIONS[$from] ?? [], true), 409, "Cannot change paper from $from to $to.");
-        abort_unless(in_array($to, ['available', 'started', 'cancelled', 'submitted', 'awaiting_review'], true), 409, 'Marking is not enabled.');
         $paper->status = $to;
         if ($to === 'available') $paper->available_at = now();
         if ($to === 'cancelled') $paper->cancelled_at = now();
@@ -257,17 +278,31 @@ class SavedTestPaperService
             'handwriting_available' => $handwritingReady && $own && in_array($paper->status, ['available', 'started'], true),
             'grade' => $paper->grade_name, 'subject' => $paper->subject_name, 'grade_id' => $paper->batch->grade_id,
             'subject_id' => $paper->batch->subject_id, 'purpose' => $paper->batch->purpose, 'status' => $paper->status,
-            'marking_ready' => $paper->marking_ready, 'answering_available' => $own
+            'marking_ready' => $paper->marking_ready || $paper->status === 'marked', 'answering_available' => $own
                 && Schema::hasTable('test_paper_answers') && in_array($paper->status, ['available', 'started'], true), 'available_at' => $paper->available_at,
             'attempt' => ['id' => $paper->attempt->id, 'started_at' => $paper->attempt->started_at,
                 'submitted_at' => $paper->attempt->submitted_at, 'marked_at' => $paper->attempt->marked_at,
                 'duration_seconds' => $paper->attempt->duration_seconds]];
-        if ($questions) $result['questions'] = $this->questionsInDisplayOrder($paper)->map(function ($q) use ($paper, $actor) {
+        if ($paper->status === 'marked') $result['attempt'] += [
+            'score' => $paper->attempt->score,
+            'total_marks' => $paper->attempt->total_marks,
+        ];
+        $marking = $paper->status === 'marked' ? ($paper->attempt->marking_results ?? []) : [];
+        if ($questions && $marking) {
+            $result['topic_feedback'] = $paper->questions->groupBy('topic')
+                ->map(fn (Collection $items, string $topic) => [
+                    'topic' => $topic,
+                    'correct' => $items->filter(fn ($q) => $marking[$q->position]['correct'])->count(),
+                    'total' => $items->count(),
+                ])->sortBy(fn ($topic) => $topic['correct'] / $topic['total'])->values()->all();
+        }
+        if ($questions) $result['questions'] = $this->questionsInDisplayOrder($paper)->map(function ($q) use ($paper, $actor, $marking) {
             $content = array_intersect_key($q->content, array_flip(['instructions', 'text', 'math', 'diagrams']));
             if (isset($content['diagrams'])) $content['diagrams'] = array_map(fn ($d) => [
                 'url' => "/api/test-papers/{$paper->id}/diagrams/{$d['sha256']}",
                 'width' => $d['width'] ?? null, 'height' => $d['height'] ?? null], $content['diagrams']);
             $item = ['number' => $q->position, 'content' => $content];
+            if (isset($marking[$q->position])) $item['result'] = $marking[$q->position];
             if ($actor->role !== 'student') $item += ['source_question_id' => $q->source_question_id, 'topic' => $q->topic, 'provenance' => $q->provenance];
             return $item;
         })->all();

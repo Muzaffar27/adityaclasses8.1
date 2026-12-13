@@ -59,11 +59,18 @@ class QuestionAnswerKeyController extends Controller
         return response()->json($service->draft($request->user(), $question, $input['request_key'], $input['question_content_hash'], $input['answer']), 200, self::HEADERS);
     }
 
-    public function approve(Request $request, string $key, QuestionAnswerKeyService $service)
+    public function approve(Request $request, string $key, QuestionAnswerKeyService $service, \App\Services\TestPaperResponseService $responses)
     {
         $service->authorize($request->user());
         $input = $request->validate(['question_content_hash' => 'required|regex:/^[a-f0-9]{64}$/D']);
-        return response()->json($service->approve($request->user(), $key, $input['question_content_hash']), 200, self::HEADERS);
+        $approved = $service->approve($request->user(), $key, $input['question_content_hash']);
+        // The approval has committed. A failed recheck can be retried when the paper is opened.
+        try {
+            $responses->recheckQuestion($approved->question_id, $request->user());
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+        return response()->json($approved, 200, self::HEADERS);
     }
 
     public function revoke(Request $request, string $key, QuestionAnswerKeyService $service)

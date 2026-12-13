@@ -1,7 +1,7 @@
 # Smart test papers implementation plan
 
 Date: 12 November 2026
-Status: Phases 1–3 and unmarked student answering in Phase 4 are implemented locally. Answer preparation/AI/marking are paused. Score-dependent learning/revision, physical-device/PWA, workload acceptance and deployment remain pending.
+Status: Phases 1–3 and student answering in Phase 4 are implemented locally. Full papers with eligible numeric answer keys now receive automatic scores on submission. Tutor marking, score-dependent learning/revision, physical-device/PWA, workload acceptance and deployment remain pending.
 
 Current update — 12 November 2026: user paused provider/answer-key work and explicitly requested student answering with a compact, clearly labelled maths keypad. Phase 3 automatic batching and the unmarked student-answer subset of Phase 4 are implemented locally, with visible tutor/student pages, a practice demo and local scheduler/recovery. See [automatic papers and student answers](AUTOMATIC_PAPERS_AND_STUDENT_ANSWERS.md). AI/marking and score-dependent later phases stay pending; no deployment.
 
@@ -110,7 +110,7 @@ Acceptance: complete six topics in a fixture student account and receive exactly
 
 ## Phase 4 — Student attempts and trustworthy marking
 
-**Status: Partial — student capture/resume/submission and keypad Done locally; scoring/marking/feedback paused.** Students can enter final answers and optional working on the website, with labelled maths keys or their normal keyboard, one question at a time. Online autosave, optimistic revisions, error/retry, reload, confirmed immutable submission and tutor read-only responses are implemented. Submissions remain awaiting_review with score=null. No photos. Local keypad demo at `/test-papers/demo`; real paper/tutor controls at `/test-papers`. See the current work-unit guide for executed checks and remaining installed-PWA/device acceptance. Score-based learning improvement cannot proceed without marking evidence; do not fabricate mastery or results.
+**Status: Partial — student submission and exact-numeric paper scores done locally.** The marker compares final responses against the approved keys frozen when the paper was issued. A paper receives a score immediately when every question and response supports exact numeric marking without units or a rubric. Other submissions are locked and await review. Student entry, autosave, reload and tutor read-only responses remain available in `/test-papers`.
 
 - [x] Build mobile-friendly instructions, paper view, question navigation and entered-answer progress summary using StructuredQuestion. Browser widths 320/390/1440 checked.
 - [x] Add labelled maths keypad, normal keyboard option, final answer and editable working steps; no photo inputs/uploads. Physical-phone and installed-PWA acceptance still pending.
@@ -119,12 +119,14 @@ Acceptance: complete six topics in a fixture student account and receive exactly
 - [ ] Verify actual installed-PWA lifecycle/offline behaviour and physical-device ergonomics.
 - [x] Make submission idempotent, lock submitted responses and record server timestamps/duration. No countdown/deadline is invented; timer policy remains a future decision.
 - [ ] Mark supported objective/numerical answers with accepted answers, units and tolerances. Do not compare maths answers by raw text alone.
-- [x] Keep all current submissions awaiting_review with null score, instead of inventing grades. Automatic/assisted grading remains paused.
+- [x] Save and display the total for fully markable exact-numeric papers. Keep submissions that need review awaiting_review with null score.
 - [ ] Provide a tutor marking queue, rubric, overrides and an audit trail.
 - [ ] Show per-topic marks, unanswered items, pending reviews, feedback and links to relevant lessons.
 - [ ] Keep provisional and final results distinct; never report pending answers as incorrect automatically.
 
 Acceptance: a real local student flow completes start, save, reload, submit and results; authorisation, duplicate submission and tutor-review cases pass.
+
+Agent log — 12 December 2026. Isolated Laravel tests covered three topic completions, generation, entry, submission, reload, 12/15 and 0/15 scores, and an unscorable response awaiting review. The 61 assessment, saved-paper and answer-key tests passed with 966 assertions. Vite build and a 390 px Playwright fixture passed for maths keypad entry, submission, score display and reload. Real-bank scored-paper acceptance needs enough tutor-approved numeric keys across three topics. No migration or deployment.
 
 ## Phase 5 — Revision and learning improvement
 
