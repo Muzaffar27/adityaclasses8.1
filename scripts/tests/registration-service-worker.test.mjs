@@ -101,6 +101,13 @@ test('automatic assessment enrolments and shortages bypass account caches', asyn
     await assert.rejects(response, /offline/);
 });
 
+test('weekly WhatsApp previews never return a cached student report offline', async () => {
+    const listeners = worker();
+    let response;
+    listeners.get('fetch')({request: {method: 'GET', mode: 'cors', url: 'https://example.test/api/whatsapp/weekly-preview/12'}, respondWith: promise => {response = promise;}});
+    await assert.rejects(response, /offline/);
+});
+
 test('answer keys and draft solutions are never available from an offline account cache', async () => {
     const listeners = worker();
     for (const path of ['/api/admin/question-answer-keys', '/api/admin/question-answer-keys?grade_id=2', '/api/admin/question-answer-keys/questions/fingerprint']) {

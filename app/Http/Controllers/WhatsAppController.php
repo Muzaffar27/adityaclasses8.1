@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\WhatsAppService;
+use App\Services\WeeklyLearningReportService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
@@ -11,6 +13,14 @@ use RuntimeException;
 
 class WhatsAppController extends Controller
 {
+    public function weeklyPreview(Request $request, User $student, WeeklyLearningReportService $reports): JsonResponse
+    {
+        abort_unless(in_array($request->user()?->role, ['tutor', 'admin'], true), 403);
+        abort_unless($student->role === 'student' || ($student->role === 'admin' && $request->user()->is($student)), 404);
+
+        return response()->json($reports->preview($student))->header('Cache-Control', 'private, no-store');
+    }
+
     public function sendTest(Request $request, WhatsAppService $whatsApp): JsonResponse
     {
         abort_unless(in_array($request->user()?->role, ['tutor', 'admin'], true), 403);

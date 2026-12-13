@@ -166,6 +166,7 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::post('/students/{student}/reset-password', [UserController::class, 'resetPassword']);
     Route::get('/students/{student}/learning-activity', [UserController::class, 'learningActivity']);
     Route::post('/whatsapp/test', [WhatsAppController::class, 'sendTest']);
+    Route::get('/whatsapp/weekly-preview/{student}', [WhatsAppController::class, 'weeklyPreview'])->whereNumber('student');
     Route::get('/student/dashboard', [StudentDashboardController::class, 'show']);
     Route::get('/lesson-progress/{lesson}', [LessonProgressController::class, 'show']);
     Route::put('/lesson-progress/{lesson}/completion', [LessonProgressController::class, 'complete']);

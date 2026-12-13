@@ -53,6 +53,7 @@ self.addEventListener("message", (event) => {
 
 function isPrivateApiPath(pathname) {
     return pathname === "/api/me"
+        || /^\/api\/whatsapp\/weekly-preview(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/registrations(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/automatic-test-papers(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/question-answer-keys(?:\/|$)/.test(pathname)

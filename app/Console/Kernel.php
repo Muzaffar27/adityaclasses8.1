@@ -2,6 +2,8 @@
 
 namespace App\Console;
 
+use App\Services\StudentLearningActivityService;
+use App\Services\WeeklyLearningReportService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
@@ -16,6 +18,12 @@ class Kernel extends ConsoleKernel
         $schedule->command('assessments:reconcile --limit=20')->everyMinute()->withoutOverlapping(10);
         if (config('answer_ai.automatic')) {
             $schedule->command('assessments:generate-answer-drafts --limit=5')->everyFiveMinutes()->withoutOverlapping(4);
+        }
+        if (config('services.whatsapp.weekly_enabled')) {
+            $schedule->command('whatsapp:weekly-reports --send')
+                ->weeklyOn(6, WeeklyLearningReportService::SEND_TIME)
+                ->timezone(StudentLearningActivityService::TIMEZONE)
+                ->withoutOverlapping(120);
         }
     }
 
