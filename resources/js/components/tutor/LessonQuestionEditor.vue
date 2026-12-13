@@ -25,7 +25,7 @@
                 <p v-else class="approved-status" role="status">{{ question?.status === 'saving_approval' ? 'Saving approval…' : 'Question approved' }}</p>
                 <div class="editor-actions">
                     <button v-if="!approved" class="save-question" type="submit"
-                        :disabled="saving || !source || !pageCount || (reviewMode && question?.content.diagrams?.length && !diagramsReady)">{{ saveLabel }}</button>
+                        :disabled="!canSave">{{ saveLabel }}</button>
                     <button v-if="reviewMode && dirty" type="button" :disabled="saving" @click="resetFields">Reset edits</button>
                     <button v-if="!reviewMode" type="button" :disabled="saving" @click="emit('close')">Back to review</button>
                 </div>
@@ -108,6 +108,10 @@ const baseline = ref('');
 const dirty = computed(() => !approved.value && JSON.stringify(questionContent.value) !== baseline.value);
 const canApproveUnchanged = computed(() => props.reviewMode && !dirty.value && !correctionRevision.value
     && (format.value === 'math' || text.value.trim()) && ['pending', 'review_again'].includes(props.question?.status));
+const canSave = computed(() => !saving.value && !approved.value && source.value
+    && (props.reviewMode || pageCount.value)
+    && (format.value === 'math' || text.value.trim())
+    && !(props.reviewMode && props.question?.content.diagrams?.length && !diagramsReady.value));
 const saveLabel = computed(() => saving.value ? 'Saving…' : props.reviewMode
     ? (canApproveUnchanged.value ? 'Approve question' : 'Save & approve') : 'Save question');
 const sourceUrl = ref(''), sourceLoading = ref(false), sourceError = ref('');
@@ -161,8 +165,7 @@ function pdfReady(url, count) {
     page.value = Math.min(page.value, count);
 }
 async function save() {
-    if (saving.value || approved.value || !source.value || !pageCount.value
-        || (props.reviewMode && props.question?.content.diagrams?.length && !diagramsReady.value)) return;
+    if (!canSave.value) return;
     if (props.reviewMode) {
         error.value = '';
         try { props.queueApproval(props.question, canApproveUnchanged.value ? undefined : questionContent.value); }
@@ -200,7 +203,7 @@ async function save() {
     }
 }
 watch(() => props.question?.id, () => {
-    correctionRevision.value = null;
+    correctionRevision.value = props.question?.status === 'needs_correction' ? props.question.revision : null;
     diagramsReady.value = false;
     error.value = '';
     resetFields();

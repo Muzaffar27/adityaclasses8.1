@@ -21,7 +21,7 @@ class PreviewAnswerKeys extends Command
             if (!$result['supported']) $unsupported[] = ['id' => $q['id'], 'reason' => $result['reason']];
             else {
                 $count++;
-                if (count($supported) < $limit) $supported[] = ['question' => $q, 'draft' => $result['answer']];
+                if (count($supported) < $limit) $supported[] = ['question' => $q, 'draft' => $result['answer'], 'generator' => $result['generator']];
             }
         }
         $this->line(json_encode(['generator' => ExactMathAnswerService::VERSION, 'ai_used' => false, 'saved' => false,

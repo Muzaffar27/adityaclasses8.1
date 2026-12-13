@@ -1,13 +1,13 @@
 <template>
-    <section class="review-question-content" :aria-label="label">
-        <div class="content-label">{{ label }}</div>
+    <section class="review-question-content" :class="{ compact }" :aria-label="label">
+        <div v-if="!compact" class="content-label">{{ label }}</div>
         <div class="content-body"><slot /></div>
-        <div class="content-end">{{ endLabel }}</div>
+        <div v-if="!compact" class="content-end">{{ endLabel }}</div>
     </section>
 </template>
 
 <script setup>
-defineProps({ label: { type: String, default: 'Question content' }, endLabel: { type: String, default: 'End of question' } });
+defineProps({ label: { type: String, default: 'Question content' }, endLabel: { type: String, default: 'End of question' }, compact: Boolean });
 </script>
 
 <style scoped>
@@ -28,5 +28,7 @@ defineProps({ label: { type: String, default: 'Question content' }, endLabel: { 
 .content-body :deep(.question-diagrams) { font-family:system-ui,sans-serif; font-size:.9rem; }
 .content-end { border-top:1px solid #d9e0e9; margin-top:16px; padding-top:9px; text-align:right; letter-spacing:.025em; font-weight:500; }
 @media(max-width:600px) { .review-question-content { padding:14px 12px 10px; margin:12px 0; }.content-body,.content-body :deep(.question-text) { font-size:1.08rem; } }
+.review-question-content.compact { padding: .75rem; margin: .55rem 0 0; }
+.compact .content-body :deep(.question-maths) { padding: .25rem 0; }
 @media(forced-colors:active) { .review-question-content { border:2px solid CanvasText; }.content-label,.content-end { color:CanvasText; } }
 </style>

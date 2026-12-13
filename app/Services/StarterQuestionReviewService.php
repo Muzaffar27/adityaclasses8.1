@@ -48,6 +48,7 @@ class StarterQuestionReviewService
                 'available' => count($selected),
                 'approved' => count(array_filter($selected, fn ($priority) => $priority === 0)),
                 'ids' => array_values(array_filter(array_keys($selected), fn ($id) => isset($current[$id]))),
+                'draft_ids' => array_values(array_filter(array_keys($selected), fn ($id) => !isset($current[$id]))),
             ];
         }
         return $shortlists;

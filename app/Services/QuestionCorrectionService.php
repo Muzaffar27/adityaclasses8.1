@@ -157,7 +157,7 @@ class QuestionCorrectionService
     }
 
     // Only validate the PDFs attached to this correction, never the entire bank.
-    public function validOrigins(QuestionCorrection $issue, bool $processed = true, bool $verifyFiles = true): array
+    public function validOrigins(QuestionCorrection $issue, bool $processed = true, bool $verifyFiles = true, ?callable $fileHash = null): array
     {
         $valid = [];
         foreach ($issue->sources as $snapshot) {
@@ -169,7 +169,7 @@ class QuestionCorrectionService
             $field = LessonQuestionBankService::FIELDS[$source->slot];
             if ($lesson->{$field} !== $source->pdf_path || $lesson->topic !== $source->topic || (int) $lesson->grade_id !== (int) $source->grade_id || (int) $lesson->subject_id !== (int) $source->subject_id) continue;
             $file = Storage::disk('local')->path($source->pdf_path);
-            if (!is_file($file) || ($verifyFiles && !hash_equals($snapshot['source_sha256'], hash_file('sha256', $file)))) continue;
+            if (!is_file($file) || ($verifyFiles && !hash_equals($snapshot['source_sha256'], $fileHash ? $fileHash($file) : hash_file('sha256', $file)))) continue;
             foreach ($issue->original['origins'] as $origin) if ($origin['source_id'] === $source->id) $valid[] = $origin;
         }
         return $valid;

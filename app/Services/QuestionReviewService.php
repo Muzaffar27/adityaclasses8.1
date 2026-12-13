@@ -12,37 +12,46 @@ use Illuminate\Support\Facades\Storage;
 
 class QuestionReviewService
 {
-    public function currentQuestions(?array $sourceIds = null, ?array $validatedSources = null, bool $verifyFiles = true): array
+    public function currentQuestions(?array $sourceIds = null, ?array $validatedSources = null, bool $verifyFiles = true, ?array $questionIds = null): array
     {
-        if (!Schema::hasTable('question_reviews')) return [];
+        if ($questionIds === [] || !Schema::hasTable('question_reviews')) return [];
         $path = Storage::disk('local')->path('structured/bank.json');
         if (!is_file($path)) return [];
         $bank = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
-        $valid = $validatedSources ?? $this->currentSources($sourceIds, $verifyFiles);
+        $targetIds = $questionIds === null ? null : array_fill_keys($questionIds, true);
+        $checkOriginFiles = $targetIds !== null && $verifyFiles;
+        $valid = $validatedSources ?? $this->currentSources($sourceIds, $verifyFiles && !$checkOriginFiles);
+        $hashes = [];
+        $fileHash = static function (string $path) use (&$hashes): string {
+            return $hashes[$path] ??= hash_file('sha256', $path) ?: '';
+        };
         $current = [];
         foreach ($bank['questions'] ?? [] as $question) {
             if (empty($question['active']) || !preg_match('/^[a-f0-9]{64}$/', $question['id'] ?? '')) continue;
-            if (!$this->diagramsAvailable($question['diagrams'] ?? [], $verifyFiles)) continue;
+            if ($targetIds !== null && !isset($targetIds[$question['id']])) continue;
             $origins = [];
             foreach ($question['origins'] ?? [] as $origin) {
                 $entry = $valid[$origin['source_key']] ?? null;
                 if (!$entry || !hash_equals($entry['source']->source_sha256, $origin['source_sha256'])
                     || (int) $question['grade_id'] !== (int) $entry['source']->grade_id || (int) $question['subject_id'] !== (int) $entry['source']->subject_id
                     || !in_array($question['id'], $entry['source']->question_ids ?? [], true)) continue;
+                if ($checkOriginFiles && !hash_equals($origin['source_sha256'], $fileHash(Storage::disk('local')->path($entry['source']->pdf_path)))) continue;
                 $origins[] = [
                     'source_id' => $entry['source']->id, 'lesson_id' => $entry['lesson']->id,
                     'lesson_title' => $entry['lesson']->title, 'topic' => $entry['lesson']->topic,
                     'slot' => $entry['source']->slot, 'page' => $origin['page'], 'label' => $origin['label'],
                 ];
             }
-            if ($origins) $current[$question['id']] = ['id' => $question['id'], 'grade_id' => $question['grade_id'], 'subject_id' => $question['subject_id'],
+            if ($origins && $this->diagramsAvailable($question['diagrams'] ?? [], $verifyFiles)) $current[$question['id']] = ['id' => $question['id'], 'grade_id' => $question['grade_id'], 'subject_id' => $question['subject_id'],
                 'content' => array_intersect_key($question, array_flip(['instructions', 'text', 'math', 'diagrams'])), 'origins' => $origins];
         }
         $corrections = app(QuestionCorrectionService::class);
         $superseded = [];
-        if ($corrections->available()) foreach (QuestionCorrection::whereNotNull('corrected_content')->whereNotNull('replacement_id')->orderBy('flagged_at')->get() as $issue) {
+        if ($corrections->available()) foreach (QuestionCorrection::whereNotNull('corrected_content')->whereNotNull('replacement_id')
+            ->when($targetIds !== null, fn ($query) => $query->where(fn ($ids) => $ids->whereIn('question_id', $questionIds)->orWhereIn('replacement_id', $questionIds)))
+            ->orderBy('flagged_at')->get() as $issue) {
             if ($sourceIds !== null && !array_intersect($sourceIds, array_column($issue->sources, 'id'))) continue;
-            $origins = $corrections->validOrigins($issue, verifyFiles: $verifyFiles);
+            $origins = $corrections->validOrigins($issue, verifyFiles: $verifyFiles, fileHash: $fileHash);
             if (!$origins || !$this->diagramsAvailable($issue->corrected_content['diagrams'] ?? [], $verifyFiles)) continue;
             $original = $issue->original;
             $current[$issue->replacement_id] = ['id' => $issue->replacement_id, 'grade_id' => $original['grade_id'],
@@ -50,7 +59,7 @@ class QuestionReviewService
             $superseded[] = $issue->question_id;
         }
         foreach ($superseded as $id) unset($current[$id]);
-        return $current;
+        return $targetIds === null ? $current : array_intersect_key($current, $targetIds);
     }
 
     private function currentSources(?array $sourceIds = null, bool $verifyFiles = true): array
@@ -134,10 +143,26 @@ class QuestionReviewService
         return true;
     }
 
-    public function reviewQueue(bool $withIssues = true): array
+    public function reviewDiagram(string $id, int $index): ?array
+    {
+        $review = QuestionReview::find($id);
+        $sourceIds = $review ? array_values(array_unique(array_column($review->origins, 'source_id'))) : null;
+        $question = $this->currentQuestions($sourceIds)[$id] ?? null;
+        if ($question) return $question['content']['diagrams'][$index] ?? null;
+
+        $corrections = app(QuestionCorrectionService::class);
+        if ($review?->status !== 'needs_correction' || !$corrections->available()) return null;
+        $draft = QuestionCorrection::whereKey($id)->whereIn('status', ['queued', 'needs_manual', 'review_needed'])->first();
+        $diagrams = $draft?->original['content']['diagrams'] ?? [];
+        return isset($diagrams[$index]) && $corrections->validOrigins($draft) && $this->diagramsAvailable($diagrams)
+            ? $diagrams[$index] : null;
+    }
+
+    public function reviewQueue(bool $withIssues = true, bool $synchronizeReviews = true): array
     {
         $sources = $this->currentSources();
-        return [$this->synchronize($sources), $withIssues ? $this->currentExtractionIssues($sources) : [], $this->sourcesById($sources)];
+        $current = $synchronizeReviews ? $this->synchronize($sources) : $this->currentQuestions(validatedSources: $sources);
+        return [$current, $withIssues ? $this->currentExtractionIssues($sources) : [], $this->sourcesById($sources)];
     }
 
     public function lessonReviewQueue(int $lessonId): array
@@ -194,11 +219,18 @@ class QuestionReviewService
 
     public function decide(string $id, bool $yes, int $revision, int $reviewer, ?string $note): QuestionReview
     {
-        $current = $this->synchronize();
+        $current = $yes ? [] : $this->synchronize();
         return DB::transaction(function () use ($id, $yes, $revision, $reviewer, $note, $current) {
             $review = QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
             if ($review->status === 'approved' && $yes) return $review; // Repeated clicks do not create another approval.
-            abort_unless($review->revision === $revision && in_array($review->status, ['pending', 'review_again'], true) && isset($current[$id]), 409, 'This question changed or is being processed. Refresh the review queue.');
+            $message = 'This question changed or is being processed. Refresh the review queue.';
+            abort_unless($review->revision === $revision && in_array($review->status, ['pending', 'review_again'], true), 409, $message);
+            if ($yes) {
+                $sourceIds = LessonQuestionSource::whereIn('id', array_column($review->origins, 'source_id'))
+                    ->orderBy('id')->lockForUpdate()->pluck('id')->all();
+                $current = $this->currentQuestions($sourceIds);
+            }
+            abort_unless(isset($current[$id]), 409, $message);
             if ($yes) {
                 $review->update(['status' => 'approved', 'reviewer_id' => $reviewer, 'approved_at' => now(),
                     'revision' => $review->revision + 1, 'review_note' => $note]);

@@ -7,8 +7,9 @@ Implemented locally on 12 November 2026. This work unit adds the answer-key prer
 - A current tutor-approved question can have several immutable answer-key versions. Each stores the exact question ID/content hash and snapshot, final answer, accepted alternatives, worked steps, total marks, answer form, unit and marking method/rubric.
 - Content approval and answer-key approval are separate. Creating/generating a key always makes a draft. Tutor/admin approval is an explicit second operation.
 - The local exact-arithmetic generator can prepare drafts for supported numeric AST expressions. It handles bounded fractions, decimals, mixed numbers, parentheses, unary signs, operation precedence and integer powers. It uses no eval, executable expressions, external API or AI model.
-- It refuses ambiguous layouts, diagrams, variables, roots, unsupported instructions and tasks requiring an index-form answer. Unsupported questions are reported as needing tutor or reviewed AI interpretation; no answer is invented.
-- Generated drafts have no marks. A tutor must create a revised draft with marks before approval. Tutor-reviewed answers also need a rubric whose component marks equal the total.
+- The solver can also draft HCF and LCM for lists of positive whole numbers and simple algebraic terms such as `4pq` and `6p`. It shows the prime factors and variable powers. Numeric results use exact marking, and algebraic results come with a one-mark tutor rubric.
+- Ambiguous layouts, diagrams, roots, unsupported instructions and required index-form answers fall back to tutor input. HCF and LCM support is limited to explicit lists of integers or simple positive monomials.
+- Generated and manual answers start at one mark. Tutors can change the total before approval. Tutor-reviewed answers also need a rubric whose component marks equal the total.
 - Supported exact-numeric answers are checked for agreement with local arithmetic, and all accepted alternatives must match the value and required form. Equivalent value does not by itself establish the requested form: for example 10/8 is not a lowest-terms fraction, and 1.25 is a decimal representation rather than a fraction.
 - Methods/forms: exact_numeric with equivalent_numeric, lowest_terms_fraction or decimal; tutor_review for symbolic/diagram/open-ended answers with explicit rubric guidance. Unit conversion, tolerance/rounding rules and symbolic equivalence are not implemented; use tutor review when these are needed.
 - Draft saves have stable request keys. Retries reuse the same version; changed content under the same request key returns 409. Automatic local generation reuses its existing draft or an eligible published key.
@@ -16,6 +17,32 @@ Implemented locally on 12 November 2026. This work unit adds the answer-key prer
 - Changed question content, lost question approval or unavailable/stale sources prevent new use. Revoked keys and historical versions remain stored.
 - The same approved key can be reused across students. New papers freeze its ID/version, answer/rules/marks and approval provenance inside private question snapshots. All 15 keys must be approved for marking_ready=true and a complete attempt total. Missing keys remain explicit null snapshots; old papers are never silently updated.
 - Saved-paper responses keep these answers private, including before submission. Key endpoints are tutor/admin only, use no-store headers, and are excluded from the service-worker cache (with activation cleanup).
+
+In Tutor Space, open **Academics → Answer Approval**. The saved question and worked answer appear side by side on wider screens. Approving advances to the next question while the current approval saves. A failed approval stays in the workspace with options to retry or return to the answer. Keep the tab open until pending approvals finish.
+
+Working is saved with each answer version. Enter one step per line. For maths, use `Action: calculation` to display the calculation underneath its explanation. Use ` → ` before a simplified result to display it on a separate calculation line. Plain written working appears as regular bullets.
+
+## Text-only AI pilot
+
+Question approval is required before a tutor can prepare its answer key. The local solver runs first. For an eligible question it cannot solve, **Draft with AI** appears. Before configuration, the button explains that Cloudflare still needs to be connected. Once configured, it sends the saved instructions, text and structured maths where present. Diagrams and external references are outside this pilot.
+
+Create or use a Cloudflare account on Workers Free. In **Workers AI → Use REST API**, copy the account ID and create a Workers AI API token. Set these values in the private local application environment:
+
+```dotenv
+ANSWER_AI_ENABLED=true
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_WORKERS_AI_TOKEN=
+```
+
+The pilot uses GLM-4.7-Flash and allows up to ten requests per 24-hour window per Cloudflare account on this app. Keep the account on Workers Free for the provider's free-tier billing boundary. Validate one text-only question first, then compare a small mix of numerical and written answers against tutor-checked answers. Record incorrect answers, missing-context cases and review time before enabling any automatic AI calls.
+
+AI drafts use tutor marking and a one-mark rubric. The app checks that the response is complete and that the question version is still current before it saves a draft. Answer approval remains a separate tutor action. If the draft is unavailable, a tutor can still enter the answer manually.
+
+### Automatic drafting
+
+Set `ANSWER_AI_AUTOMATIC=true` in the private environment where the pilot is enabled. Laravel's scheduler runs the drafting command every five minutes. It checks current, approved questions without a saved answer or draft. The PHP solver prepares drafts it supports. Cloudflare handles eligible questions outside solver coverage while the app budget is available. A Cloudflare daily quota response pauses AI until midnight UTC, and a temporary provider failure pauses automatic AI for 30 minutes. PHP drafts continue during either pause.
+
+`php artisan assessments:generate-answer-drafts --dry-run` lists candidate counts without saving drafts or making an AI request. Automatic drafts appear in **Academics → Answer Approval**, where tutors approve them separately.
 
 ## Try the read-only local preview
 
@@ -46,7 +73,7 @@ The real local bank currently has 65 usable approved questions. The bounded solv
 |---|---|---|
 | GET | `/` | Paginated current approved questions; optional grade_id, subject_id, topic filters; current published/latest key metadata |
 | GET | `/questions/{64-character-question-id}` | Exact question/hash and paginated key history |
-| POST | `/questions/{question-id}/generate` | Prepare/reuse a local exact-arithmetic draft, or explain why tutor input is needed |
+| POST | `/questions/{question-id}/generate` | Prepare/reuse a local solver draft. The optional `try_ai: true` and `question_content_hash` opt in to the configured text-only AI fallback. |
 | POST | `/questions/{question-id}` | Save an immutable tutor draft |
 | POST | `/{key-uuid}/approve` | Explicit approval of a complete key for the expected question hash |
 | POST | `/{key-uuid}/revoke` | Retain but disable a key, with a reason |

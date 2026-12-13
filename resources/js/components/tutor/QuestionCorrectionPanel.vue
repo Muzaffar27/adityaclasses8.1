@@ -1,7 +1,7 @@
 <template>
     <section class="corrections" :class="{ 'has-source': sourceItem }" aria-label="Needs correction">
         <p v-if="message" ref="notice" tabindex="-1" role="status" class="feedback">{{ message }}</p>
-        <p v-if="error" role="alert" class="error">{{ error }} <button @click="load">Retry</button></p>
+        <p v-if="error" role="alert" class="error">{{ error }} <button :disabled="saving" @click="retry">Retry</button></p>
         <div v-if="focusedId || focusedTopic" class="toolbar queue-toolbar"><span v-if="focusedTopic">{{ focusedTopic.topic }}</span><button :disabled="saving" @click="focusedId = ''; focusedTopic = null; status = 'open'; page = 1; load()">All open corrections</button></div>
         <div v-else class="toolbar queue-toolbar"><label>Show<select v-model="status" :disabled="saving" @change="page = 1; load()"><option value="open">Open corrections</option><option value="resolved">Resolved</option><option value="all">All</option></select></label><span class="queue-count">{{ total }} corrections</span><button :disabled="loading || saving" @click="load">Refresh corrections</button></div>
         <p v-if="loading" role="status">Loading corrections…</p>
@@ -33,7 +33,7 @@
                         <div class="editor-preview"><ReviewQuestionContent label="Correction preview"><StructuredQuestion :content="preview" /><QuestionDiagrams v-if="item.content.diagrams?.length" :question-id="item.replacement_id || item.id" :diagrams="item.content.diagrams" @ready="diagramsReady[item.id] = $event" /></ReviewQuestionContent></div>
                     </div>
                     <p v-if="item.content.diagrams?.length">Original diagram attachments are retained. If the diagram itself is wrong, replace the source PDF and re-extract it.</p>
-                    <div class="editor-footer"><div class="correction-actions"><button type="button" :disabled="saving" @click="editing = ''">Cancel</button><button type="button" :disabled="saving" @click="save(item, false)">Save only</button><button class="save-correction" :disabled="saving || (item.content.diagrams?.length && !diagramsReady[item.id])" type="submit">{{ saving ? 'Saving…' : 'Save & approve' }}</button></div></div>
+                    <div class="editor-footer"><div class="correction-actions"><button type="button" :disabled="saving" @click="cancelEdit">Cancel</button><button type="button" :disabled="saving" @click="save(item, false)">Save only</button><button class="save-correction" :disabled="saving || (item.content.diagrams?.length && !diagramsReady[item.id])" type="submit">{{ saving ? 'Saving…' : 'Save & approve' }}</button></div></div>
                 </form>
             </article>
         </template>
@@ -67,6 +67,7 @@ const writingInput = ref(null), writingEdited = ref(false);
 const writingSymbols = [{ value: '+', label: 'Insert plus' }, { value: '−', label: 'Insert minus' }, { value: '×', label: 'Insert multiplication sign' }, { value: '÷', label: 'Insert division sign' }, { value: '²', label: 'Insert squared' }, { value: '√', label: 'Insert square root' }];
 const sourceUrl = ref(''), sourceItem = ref(''), sourceError = ref(''), sourceLoading = ref(false), sourceOrigin = ref(null), sourceHeading = ref(null);
 let serial = 0, sourceSerial = 0, sourceReturnFocus = null;
+let failedSave;
 const labels = { queued: 'Manual correction needed', processing: 'Background processing', needs_manual: 'Manual correction needed', review_needed: 'Ready to approve', resolved: 'Resolved and approved', stale: 'Source changed' };
 const outcomes = { unchanged: 'Extraction returned the same content. Correct it manually.', not_recovered: 'Automatic extraction could not recover this question.', changed: 'A different extracted version is available. Check it before approval.', manual_correction: 'A tutor saved a correction. Approval is still required.', source_changed: 'The flagged PDF version is no longer current.' };
 const preview = computed(() => ({ instructions: draft.value.instructions, ...(format.value === 'text' ? { text: draft.value.text } : { math: draft.value.math }) }));
@@ -79,7 +80,7 @@ function closeSourceOnEscape(event) {
     if (event.key === 'Escape' && sourceItem.value && !document.querySelector('dialog[open]')) { event.preventDefault(); event.stopPropagation(); closeSource(true); }
 }
 async function load() {
-    const request = ++serial; loading.value = true; error.value = ''; editing.value = ''; diagramsReady.value = {}; closeSource();
+    const request = ++serial; loading.value = true; error.value = ''; editing.value = ''; failedSave = null; diagramsReady.value = {}; closeSource();
     try {
         const scope = focusedTopic.value;
         const { data } = await api.get('/admin/question-corrections', { params: { page: page.value, status: status.value, id: focusedId.value || undefined,
@@ -91,12 +92,18 @@ async function load() {
     finally { if (request === serial) loading.value = false; }
 }
 function startEdit(item) {
+    failedSave = null; error.value = '';
     editing.value = item.id; writingEdited.value = false;
     const math = item.content.math ? JSON.parse(JSON.stringify(item.content.math)) : null;
     let text = item.content.text || '';
     try { if (math) text = mathToWriting(math); } catch { /* Keep unsupported formula nodes intact in Formula layout. */ }
     draft.value = { instructions: item.content.instructions || '', text, math };
     format.value = math && needsFormulaLayout(math) ? 'math' : 'text';
+}
+function cancelEdit() { editing.value = ''; error.value = ''; failedSave = null; }
+function retry() {
+    if (failedSave) return save(failedSave.item, failedSave.approveNow);
+    return load();
 }
 function setFormat(value) {
     error.value = '';
@@ -117,10 +124,15 @@ async function save(item, approveNow = false) {
     if (saving.value || (approveNow && item.content.diagrams?.length && !diagramsReady.value[item.id])) return;
     const position = items.value.findIndex(row => row.id === item.id);
     saving.value = true; emit('busy', true); error.value = '';
-    try { await api.put(`/admin/question-corrections/${item.id}`, { revision: item.revision, content: preview.value, approve: approveNow });
+    try { await api.put(`/admin/question-corrections/${item.id}`, { revision: item.revision, content: preview.value, approve: approveNow }, { timeout: 30000 });
         message.value = approveNow ? 'Correction saved and verified.' : 'Correction saved. You can approve it here.';
         emit('changed'); await load(); await focusCorrection(approveNow ? items.value[Math.min(position, items.value.length - 1)]?.id : item.id);
-    } catch (e) { error.value = e.response?.data?.message || 'Could not save the correction.'; }
+    } catch (e) {
+        failedSave = { item, approveNow };
+        error.value = e.response?.data?.message || (e.code === 'ECONNABORTED'
+            ? 'The save took too long to confirm. Your edits are still here.'
+            : 'Could not save the correction. Your edits are still here.');
+    }
     finally { saving.value = false; emit('busy', false); }
 }
 async function focusCorrection(id) {

@@ -14,6 +14,9 @@ class Kernel extends ConsoleKernel
     {
         // An interrupted run must not leave the scheduler locked for a full day.
         $schedule->command('assessments:reconcile --limit=20')->everyMinute()->withoutOverlapping(10);
+        if (config('answer_ai.automatic')) {
+            $schedule->command('assessments:generate-answer-drafts --limit=5')->everyFiveMinutes()->withoutOverlapping(4);
+        }
     }
 
     /**

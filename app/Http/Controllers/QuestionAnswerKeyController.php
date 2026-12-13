@@ -33,14 +33,23 @@ class QuestionAnswerKeyController extends Controller
     {
         $service->authorize($request->user());
         $q = $service->currentQuestion($question);
+        $hash = $service->contentHash($q['content']);
+        [$published, $draft] = $service->reviewVersions($question, $hash);
         $keys = QuestionAnswerKey::where('question_id', $question)->orderByDesc('version')->paginate(20);
-        return response()->json(['question' => $q, 'question_content_hash' => $service->contentHash($q['content']),
+        return response()->json(['question' => $q, 'question_content_hash' => $hash,
+            'approved_key' => $published,
+            'editable_draft' => $draft,
             'versions' => $keys->items(), 'page' => $keys->currentPage(), 'last_page' => $keys->lastPage()], 200, self::HEADERS);
     }
 
     public function generate(Request $request, string $question, QuestionAnswerKeyService $service)
     {
-        return response()->json($service->generate($request->user(), $question), 200, self::HEADERS);
+        $service->authorize($request->user());
+        $input = $request->validate(['try_ai' => 'sometimes|boolean',
+            'question_content_hash' => 'required_if:try_ai,true|regex:/^[a-f0-9]{64}$/D']);
+        $expectedHash = $request->boolean('try_ai') ? ($input['question_content_hash'] ?? null) : null;
+        abort_if($request->boolean('try_ai') && $expectedHash === null, 422, 'The question version is required for AI drafting.');
+        return response()->json($service->generate($request->user(), $question, $expectedHash), 200, self::HEADERS);
     }
 
     public function store(Request $request, string $question, QuestionAnswerKeyService $service)

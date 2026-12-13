@@ -62,6 +62,27 @@ class QuestionReviewTest extends TestCase
 
     private function queue(): void { $this->getJson('/api/admin/question-reviews')->assertOk(); }
 
+    public function test_verified_listing_is_read_only_and_checks_the_current_source(): void
+    {
+        $url = '/api/admin/question-reviews?status=approved&review_scope=all';
+        $this->getJson($url)->assertOk()->assertJsonPath('total', 0);
+        $this->assertSame(0, QuestionReview::count());
+
+        $this->queue();
+        $review = QuestionReview::sole();
+        $review->update(['status' => 'approved', 'origins' => []]);
+        $this->getJson($url.'&lesson_id='.$this->lesson->id)->assertOk()
+            ->assertJsonPath('data.0.origins.0.lesson_id', $this->lesson->id);
+        $this->getJson($url.'&answer_review=1&lesson_id='.$this->lesson->id)->assertOk()
+            ->assertJsonPath('data.0.origins.0.lesson_id', $this->lesson->id)->assertJsonPath('notification_counts', null);
+        $this->assertSame([], $review->fresh()->origins);
+
+        Storage::disk('local')->put('lesson-pdfs/source.pdf', 'changed');
+        $this->getJson($url)->assertOk()->assertJsonPath('total', 0);
+        $this->getJson($url.'&answer_review=1')->assertOk()->assertJsonPath('total', 0);
+        $this->assertSame('approved', $review->fresh()->status);
+    }
+
     public function test_local_draft_import_preserves_verified_source_crops_and_can_be_retried(): void
     {
         $disk = Storage::disk('local');
@@ -622,6 +643,47 @@ class QuestionReviewTest extends TestCase
             ->assertJsonPath('counts.pending', 0)->assertJsonPath('lessons.0.id', $this->lesson->id)
             ->assertJsonPath('selection.topics.0.approved', 0)->assertJsonPath('selection.topics.0.target', 5)
             ->assertJsonPath('selection.topics.0.question_pdfs', 1)->assertJsonPath('selection.topics.0.skipped', 1);
+    }
+
+    public function test_starter_lesson_includes_open_recovery_drafts_in_the_review_queue(): void
+    {
+        $this->coverageBank();
+        $issue = $this->getJson('/api/admin/question-reviews?status=skipped')->assertOk()->json('data.0');
+        $native = QuestionReview::findOrFail($this->fingerprint);
+        $this->putJson('/api/admin/question-reviews/'.$native->id, ['approved' => true, 'revision' => $native->revision])->assertOk();
+
+        $service = app(QuestionCorrectionService::class);
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a02cAAAAASUVORK5CYII=');
+        $hash = hash('sha256', $png);
+        $path = "structured/diagrams/{$hash}.png";
+        Storage::disk('local')->put($path, $png);
+        $ids = [];
+        foreach ([1, 2, 3, 4] as $number) {
+            $draft = $service->draftFromExtractionIssue($issue['id'], $issue['coverage']['source_revision'], auth()->id(), "Draft $number");
+            $content = ['text' => "Simplify x + $number."];
+            if ($number === 2) $content['diagrams'] = [['sha256' => $hash, 'path' => $path, 'width' => 1, 'height' => 1]];
+            $original = $draft->original;
+            $original['content'] = $content;
+            $draft->update(['original' => $original]);
+            QuestionReview::findOrFail($draft->question_id)->update(['content' => $content]);
+            $ids[] = $draft->question_id;
+        }
+        $service->correct($ids[0], 1, ['text' => 'Simplify x + 1.'], auth()->id(), true);
+        $url = '/api/admin/question-reviews?starter_view=lesson&review_scope=starter&lesson_id='.$this->lesson->id;
+        $data = $this->getJson($url)->assertOk()->assertJsonPath('lessons.0.starter_available', 5)
+            ->assertJsonPath('lessons.0.starter_approved', 2)->assertJsonCount(5, 'data')->json('data');
+        $this->assertEqualsCanonicalizing(array_slice($ids, 1),
+            array_column(array_filter($data, fn ($question) => $question['status'] === 'needs_correction'), 'id'));
+        $this->get('/api/admin/question-reviews/'.$ids[1].'/diagrams/0')->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        // An approval uses its current source rather than synchronizing unrelated reviews.
+        $reviews = \Mockery::mock(QuestionReviewService::class)->makePartial();
+        $reviews->shouldReceive('synchronize')->never();
+        $this->app->instance(QuestionReviewService::class, $reviews);
+        $this->putJson('/api/admin/question-corrections/'.$ids[1], [
+            'revision' => 1, 'content' => ['text' => 'Simplify x + 2.'], 'approve' => true,
+        ])->assertOk()->assertJsonPath('status', 'approved');
+        $this->getJson($url)->assertOk()->assertJsonPath('lessons.0.starter_approved', 3);
     }
 
     public function test_extraction_issues_can_be_transcribed_and_require_staff_approval(): void

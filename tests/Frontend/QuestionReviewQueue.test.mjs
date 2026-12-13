@@ -109,3 +109,24 @@ test('individual approvals advance immediately and edited approvals are retryabl
     assert.deepEqual(calls.at(-1).body, { revision: 2, content, approve: true });
     assert.deepEqual(JSON.parse(journal.getItem()), []);
 });
+
+test('an existing correction saves directly and retries the same draft', async () => {
+    const calls = [];
+    const queue = createQuestionReviewQueue({ key: 'test', storage: storage(), api: {
+        post: async () => assert.fail('An existing correction must not be flagged again.'),
+        put: async (url, body) => {
+            calls.push({ url, body });
+            if (calls.length === 1) throw Object.assign(new Error('timeout'), { code: 'ECONNABORTED' });
+            return { data: { status: 'approved' } };
+        },
+    } });
+    queue.enqueue({ kind: 'approve-question', sourceId: 1, questionId: id('b'), revision: 4,
+        correction: true, content: { text: 'A checked draft' } });
+    await until(() => queue.failures.value.length === 1);
+    assert.match(queue.failures.value[0].error, /too long to confirm/);
+    queue.retry(queue.failures.value[0].id);
+    await until(() => queue.jobs.value.length === 0);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0], calls[1]);
+    assert.deepEqual(calls[1].body, { revision: 4, content: { text: 'A checked draft' }, approve: true });
+});

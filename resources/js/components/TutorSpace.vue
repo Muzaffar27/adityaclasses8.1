@@ -9,6 +9,7 @@
                         <option v-for="section in sections" :key="section.key" :value="section.key">{{ section.label }}</option>
                     </select>
                     <button type="button" class="mobile-review" @click="openView('questionReview')">Question Review <ReviewCount :count="reviewCount" :loading="countsLoading" :error="countsError" /></button>
+                    <button v-if="canReviewAnswers" type="button" class="mobile-review" :aria-current="selectedTool === 'answerReview' ? 'page' : undefined" @click="openView('answerReview')">Answer Approval</button>
                 </div>
                 <div v-for="section in sections" :key="section.key" class="tool-section">
                     <button type="button" class="section-button" :class="{ active: activeSection === section.key }"
@@ -32,7 +33,7 @@
                 <div v-if="countsError" class="count-error" role="status">Review count unavailable. <button type="button" @click="loadReviewCount">Retry</button></div>
             </nav>
             <main class="admin-content">
-                <component :is="activeToolComponent" v-bind="currentView.props" @navigate="handleNavigation" @review-counts="updateReviewCount" />
+                <component :is="activeToolComponent" :key="currentView.name" v-bind="currentView.props" @navigate="handleNavigation" @review-counts="updateReviewCount" />
             </main>
         </div>
     </Layout>
@@ -60,16 +61,17 @@ import WhatsAppTest from './WhatsAppTest.vue';
 const QuestionReviewPanel = defineAsyncComponent(() => import('./tutor/QuestionReviewPanel.vue'));
 const RegistrationPanel = defineAsyncComponent(() => import('./tutor/RegistrationPanel.vue'));
 const auth = useAuthStore();
+const canReviewAnswers = computed(() => auth.isTutor || auth.isAdmin);
 const sections = computed(() => [
     { key: 'students', label: 'Students', icon: UsersIcon, tools: [...((auth.isTutor || auth.isAdmin) ? [{ key: 'registrations', label: 'Registrations' }] : []), { key: 'students', label: 'Student list' }, { key: 'access', label: 'Access requests' }] },
-    { key: 'academics', label: 'Academics', icon: AcademicCapIcon, tools: [{ key: 'lessons', label: 'Lessons' }, { key: 'packageList', label: 'Packages' }, { key: 'questionReview', label: 'Question Review' }] },
+    { key: 'academics', label: 'Academics', icon: AcademicCapIcon, tools: [{ key: 'lessons', label: 'Lessons' }, { key: 'packageList', label: 'Packages' }, { key: 'questionReview', label: 'Question Review' }, ...(canReviewAnswers.value ? [{ key: 'answerReview', label: 'Answer Approval' }] : [])] },
     { key: 'communication', label: 'Communication', icon: MegaphoneIcon, tools: [{ key: 'announcement', label: 'Announcements' }, { key: 'whatsapp', label: 'WhatsApp' }] },
     { key: 'website', label: 'Website Content', icon: GlobeAltIcon, tools: [{ key: 'homeImages', label: 'Home images' }, { key: 'demoVideos', label: 'Demo videos' }, { key: 'footerContent', label: 'Footer content' }] }
 ]);
 const currentView = ref({ name: auth.isTutor || auth.isAdmin ? 'registrations' : 'announcement', props: {} });
 const selectedTool = computed(() => ({ package: 'packageList', lessonList: 'lessons' })[currentView.value.name] || currentView.value.name);
-const activeSection = computed(() => sections.value.find(section => section.tools?.some(tool => tool.key === selectedTool.value))?.key);
-const toolMap = { registrations: RegistrationPanel, questionReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
+const activeSection = computed(() => sections.value.find(section => section.key === selectedTool.value || section.tools?.some(tool => tool.key === selectedTool.value))?.key);
+const toolMap = { registrations: RegistrationPanel, questionReview: QuestionReviewPanel, answerReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
 const activeToolComponent = computed(() => toolMap[currentView.value.name]);
 function openSection(section) {
     if (activeSection.value !== section.key) openView(section.tools?.[0].key || section.key);
@@ -77,7 +79,7 @@ function openSection(section) {
 function openView(name) {
     if (name === currentView.value.name) return;
     if (currentView.value.name === 'questionReview') loadReviewCount();
-    currentView.value = { name, props: name === 'students' ? { embedded: true } : {} };
+    currentView.value = { name, props: name === 'students' ? { embedded: true } : name === 'answerReview' ? { answerMode: true } : {} };
 }
 function handleNavigation(event) {
     if (!toolMap[event.name]) return;

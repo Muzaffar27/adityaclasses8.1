@@ -16,7 +16,7 @@ api.interceptors.request.use(
         const loader = useLoaderStore();
 
         // 2. Trigger the loading animation
-        loader.start();
+        if (!config.background) loader.start();
 
         const token = localStorage.getItem("auth_token");
         if (token) {
@@ -27,7 +27,7 @@ api.interceptors.request.use(
     (error) => {
         // Stop loader if the request itself fails to even send
         const loader = useLoaderStore();
-        loader.stop();
+        if (!error.config?.background) loader.stop();
         return Promise.reject(error);
     }
 );
@@ -37,13 +37,13 @@ api.interceptors.response.use(
     (response) => {
         // 3. Stop the loading animation on success
         const loader = useLoaderStore();
-        loader.stop();
+        if (!response.config.background) loader.stop();
         return response;
     },
     (error) => {
         // 4. Stop the loading animation on error (404, 500, etc.)
         const loader = useLoaderStore();
-        loader.stop();
+        if (!error.config?.background) loader.stop();
 
         if (error.response?.status === 401) {
             localStorage.removeItem("auth_token");

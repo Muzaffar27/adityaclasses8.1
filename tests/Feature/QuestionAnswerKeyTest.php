@@ -15,8 +15,12 @@ use App\Models\User;
 use App\Services\ExactMathAnswerService;
 use App\Services\QuestionAnswerKeyService;
 use App\Services\TestPaperReadinessService;
+use App\Services\WorkersAiAnswerService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\UsesIsolatedLearningDatabase;
@@ -33,6 +37,7 @@ class QuestionAnswerKeyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp(); $this->prepareLearningDatabase();
+        config(['answer_ai.enabled' => false, 'answer_ai.automatic' => false]);
         foreach (['2026_10_19_000001_create_lesson_question_sources_table.php', '2026_10_19_000002_create_question_reviews_table.php',
             '2026_11_01_000001_create_question_corrections_table.php', '2026_11_12_000001_create_saved_test_papers.php',
             '2026_11_12_000002_create_question_answer_keys.php'] as $file) (require database_path('migrations/'.$file))->up();
@@ -89,16 +94,19 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson('/api/admin/question-answer-keys/'.$key['id'].'/approve', ['question_content_hash' => $key['question_content_hash']])->assertOk()->assertJsonPath('status', 'approved');
     }
 
-    public function test_generation_is_a_reusable_unapproved_draft_without_invented_marks(): void
+    public function test_generation_is_a_reusable_unapproved_one_mark_draft(): void
     {
         $url = '/api/admin/question-answer-keys/questions/'.$this->question.'/generate';
         $key = $this->postJson($url)->assertOk()->assertJsonPath('key.status', 'draft')->assertJsonPath('key.answer.final_answer', '5/4')
-            ->assertJsonPath('key.answer.marks', null)->json('key');
+            ->assertJsonPath('key.answer.marks', '1.00')->json('key');
         $this->postJson($url)->assertOk()->assertJsonPath('reused', true)->assertJsonPath('key.id', $key['id']);
         $this->assertSame(1, QuestionAnswerKey::count());
-        $this->postJson('/api/admin/question-answer-keys/'.$key['id'].'/approve', ['question_content_hash' => $key['question_content_hash']])->assertUnprocessable();
-        $approved = $this->draft(); $this->approve($approved);
-        $this->postJson($url)->assertOk()->assertJsonPath('reused', true)->assertJsonPath('key.id', $approved['id']);
+        $legacy = $this->answer();
+        $legacy['marks'] = null;
+        $withoutMarks = $this->draft($legacy);
+        $this->postJson('/api/admin/question-answer-keys/'.$withoutMarks['id'].'/approve', ['question_content_hash' => $key['question_content_hash']])->assertUnprocessable();
+        $this->approve($key);
+        $this->postJson($url)->assertOk()->assertJsonPath('reused', true)->assertJsonPath('key.id', $key['id']);
     }
 
     public function test_manual_draft_idempotency_and_revisions_preserve_previous_versions(): void
@@ -114,12 +122,203 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame([], $service->approvedFor([$this->question => $service->currentQuestion($this->question)]));
     }
 
+    public function test_algebraic_lcm_generation_supplies_one_mark_and_a_tutor_rubric(): void
+    {
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $content = &$bank['questions'][$this->question];
+        unset($content['math']);
+        $content['instructions'] = 'Find the LCM of the following';
+        $content['text'] = '4pq and 6p';
+        $disk->put('structured/bank.json', json_encode($bank));
+
+        $url = '/api/admin/question-answer-keys/questions/'.$this->question.'/generate';
+        $key = $this->postJson($url)->assertOk()->assertJsonPath('key.status', 'draft')
+            ->assertJsonPath('key.answer.final_answer', '12pq')->assertJsonPath('key.answer.marks', '1.00')
+            ->assertJsonPath('key.answer.marking_method', 'tutor_review')->assertJsonPath('key.answer.rubric.0.marks', '1.00')->json('key');
+        $this->postJson($url)->assertOk()->assertJsonPath('key.id', $key['id']);
+        $this->assertNull(QuestionAnswerKey::sole()->approved_at);
+        $this->approve($key);
+    }
+
+    private function setUpAiQuestion(): array
+    {
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $question = &$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions'] = 'Explain one likely effect on buyers.';
+        $question['text'] = 'The price of bus fares increases.';
+        $disk->put('structured/bank.json', json_encode($bank));
+
+        $service = app(QuestionAnswerKeyService::class);
+        $hash = $service->contentHash($service->currentQuestion($this->question)['content']);
+        return ['/api/admin/question-answer-keys/questions/'.$this->question.'/generate', [
+            'try_ai' => true, 'question_content_hash' => $hash,
+        ]];
+    }
+
+    public function test_ai_is_explicit_question_only_and_reuses_a_draft_requiring_tutor_approval(): void
+    {
+        [$url, $payload] = $this->setUpAiQuestion();
+        Http::preventStrayRequests();
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('ai_eligible', true)->assertJsonPath('ai_available', false);
+        Http::assertNothingSent();
+
+        config(['answer_ai.enabled' => true, 'answer_ai.account_id' => str_repeat('a', 32), 'answer_ai.token' => 'test-token']);
+        Http::fake(['https://api.cloudflare.com/*' => Http::response(['success' => true, 'result' => ['choices' => [['message' => [
+            'content' => json_encode(['can_answer' => true, 'final_answer' => 'Some passengers may make fewer trips by bus.',
+                'working' => ['A higher fare increases the cost of each trip.'], 'marking_guidance' => 'Links the higher price to a fall in trips.']),
+        ]]]]])]);
+        $this->postJson($url)->assertOk()->assertJsonPath('ai_available', true);
+        $this->postJson($url, ['try_ai' => true])->assertUnprocessable();
+        $this->postJson($url, ['try_ai' => true, 'question_content_hash' => str_repeat('c', 64)])->assertConflict();
+        QuestionReview::whereKey($this->question)->update(['status' => 'pending']);
+        $this->postJson($url, $payload)->assertConflict();
+        QuestionReview::whereKey($this->question)->update(['status' => 'approved']);
+        Http::assertNothingSent();
+
+        $key = $this->postJson($url, $payload)->assertOk()->assertJsonPath('key.status', 'draft')
+            ->assertJsonPath('key.generator', WorkersAiAnswerService::VERSION)
+            ->assertJsonPath('key.answer.marks', '1.00')->assertJsonPath('key.answer.marking_method', 'tutor_review')->json('key');
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('reused', true)->assertJsonPath('key.id', $key['id']);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => data_get($request->data(), 'messages.1.content')
+            === json_encode(['instructions' => 'Explain one likely effect on buyers.', 'text' => 'The price of bus fares increases.'])
+            && data_get($request->data(), 'chat_template_kwargs.enable_thinking') === false);
+        $this->assertNull(QuestionAnswerKey::sole()->approved_at);
+        $this->approve($key);
+    }
+
+    public function test_ai_declines_incomplete_questions_and_handles_bad_responses_and_quota(): void
+    {
+        [$url, $payload] = $this->setUpAiQuestion();
+        $account = str_repeat('b', 32);
+        config(['answer_ai.enabled' => true, 'answer_ai.account_id' => $account, 'answer_ai.token' => 'test-token']);
+        Http::fake(['https://api.cloudflare.com/*' => Http::sequence()
+            ->push(['success' => true, 'result' => ['response' => ['can_answer' => false]]])
+            ->push(['success' => true, 'result' => ['response' => ['can_answer' => true, 'final_answer' => 'Incomplete']]])
+            ->push(['errors' => [['code' => 3040]]], 429)
+            ->push(['errors' => [['code' => 3036]]], 429)]);
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('needs_tutor', true);
+        $this->postJson($url, $payload)->assertStatus(502);
+        $this->postJson($url, $payload)->assertStatus(503);
+        $this->postJson($url, $payload)->assertStatus(429);
+        for ($i = 0; $i < 6; $i++) RateLimiter::hit('answer-ai-pilot:'.$account, 86400);
+        $this->postJson($url, $payload)->assertStatus(429);
+        Http::assertSentCount(4);
+        $this->assertSame(0, QuestionAnswerKey::count());
+    }
+
+    public function test_automatic_drafts_continue_after_the_provider_resets_its_daily_quota(): void
+    {
+        $this->setUpAiQuestion();
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $otherIds = array_values(array_diff(array_keys($bank['questions']), [$this->question]));
+        [$numeric, $remote, $pending] = $otherIds;
+        foreach ([$remote, $pending] as $id) {
+            unset($bank['questions'][$id]['math']);
+            $bank['questions'][$id]['instructions'] = 'Explain one effect of a higher fare.';
+            $bank['questions'][$id]['text'] = 'Bus fares have increased.';
+        }
+        $disk->put('structured/bank.json', json_encode($bank));
+        QuestionReview::query()->update(['status' => 'pending', 'reviewer_id' => $this->tutor->id]);
+        QuestionReview::whereIn('id', [$this->question, $numeric, $remote])->update(['status' => 'approved']);
+
+        $this->travelTo(Carbon::parse('2026-03-01 23:55:00', 'UTC'));
+        config(['answer_ai.automatic' => true, 'answer_ai.enabled' => true,
+            'answer_ai.account_id' => str_repeat('c', 32), 'answer_ai.token' => 'test-token']);
+        $modelResult = ['success' => true, 'result' => ['response' => [
+            'can_answer' => true, 'final_answer' => 'Some passengers may take fewer trips.',
+            'working' => ['A higher fare makes each trip more expensive.'], 'marking_guidance' => 'Relates higher fares to fewer trips.',
+        ]]];
+        Http::fake(['https://api.cloudflare.com/*' => Http::sequence()
+            ->push(['errors' => [['code' => 3036]]], 429)->push($modelResult)->push($modelResult)]);
+
+        $command = 'assessments:generate-answer-drafts';
+        $this->artisan($command, ['--dry-run' => true])->expectsOutput('Local candidates: 1. AI candidates: 2.')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->assertSame(0, QuestionAnswerKey::count());
+
+        $this->artisan($command)->assertSuccessful();
+        $this->assertSame($numeric, QuestionAnswerKey::sole()->question_id);
+        Http::assertSentCount(1);
+        $this->artisan($command)->assertSuccessful();
+        Http::assertSentCount(1);
+
+        $this->travelTo(Carbon::parse('2026-03-02 00:05:00', 'UTC'));
+        $this->artisan($command)->assertSuccessful();
+        $this->assertEqualsCanonicalizing([$this->question, $numeric, $remote], QuestionAnswerKey::pluck('question_id')->all());
+        $this->assertSame(3, QuestionAnswerKey::where('status', 'draft')->whereNull('approved_at')->count());
+        $this->artisan($command)->assertSuccessful();
+        Http::assertSentCount(3);
+        $this->travelBack();
+    }
+
+    public function test_answer_review_only_lists_questions_without_a_current_approved_key(): void
+    {
+        $url = '/api/admin/question-reviews?status=approved&review_scope=all';
+        $queue = $url.'&answer_review=1';
+        $draft = $this->draft();
+        $this->getJson($queue)->assertOk()->assertJsonPath('total', 15)->assertJsonFragment(['id' => $this->question]);
+
+        $this->approve($draft);
+        $this->draft();
+        $this->getJson($queue)->assertOk()->assertJsonPath('total', 14)->assertJsonMissing(['id' => $this->question]);
+        $this->getJson($url)->assertOk()->assertJsonPath('total', 15)->assertJsonFragment(['id' => $this->question]);
+
+        $this->postJson('/api/admin/question-answer-keys/'.$draft['id'].'/revoke', ['reason' => 'Needs review'])->assertOk();
+        $this->getJson($queue)->assertOk()->assertJsonPath('total', 15)->assertJsonFragment(['id' => $this->question]);
+    }
+
+    public function test_answer_review_filters_omit_empty_and_fully_answered_lessons(): void
+    {
+        $emptyGrade = Grade::create(['name' => 'Grade without questions']);
+        $emptySubject = Subject::create(['name' => 'Subject without questions']);
+        Lesson::create(['grade_id' => $emptyGrade->id, 'subject_id' => $emptySubject->id, 'topic' => 'Empty topic',
+            'title' => 'Empty lesson', 'vimeo_url' => 'https://player.vimeo.com/video/1', 'is_active' => true]);
+        $completed = Lesson::where('title', 'Lesson A')->sole();
+        $ids = LessonQuestionSource::where('lesson_id', $completed->id)->sole()->question_ids;
+        foreach ($ids as $id) {
+            $draft = $this->postJson('/api/admin/question-answer-keys/questions/'.$id.'/generate')->assertOk()->json('key');
+            $this->approve($draft);
+        }
+
+        $url = '/api/admin/question-reviews?status=approved&review_scope=all';
+        $queue = $this->getJson($url.'&answer_review=1')->assertOk()->assertJsonPath('total', 10);
+        $this->assertSame(['Grade 8'], array_column($queue->json('grades'), 'name'));
+        $this->assertSame(['Mathematics'], array_column($queue->json('subjects'), 'name'));
+        $this->assertSame(['Lesson B', 'Lesson C'], array_column($queue->json('lessons'), 'title'));
+        $this->assertSame(['B', 'C'], array_column($queue->json('selection.topics'), 'topic'));
+        $this->assertSame([5, 5], array_column($queue->json('selection.topics'), 'approved'));
+        $this->getJson($url)->assertOk()->assertJsonFragment(['title' => 'Lesson A']);
+    }
+
     public function test_approval_is_separate_idempotent_and_requires_the_same_current_question(): void
     {
         $key = $this->draft(); $this->approve($key); $this->approve($key);
         $this->assertSame($this->tutor->id, QuestionAnswerKey::findOrFail($key['id'])->approved_by);
         Storage::disk('local')->put('lesson-pdfs/A.pdf', 'changed');
         $this->postJson('/api/admin/question-answer-keys/'.$key['id'].'/approve', ['question_content_hash' => $key['question_content_hash']])->assertConflict();
+    }
+
+    public function test_editor_loads_the_current_draft_and_approved_key_independently_of_history_page(): void
+    {
+        $olderDraft = $this->draft();
+        $published = $this->draft();
+        $this->approve($published);
+        $draft = $this->draft();
+        $url = '/api/admin/question-answer-keys/questions/'.$this->question;
+
+        $this->getJson($url.'?page=2')->assertOk()->assertJsonPath('versions', [])
+            ->assertJsonPath('approved_key.id', $published['id'])->assertJsonPath('editable_draft.id', $draft['id']);
+
+        foreach ([$draft, $published] as $key) {
+            $this->postJson('/api/admin/question-answer-keys/'.$key['id'].'/revoke', ['reason' => 'Needs review'])->assertOk();
+        }
+        $this->getJson($url)->assertOk()->assertJsonPath('approved_key', null)->assertJsonPath('editable_draft', null)
+            ->assertJsonPath('versions.2.id', $olderDraft['id']);
     }
 
     public function test_wrong_numerical_answers_alternatives_and_rubric_totals_are_rejected(): void

@@ -6,6 +6,7 @@ use App\Models\QuestionAnswerKey;
 use App\Models\QuestionReview;
 use App\Models\User;
 use DomainException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
@@ -14,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class QuestionAnswerKeyService
 {
-    public function __construct(private QuestionReviewService $reviews, private ExactMathAnswerService $maths) {}
+    public function __construct(private QuestionReviewService $reviews, private ExactMathAnswerService $maths, private WorkersAiAnswerService $ai) {}
 
     public function authorize(User $actor): void
     {
@@ -36,29 +37,74 @@ class QuestionAnswerKeyService
     {
         $review = QuestionReview::findOrFail($id);
         abort_unless($review->status === 'approved', 409, 'The question must be approved before preparing its answer key.');
-        $questions = $this->reviews->currentQuestions();
+        $questions = $this->reviews->currentQuestions(questionIds: [$id]);
         abort_unless(isset($questions[$id]), 409, 'The question source changed or is unavailable.');
         $q = $questions[$id];
         abort_unless((int) $q['grade_id'] === (int) $review->grade_id && (int) $q['subject_id'] === (int) $review->subject_id, 409, 'Question classification changed.');
         return $q;
     }
 
-    public function generate(User $actor, string $id): array
+    public function generate(User $actor, string $id, ?string $aiExpectedHash = null, bool $background = false): array
     {
         $this->authorize($actor);
-        return DB::transaction(function () use ($actor, $id) {
+        $local = DB::transaction(function () use ($actor, $id, $aiExpectedHash) {
             QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
             $q = $this->currentQuestion($id);
             $hash = $this->contentHash($q['content']);
-            $current = $this->approvedFor([$id => $q]);
-            if (isset($current[$id])) return ['reused' => true, 'key' => $current[$id]];
-            $request = hash('sha256', ExactMathAnswerService::VERSION.':'.$hash);
+            abort_if($aiExpectedHash !== null && !hash_equals($hash, $aiExpectedHash), 409, 'The question changed. Reload it before trying AI.');
+            [$published, $draft] = $this->reviewVersions($id, $hash);
+            if ($existing = $published ?? $draft) return ['reused' => true, 'key' => $existing];
+            $suggestion = $this->maths->suggest($q['content']);
+            if (!$suggestion['supported']) return ['needs_tutor' => true, 'reason' => $suggestion['reason'],
+                'ai_eligible' => $this->ai->eligibleFor($q['content']), 'ai_available' => $this->ai->availableFor($q['content'])];
+            $request = hash('sha256', $suggestion['generator'].':'.$hash);
             $existing = QuestionAnswerKey::where('question_id', $id)->where('request_key', $request)->first();
             if ($existing) return ['reused' => true, 'key' => $existing];
-            $suggestion = $this->maths->suggest($q['content']);
-            if (!$suggestion['supported']) return ['needs_tutor' => true, 'reason' => $suggestion['reason']];
-            return ['reused' => false, 'key' => $this->create($actor, $q, $suggestion['answer'], $request, ExactMathAnswerService::VERSION)];
+            $suggestion['answer']['marks'] = '1.00';
+            if (isset($suggestion['rubric_description'])) {
+                $suggestion['answer']['rubric'] = [['description' => $suggestion['rubric_description'], 'marks' => '1.00']];
+            }
+            return ['reused' => false, 'key' => $this->create($actor, $q, $suggestion['answer'], $request, $suggestion['generator'])];
         }, 3);
+        return $aiExpectedHash !== null && !empty($local['ai_available']) ? $this->generateAi($actor, $id, $aiExpectedHash, $background) : $local;
+    }
+
+    private function generateAi(User $actor, string $id, string $expectedHash, bool $background): array
+    {
+        $result = Cache::lock('answer-ai:'.$id, 60)->get(function () use ($actor, $id, $expectedHash, $background) {
+            $q = $this->currentQuestion($id);
+            abort_unless(hash_equals($this->contentHash($q['content']), $expectedHash), 409, 'The question changed. Reload it before trying AI.');
+            [$published, $draft] = $this->reviewVersions($id, $expectedHash);
+            $existing = $published ?? $draft;
+            if ($existing) return ['reused' => true, 'key' => $existing];
+
+            $answer = $this->ai->suggest($q['content'], $background);
+            if ($answer === null) return ['needs_tutor' => true, 'ai_available' => false,
+                'reason' => 'The AI could not draft an answer from the saved question. Check whether any context is missing or enter the answer.'];
+
+            return DB::transaction(function () use ($actor, $id, $expectedHash, $answer) {
+                QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
+                $q = $this->currentQuestion($id);
+                abort_unless(hash_equals($this->contentHash($q['content']), $expectedHash), 409, 'The question changed. Reload it before trying AI.');
+                [$published, $draft] = $this->reviewVersions($id, $expectedHash);
+                $existing = $published ?? $draft;
+                if ($existing) return ['reused' => true, 'key' => $existing];
+                $request = (string) Str::uuid();
+                return ['reused' => false, 'key' => $this->create($actor, $q, $answer, $request, WorkersAiAnswerService::VERSION)];
+            }, 3);
+        });
+        abort_if($result === false, 409, 'An AI draft for this question is already being prepared.');
+        return $result;
+    }
+
+    public function reviewVersions(string $id, string $hash): array
+    {
+        $keys = QuestionAnswerKey::where('question_id', $id)->orderByDesc('version');
+        $reviewed = (clone $keys)->whereNotNull('approved_at')->first();
+        $published = $reviewed?->status === 'approved' && $reviewed->question_content_hash === $hash ? $reviewed : null;
+        $draft = $keys->where('status', 'draft')->where('question_content_hash', $hash)
+            ->where('version', '>', $reviewed?->version ?? 0)->first();
+        return [$published, $draft];
     }
 
     public function draft(User $actor, string $id, string $request, string $expectedHash, array $answer): QuestionAnswerKey
@@ -166,7 +212,8 @@ class QuestionAnswerKeyService
             if ($final && !$this->maths->acceptsForm($answer['final_answer'], $answer['answer_form'])) throw new DomainException('Final answer does not meet its required answer form.');
             if (!$final && $answer['answer_form'] !== 'tutor_review') throw new DomainException('Tutor-reviewed answers need the tutor_review answer form and rubric guidance.');
             if ($suggestion['supported'] && $answer['marking_method'] === 'exact_numeric'
-                && $final !== [$suggestion['exact_value']['numerator'], $suggestion['exact_value']['denominator']]) {
+                && (!isset($suggestion['exact_value'])
+                    || $final !== [$suggestion['exact_value']['numerator'], $suggestion['exact_value']['denominator']])) {
                 throw new DomainException('The proposed answer disagrees with exact arithmetic.');
             }
             if ($final) foreach ($answer['accepted_answers'] as $accepted) {
@@ -176,6 +223,6 @@ class QuestionAnswerKeyService
             }
         } catch (DomainException $e) { throw ValidationException::withMessages(['answer' => [$e->getMessage()]]); }
         return ['method' => $suggestion['supported'] && $answer['marking_method'] === 'exact_numeric' ? 'exact_arithmetic_agrees' : 'tutor_verification_required',
-            'solver_version' => ExactMathAnswerService::VERSION, 'human_approval_required' => true];
+            'solver_version' => $suggestion['generator'], 'human_approval_required' => true];
     }
 }

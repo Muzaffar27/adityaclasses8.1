@@ -21,8 +21,13 @@ export function createQuestionReviewQueue({ api, storage, key }) {
     async function run(job) {
         if (job.kind === 'approve-question') {
             if (job.content) {
-                const { data: flag } = await api.post(`/admin/question-reviews/${job.questionId}/flag`, { revision: job.revision });
-                const { data } = await api.put(`/admin/question-corrections/${job.questionId}`, { revision: flag.revision, content: job.content, approve: true });
+                let revision = job.revision;
+                if (!job.correction) {
+                    const { data: flag } = await api.post(`/admin/question-reviews/${job.questionId}/flag`, { revision });
+                    revision = flag.revision;
+                }
+                const { data } = await api.put(`/admin/question-corrections/${job.questionId}`,
+                    { revision, content: job.content, approve: true }, { timeout: 30000 });
                 return data;
             }
             const { data } = await api.put(`/admin/question-reviews/${job.questionId}`, { approved: true, revision: job.revision });
@@ -60,7 +65,9 @@ export function createQuestionReviewQueue({ api, storage, key }) {
                     result.value = { job: { ...job }, data };
                 } catch (error) {
                     job.status = 'failed';
-                    job.error = error.response?.data?.message || 'Save failed. Retry or review this PDF again.';
+                    job.error = error.response?.data?.message || (error.code === 'ECONNABORTED'
+                        ? 'The save took too long to confirm. Retry to check the approval.'
+                        : 'Save failed. Retry or review this PDF again.');
                 }
                 persist();
             }
