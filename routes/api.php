@@ -141,6 +141,7 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::post('/admin/question-answer-keys/{key}/revoke', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'revoke'])->whereUuid('key');
     Route::get('/test-papers', [\App\Http\Controllers\TestPaperController::class, 'index']);
     Route::get('/test-papers/attention', [\App\Http\Controllers\TestPaperController::class, 'attention']);
+    Route::get('/test-papers/topic-status', [\App\Http\Controllers\AutomaticAssessmentController::class, 'topicStatus']);
     Route::get('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'adminIndex']);
     Route::get('/admin/test-papers/timing', [\App\Http\Controllers\TestPaperController::class, 'timing']);
     Route::post('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'store'])->middleware('throttle:10,1,saved-test-paper-create:');

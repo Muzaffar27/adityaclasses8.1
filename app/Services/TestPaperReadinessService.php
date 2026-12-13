@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Grade;
 use App\Models\Lesson;
+use App\Models\LessonQuestionSource;
 use App\Models\QuestionReview;
 use App\Models\Subject;
 use Illuminate\Support\Facades\Schema;
@@ -83,5 +84,23 @@ class TestPaperReadinessService
             + ['purpose' => 'approved_bank_preview', 'saved_attempt' => false, 'marking_ready' => false,
                 'excluded_previously_issued' => count($excluded),
                 'grade' => Grade::find($grade)?->name, 'subject' => Subject::find($subject)?->name];
+    }
+
+    public function approvedCountsByTopic(int $grade, int $subject, array $excludedIds): array
+    {
+        $sourceIds = LessonQuestionSource::where('grade_id', $grade)->where('subject_id', $subject)->pluck('id')->all();
+        $current = $this->reviews->currentQuestions($sourceIds);
+        $approved = QuestionReview::where('grade_id', $grade)->where('subject_id', $subject)
+            ->where('status', 'approved')->whereNotIn('id', $excludedIds)->pluck('id');
+        $counts = [];
+        foreach ($approved as $id) {
+            $question = $current[$id] ?? null;
+            if (!$question || (int) $question['grade_id'] !== $grade || (int) $question['subject_id'] !== $subject) continue;
+            foreach (array_unique(array_column($question['origins'], 'topic')) as $topic) {
+                if (trim((string) $topic) === '') continue;
+                $counts[$topic] = ($counts[$topic] ?? 0) + 1;
+            }
+        }
+        return $counts;
     }
 }

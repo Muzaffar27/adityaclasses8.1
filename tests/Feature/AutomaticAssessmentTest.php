@@ -100,32 +100,74 @@ class AutomaticAssessmentTest extends TestCase
         $this->assertSame(2, TestPaper::count());
     }
 
-    public function test_shortages_preserve_batch_and_retry_after_approval_without_reusing_topics(): void
+    public function test_short_topic_is_skipped_and_counts_later_after_approval(): void
     {
         $id = $this->activate(); QuestionReview::where('id', hash('sha256', 'A:0'))->update(['status' => 'pending']);
-        foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $topic) $this->complete($topic);
+        $url = '/api/test-papers/topic-status?grade_id='.$this->grade.'&subject_id='.$this->subject;
+        foreach (['A', 'B', 'C'] as $topic) $this->complete($topic);
+        $this->getJson($url)->assertOk()->assertJsonPath('counted', 2)->assertJsonMissingPath('topics.A')
+            ->assertJsonPath('topics.B.status', 'counted')->assertJsonPath('topics.D.status', 'testable');
         $this->assertSame('waiting_questions', $this->reconcile($id)['status']);
-        $firstId = AutomaticAssessmentBatch::orderBy('sequence')->first()->id;
-        // The waiting first batch must not starve a ready second batch.
+        $this->assertSame(0, AutomaticAssessmentBatch::count());
+        $legacy = AutomaticAssessmentBatch::create(['id' => fake()->uuid(), 'enrolment_id' => $id,
+            'sequence' => 1, 'topics' => ['A', 'B', 'C'], 'status' => 'waiting_questions']);
+        StudentTopicCompletion::where('enrolment_id', $id)->update(['automatic_batch_id' => $legacy->id]);
+        $this->complete('D');
         $this->assertSame('issued', $this->reconcile($id)['status']);
-        $this->assertSame(['D', 'E', 'F'], TestPaper::first()->batch->topics);
+        $first = TestPaper::sole();
+        $this->assertSame(['B', 'C', 'D'], $first->batch->topics);
+        $this->assertSame($first->id, $legacy->fresh()->paper_id);
+        $this->assertNull(StudentTopicCompletion::where('topic', 'A')->sole()->automatic_batch_id);
+        $this->getJson($url)->assertOk()->assertJsonPath('counted', 0)->assertJsonPath('topics.B.status', 'issued')
+            ->assertJsonPath('topics.B.sequence', 1)->assertJsonPath('topics.B.paper_id', $first->id);
+        $this->postJson('/api/test-papers/'.$first->id.'/start')->assertOk();
+        $first->refresh()->update(['status' => 'submitted']);
+        $this->getJson($url)->assertOk()->assertJsonPath('topics.B.status', 'done');
+
+        foreach (['E', 'F'] as $topic) $this->complete($topic);
         QuestionReview::where('id', hash('sha256', 'A:0'))->update(['status' => 'approved']);
+        $this->getJson($url)->assertOk()->assertJsonPath('counted', 3)->assertJsonPath('topics.A.status', 'counted');
         $this->assertSame('issued', $this->reconcile($id)['status']);
-        $this->assertSame($firstId, AutomaticAssessmentBatch::orderBy('sequence')->first()->id);
+        $this->assertSame(['A', 'E', 'F'], AutomaticAssessmentBatch::where('sequence', 2)->sole()->topics);
         $this->assertSame(2, TestPaper::count());
+
+        $other = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($other);
+        $this->getJson($url)->assertForbidden();
+        LessonAccess::create(['user_id' => $other->id, 'grade_id' => $this->grade, 'subject_id' => $this->subject, 'status' => 'accepted']);
+        $this->getJson($url)->assertOk()->assertJsonPath('counted', 0)->assertJsonPath('topics.B.status', 'testable')
+            ->assertJsonMissingPath('topics.B.paper_id');
     }
 
     public function test_all_active_primary_lessons_are_required_and_wrong_video_sources_do_not_count(): void
     {
         $extra = Lesson::create(['grade_id' => $this->grade, 'subject_id' => $this->subject, 'topic' => 'A', 'title' => 'Second A',
             'vimeo_url' => 'https://player.vimeo.com/video/999', 'is_active' => true]);
+        $bank = json_decode(Storage::disk('local')->get('structured/bank.json'), true);
+        $source = LessonQuestionSource::where('lesson_id', $this->lessons['A']->id)->sole();
+        $moved = array_slice($source->question_ids, 3);
+        $path = 'lesson-pdfs/second-a.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.4 second A');
+        $extra->update(['question_pdf_path' => $path]);
+        $hash = hash('sha256', '%PDF-1.4 second A');
+        LessonQuestionSource::where('lesson_id', $extra->id)->sole()
+            ->update(['status' => 'processed', 'source_sha256' => $hash, 'question_ids' => $moved]);
+        foreach ($moved as $questionId) {
+            $bank['questions'][$questionId]['origins'][0]['source_key'] = "{$this->grade}:{$this->subject}:{$extra->id}:question";
+            $bank['questions'][$questionId]['origins'][0]['source_sha256'] = $hash;
+        }
+        $source->update(['question_ids' => array_slice($source->question_ids, 0, 3)]);
+        Storage::disk('local')->put('structured/bank.json', json_encode($bank));
         $id = $this->activate(); $this->complete('A'); $this->reconcile($id); $this->assertSame(0, StudentTopicCompletion::count());
+        $url = '/api/test-papers/topic-status?grade_id='.$this->grade.'&subject_id='.$this->subject;
+        $this->getJson($url)->assertOk()->assertJsonPath('topics.A.status', 'testable');
         LessonProgress::create(['user_id' => $this->student->id, 'lesson_id' => $extra->id, 'video_type' => 'answer', 'video_source' => 'wrong', 'completed_at' => now()]);
         $this->reconcile($id); $this->assertSame(0, StudentTopicCompletion::count());
         $record = LessonProgress::create(['user_id' => $this->student->id, 'lesson_id' => $extra->id, 'video_type' => 'lesson', 'video_source' => 'stale', 'completed_at' => now()]);
         $this->reconcile($id); $this->assertSame(0, StudentTopicCompletion::count());
         $record->update(['video_source' => app(LessonProgressService::class)->videoSource($extra->vimeo_url)]);
         $this->reconcile($id); $this->assertSame(1, StudentTopicCompletion::count());
+        $this->getJson($url)->assertOk()->assertJsonPath('topics.A.status', 'counted');
     }
 
     public function test_event_and_paper_history_survives_curriculum_changes_and_renames_do_not_retest_old_lessons(): void
@@ -155,11 +197,14 @@ class AutomaticAssessmentTest extends TestCase
     {
         $id = $this->activate(); $this->complete('A');
         $this->assertTrue(StudentAssessmentEnrolment::findOrFail($id)->needs_reconcile);
-        $this->artisan('assessments:reconcile', ['--dry-run' => true])->assertSuccessful();
+        $this->artisan('assessments:reconcile', ['--dry-run' => true])
+            ->expectsOutputToContain('"needs_reconcile":true,"last_reconciled_at":null')->assertSuccessful();
         $this->assertSame(0, StudentTopicCompletion::count());
         $this->artisan('assessments:reconcile', ['--limit' => 1])->assertSuccessful();
         $this->assertSame(1, StudentTopicCompletion::count());
         $this->assertFalse(StudentAssessmentEnrolment::findOrFail($id)->needs_reconcile);
+        $this->artisan('assessments:reconcile', ['--dry-run' => true])
+            ->expectsOutputToContain('"needs_reconcile":false,"last_reconciled_at":"')->assertSuccessful();
         $this->artisan('assessments:reconcile', ['--limit' => 0])->assertFailed();
     }
 

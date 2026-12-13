@@ -22,6 +22,12 @@
                 </div>
             </div>
 
+            <div v-if="assessmentStatus?.enabled" class="next-paper-progress glass-card mb-4">
+                <span>Next paper</span>
+                <progress :value="assessmentStatus.counted" max="3" aria-label="Topics counted toward the next paper"></progress>
+                <span>{{ assessmentStatus.counted }} of 3 topics</span>
+            </div>
+
             <div v-if="filteredLessons.length === 0" class="empty-results glass-card p-4 has-text-centered">
                 <p class="has-text-white has-text-weight-semibold mb-1">No lessons found</p>
                 <p class="has-text-grey-light is-size-7">Try a different topic or subtopic.</p>
@@ -36,9 +42,20 @@
                         <span class="tag is-dark-accent lesson-count-tag">
                             {{ group.lessons.length }} lessons
                         </span>
-                        <span v-if="group.isCompleted" class="topic-complete-badge">
-                            <CheckCircleIcon /> Topic completed
-                        </span>
+                        <div class="topic-badges">
+                            <span v-if="group.isCompleted" class="topic-complete-badge">
+                                <CheckCircleIcon /> Topic completed
+                            </span>
+                            <template v-if="group.paperStatus">
+                                <router-link v-if="group.paperStatus.paper_id" class="topic-paper-chip"
+                                    :to="{ name: 'testPaper', params: { paper: group.paperStatus.paper_id } }" @click.stop>
+                                    <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
+                                </router-link>
+                                <span v-else class="topic-paper-chip" :data-status="group.paperStatus.status">
+                                    <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
+                                </span>
+                            </template>
+                        </div>
 
                         <div class="header-arrow">
                             <ChevronRightIcon class="hero-icon-sm arrow-icon"
@@ -312,6 +329,8 @@ const subjectId = route.params.subjectId;
 const gradeId = route.params.gradeId;
 
 const lessons = ref([]);
+const assessmentStatus = ref(null);
+let assessmentRequest = 0;
 const loading = ref(false);
 const isVideoLoading = ref(false);
 const requestLoading = ref(false);
@@ -336,10 +355,34 @@ let progressSaveInFlight = false;
 let pendingProgressSave = null;
 let activitySessionId = null;
 let activityHeartbeat = null;
+let assessmentHeartbeat = null;
 
 const paginatedTopics = computed(() => {
-    return groupLessons(filteredLessons.value);
+    const statuses = assessmentStatus.value?.topics ?? {};
+    return groupLessons(filteredLessons.value).map(group => ({
+        ...group,
+        paperStatus: Object.hasOwn(statuses, group.topic) ? statuses[group.topic] : null,
+    }));
 });
+
+function paperStatusLabel({ status, sequence }) {
+    if (status === 'issued') return `In Paper ${sequence}`;
+    if (status === 'done') return `Paper ${sequence} done`;
+    return status === 'counted' ? 'Counted' : 'Testable';
+}
+
+async function refreshAssessmentStatus() {
+    if (!hasAccess.value) return;
+    const request = ++assessmentRequest;
+    try {
+        const { data } = await api.get('/test-papers/topic-status', {
+            params: { subject_id: subjectId, grade_id: gradeId },
+        });
+        if (request === assessmentRequest) assessmentStatus.value = data;
+    } catch {
+        // Lessons remain usable and the status can be refreshed on return.
+    }
+}
 
 const hasActiveFilters = computed(() => {
     return Boolean(searchQuery.value.trim());
@@ -372,8 +415,12 @@ onMounted(() => {
     activityHeartbeat = window.setInterval(() => {
         if (isPlaying.value) void saveCurrentProgress(true);
     }, 20000);
+    assessmentHeartbeat = window.setInterval(() => {
+        if (assessmentStatus.value?.counted === 3 && !document.hidden) void refreshAssessmentStatus();
+    }, 60000);
     window.addEventListener('popstate', handleHistoryBack);
     window.addEventListener('message', handleVimeoMessage);
+    window.addEventListener('focus', refreshAssessmentStatus);
     document.addEventListener('fullscreenchange', handleVideoFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleVideoFullscreenChange);
 });
@@ -382,9 +429,12 @@ onBeforeUnmount(() => {
     isPlaying.value = false;
     void saveCurrentProgress(true);
     window.clearInterval(activityHeartbeat);
+    window.clearInterval(assessmentHeartbeat);
     detachVimeoPlayer();
     window.removeEventListener('popstate', handleHistoryBack);
     window.removeEventListener('message', handleVimeoMessage);
+    window.removeEventListener('focus', refreshAssessmentStatus);
+    assessmentRequest++;
     document.removeEventListener('fullscreenchange', handleVideoFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', handleVideoFullscreenChange);
     releaseVideoOrientation();
@@ -426,6 +476,11 @@ async function fetchLessons() {
 
         hasAccess.value = data.access?.has_access || false;
         requestStatus.value = data.access?.status || null;
+        if (hasAccess.value) void refreshAssessmentStatus();
+        else {
+            assessmentRequest++;
+            assessmentStatus.value = null;
+        }
 
         const resumeLessonId = Number(route.query.resume);
         const resumeLesson = rawLessons.find(lesson => lesson.id === resumeLessonId);
@@ -834,6 +889,8 @@ async function persistProgress({ lessonId, mode, seconds, duration, session, act
 function applyLessonProgress(lessonId, progress) {
     const lesson = lessons.value.find(item => item.id === lessonId);
     if (!lesson || !progress) return;
+    const newlyCompleted = lesson.progress?.lesson_video?.status !== 'completed'
+        && progress.lesson_video?.status === 'completed';
     // Ignore older responses that arrive after a completion response.
     for (const key of ['lesson_video', 'answer_video']) {
         if (lesson.progress?.[key]?.status === 'completed') progress[key] = lesson.progress[key];
@@ -845,6 +902,7 @@ function applyLessonProgress(lessonId, progress) {
     progress.status = lesson.vimeo_url ? progress.lesson_video.status : progress.pdfs.lesson;
     progress.percent = lesson.vimeo_url ? progress.lesson_video.percent : null;
     lesson.progress = progress;
+    if (newlyCompleted) void refreshAssessmentStatus();
 }
 
 function lessonAction(lesson) {
@@ -1230,7 +1288,52 @@ function getVimeoThumbnail(url) {
 
 .topic-header-row {
     grid-template-columns: minmax(0, 18rem) auto minmax(0, 1fr) auto;
+    row-gap: 0.35rem;
 }
+
+.next-paper-progress {
+    align-items: center;
+    color: #e2e8f0;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    gap: 0.6rem;
+    padding: 0.65rem 1rem;
+}
+
+.next-paper-progress progress {
+    accent-color: #a5b4fc;
+    flex: 1 1 3rem;
+    max-width: 16rem;
+    min-width: 0;
+}
+
+.topic-badges {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.65rem;
+}
+
+.topic-badges:empty { display: none; }
+.topic-header-row .header-arrow { grid-column: -2; grid-row: 1; }
+
+.topic-paper-chip {
+    align-items: center;
+    background: #312e81;
+    border-radius: 999px;
+    color: #eef2ff;
+    display: inline-flex;
+    font-size: 0.7rem;
+    font-weight: 700;
+    gap: 0.25rem;
+    padding: 0.15rem 0.5rem;
+}
+
+.topic-paper-chip[data-status="counted"] { background: #1e3a5f; }
+a.topic-paper-chip { text-decoration: underline; }
+a.topic-paper-chip:hover, a.topic-paper-chip:focus-visible { color: white; background: #4338ca; }
+.topic-paper-chip svg { width: 0.85rem; height: 0.85rem; }
 
 .subtopic-header-row {
     grid-template-columns: 3px minmax(0, 18rem) auto minmax(0, 1fr) auto;
@@ -1619,7 +1722,7 @@ function getVimeoThumbnail(url) {
         grid-template-columns: minmax(0, 1fr) auto auto;
     }
 
-    .topic-header-row .topic-complete-badge {
+    .topic-header-row .topic-badges {
         grid-column: 1 / -1;
         grid-row: 2;
     }

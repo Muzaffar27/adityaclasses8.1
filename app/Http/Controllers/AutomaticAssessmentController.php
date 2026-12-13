@@ -10,6 +10,12 @@ class AutomaticAssessmentController extends Controller
 {
     private const HEADERS = ['Cache-Control' => 'private, no-store, max-age=0', 'Vary' => 'Authorization, Cookie'];
 
+    public function topicStatus(Request $request, AutomaticAssessmentService $service)
+    {
+        $input = $request->validate(['grade_id' => 'required|integer|min:1', 'subject_id' => 'required|integer|min:1']);
+        return response()->json($service->topicStatus($request->user(), $input['grade_id'], $input['subject_id']), 200, self::HEADERS);
+    }
+
     public function enrol(Request $request, User $student, AutomaticAssessmentService $service, SavedTestPaperService $papers)
     {
         $papers->staff($request->user());
@@ -23,7 +29,8 @@ class AutomaticAssessmentController extends Controller
         $input = $request->validate(['student_id' => 'sometimes|integer|min:1']);
         $rows = StudentAssessmentEnrolment::when(isset($input['student_id']), fn ($q) => $q->where('student_id', $input['student_id']))
             ->orderByDesc('id')->paginate(20);
-        $batches = AutomaticAssessmentBatch::whereIn('enrolment_id', $rows->pluck('id'))->orderByDesc('sequence')->get()->groupBy('enrolment_id');
+        $batches = AutomaticAssessmentBatch::whereIn('enrolment_id', $rows->pluck('id'))->where('status', '!=', 'requeued')
+            ->orderByDesc('sequence')->get()->groupBy('enrolment_id');
         return response()->json(['data' => $rows->map(fn ($row) => ['enrolment' => $row, 'batches' => $batches->get($row->id, collect())->take(10)->values()]),
             'page' => $rows->currentPage(), 'last_page' => $rows->lastPage()], 200, self::HEADERS);
     }

@@ -2,7 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\{AutomaticAssessmentBatch, Lesson, LessonAccess, LessonProgress, StudentAssessmentEnrolment, StudentTopicCompletion, User};
+use App\Models\{AutomaticAssessmentBatch, Lesson, LessonAccess, LessonProgress, StudentAssessmentEnrolment, StudentTopicCompletion, TestPaper, User};
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -11,7 +12,13 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class AutomaticAssessmentService
 {
-    public function __construct(private SavedTestPaperService $papers, private LessonProgressService $progress) {}
+    private const APPROVED_PER_TOPIC = 5;
+
+    public function __construct(
+        private SavedTestPaperService $papers,
+        private LessonProgressService $progress,
+        private TestPaperReadinessService $readiness,
+    ) {}
 
     public function ensureReady(): void
     {
@@ -83,6 +90,63 @@ class AutomaticAssessmentService
         return $result;
     }
 
+    public function topicStatus(User $learner, int $grade, int $subject): array
+    {
+        $this->ensureReady();
+        abort_unless(in_array($learner->role, ['student', 'tutor', 'admin'], true) && $this->hasAccess($learner->id, $grade, $subject), 403);
+        $enrolment = StudentAssessmentEnrolment::where('student_id', $learner->id)->where('grade_id', $grade)->where('subject_id', $subject)->first();
+        $events = StudentTopicCompletion::where('enrolment_id', $enrolment?->id)->get()->keyBy('topic_key');
+        $batches = AutomaticAssessmentBatch::where('enrolment_id', $enrolment?->id)->get()->keyBy('id');
+        $originals = TestPaper::whereIn('id', $batches->pluck('paper_id')->filter())->get()->keyBy('id');
+        $papers = TestPaper::whereIn('batch_id', $originals->pluck('batch_id'))
+            ->whereNotIn('status', ['cancelled', 'generated'])->orderBy('version')->get()->keyBy('batch_id');
+        $counts = $this->readiness->approvedCountsByTopic($grade, $subject, $this->usedQuestionIds($learner->id, $grade, $subject));
+        $topics = [];
+        foreach ($counts as $topic => $count) {
+            if ($count >= self::APPROVED_PER_TOPIC) $topics[$topic] = ['status' => 'testable'];
+        }
+        $queued = 0;
+        if ($enrolment?->enabled ?? true) {
+            foreach ($this->completedTopics($learner->id, $grade, $subject) as $completed) {
+                if (!isset($topics[$completed['topic']])) continue;
+                $event = $events->get($completed['topic_key']);
+                $batch = $batches->get($event?->automatic_batch_id ?? '');
+                if ($batch?->paper_id || $batch?->status === 'cancelled') continue;
+                if ($event ? $event->evidence !== $completed['evidence'] : $this->overlapsRecordedTopic($completed, $events)) continue;
+                $topics[$completed['topic']] = ['status' => 'counted'];
+                if (++$queued === 3) break;
+            }
+        }
+        foreach ($events as $event) {
+            $batch = $batches->get($event->automatic_batch_id ?? '');
+            $original = $originals->get($batch?->paper_id ?? '');
+            $paper = $original ? $papers->get($original->batch_id) : null;
+            if ($paper) {
+                $topics[$event->topic] = [
+                    'status' => in_array($paper->status, ['submitted', 'awaiting_review', 'marked'], true) ? 'done' : 'issued',
+                    'paper_id' => $paper->id,
+                    'sequence' => $batch->sequence,
+                ];
+            }
+        }
+        return ['topics' => (object) $topics, 'counted' => $queued, 'enabled' => $enrolment?->enabled ?? true];
+    }
+
+    private function usedQuestionIds(int $student, int $grade, int $subject): array
+    {
+        return DB::table('test_paper_questions')->join('test_papers', 'test_papers.id', '=', 'test_paper_questions.paper_id')
+            ->join('assessment_batches', 'assessment_batches.id', '=', 'test_papers.batch_id')
+            ->where('assessment_batches.student_id', $student)->where('assessment_batches.grade_id', $grade)
+            ->where('assessment_batches.subject_id', $subject)->where('assessment_batches.purpose', 'main')
+            ->distinct()->pluck('source_question_id')->all();
+    }
+
+    private function overlapsRecordedTopic(array $topic, Collection $events): bool
+    {
+        $lessonIds = array_column($topic['evidence'], 'lesson_id');
+        return $events->contains(fn ($event) => array_intersect($lessonIds, array_column($event->evidence, 'lesson_id')) !== []);
+    }
+
     public function reconcile(int $id): array
     {
         $this->ensureReady();
@@ -110,45 +174,58 @@ class AutomaticAssessmentService
                     'topic_key' => $topic['topic_key'], 'topic' => $topic['topic'], 'completed_at' => $topic['completed_at'], 'evidence' => $topic['evidence']]);
                 $known[] = $topic;
             }
-            $unassigned = StudentTopicCompletion::where('enrolment_id', $id)->whereNull('automatic_batch_id')->orderBy('completed_at')->orderBy('topic_key')->get();
-            foreach ($unassigned->chunk(3) as $three) {
-                if ($three->count() !== 3) break;
-                $batch = AutomaticAssessmentBatch::create(['id' => (string) Str::uuid(), 'enrolment_id' => $id,
-                    'sequence' => (int) AutomaticAssessmentBatch::where('enrolment_id', $id)->max('sequence') + 1,
-                    'topics' => $three->pluck('topic')->all(), 'status' => 'pending']);
-                StudentTopicCompletion::whereIn('id', $three->pluck('id'))->update(['automatic_batch_id' => $batch->id]);
-            }
-            // One issuance per enrolment/pass; waiting batches never consume the next topic batch.
-            $batch = AutomaticAssessmentBatch::where('enrolment_id', $id)->whereNull('paper_id')->where('status', '!=', 'cancelled')
-                ->orderBy('attempts')->orderBy('sequence')->first();
-            if ($batch) {
-                $batch->increment('attempts');
-                $captured = StudentTopicCompletion::where('automatic_batch_id', $batch->id)->get();
-                $current = array_column($completed, null, 'topic_key');
-                $changed = $captured->contains(fn ($e) => !isset($current[$e->topic_key]) || $current[$e->topic_key]['evidence'] !== $e->evidence);
-                if ($changed) {
-                    $batch->update(['status' => 'waiting_curriculum', 'details' => ['message' => 'Lessons or video sources changed after this topic completion. Tutor review is required.']]);
-                } else {
+            $openBatches = AutomaticAssessmentBatch::where('enrolment_id', $id)->whereNull('paper_id')
+                ->where('status', '!=', 'cancelled')->orderBy('sequence')->lockForUpdate()->get();
+            $waiting = StudentTopicCompletion::where('enrolment_id', $id)
+                ->where(fn ($q) => $q->whereNull('automatic_batch_id')->orWhereIn('automatic_batch_id', $openBatches->pluck('id')))
+                ->orderBy('completed_at')->orderBy('topic_key')->get();
+            $current = array_column($completed, null, 'topic_key');
+            $valid = $waiting->filter(fn ($event) => ($current[$event->topic_key]['evidence'] ?? null) === $event->evidence);
+            $status = $waiting->count() >= 3 && $valid->count() < 3 ? 'waiting_curriculum' : 'waiting_topics';
+            $issues = [];
+            $paper = null;
+
+            if ($valid->count() >= 3) {
+                $usedIds = $this->usedQuestionIds($student->id, $enrolment->grade_id, $enrolment->subject_id);
+                $counts = $this->readiness->approvedCountsByTopic($enrolment->grade_id, $enrolment->subject_id, $usedIds);
+                $three = $valid->filter(fn ($event) => ($counts[$event->topic] ?? 0) >= self::APPROVED_PER_TOPIC)->take(3);
+                $status = 'waiting_questions';
+                if ($three->count() < 3) {
+                    $issues['topic_shortages'] = $valid->filter(fn ($event) => ($counts[$event->topic] ?? 0) < self::APPROVED_PER_TOPIC)
+                        ->map(fn ($event) => ['topic' => $event->topic, 'available' => $counts[$event->topic] ?? 0])->values()->all();
+                }
+                if ($three->count() === 3) {
+                    // Unissued legacy slots can be regrouped without changing any issued paper.
+                    $batch = $openBatches->first() ?? new AutomaticAssessmentBatch([
+                        'id' => (string) Str::uuid(), 'enrolment_id' => $id,
+                        'sequence' => (int) AutomaticAssessmentBatch::where('enrolment_id', $id)->max('sequence') + 1,
+                    ]);
+                    $topics = $three->pluck('topic')->all();
                     try {
-                        $usedIds = DB::table('test_paper_questions')->join('test_papers', 'test_papers.id', '=', 'test_paper_questions.paper_id')
-                            ->join('assessment_batches', 'assessment_batches.id', '=', 'test_papers.batch_id')
-                            ->where('assessment_batches.student_id', $student->id)->where('assessment_batches.grade_id', $enrolment->grade_id)
-                            ->where('assessment_batches.subject_id', $enrolment->subject_id)->where('assessment_batches.purpose', 'main')
-                            ->distinct()->pluck('source_question_id')->all();
                         $paper = $this->papers->assignAutomatic($student, ['student_id' => $student->id, 'grade_id' => $enrolment->grade_id,
-                            'subject_id' => $enrolment->subject_id, 'purpose' => 'main', 'batch_key' => $batch->id, 'topics' => $batch->topics], $usedIds);
-                        $batch->update(['status' => 'issued', 'paper_id' => $paper->id, 'details' => null]);
+                            'subject_id' => $enrolment->subject_id, 'purpose' => 'main', 'batch_key' => $batch->id, 'topics' => $topics], $usedIds);
                     } catch (ValidationException $e) {
-                        $batch->update(['status' => 'waiting_questions', 'details' => ['errors' => $e->errors()]]);
+                        $issues['errors'] = $e->errors();
                     } catch (HttpException $e) {
                         if (!in_array($e->getStatusCode(), [403, 409], true)) throw $e;
-                        $batch->update(['status' => 'waiting_retry', 'details' => ['message' => $e->getMessage()]]);
+                        $status = 'waiting_retry';
+                        $issues['message'] = $e->getMessage();
+                    }
+                    if ($paper) {
+                        StudentTopicCompletion::whereIn('automatic_batch_id', $openBatches->pluck('id'))->update(['automatic_batch_id' => null]);
+                        AutomaticAssessmentBatch::whereIn('id', $openBatches->pluck('id')->reject(fn ($batchId) => $batchId === $batch->id))
+                            ->where('status', '!=', 'requeued')->update(['status' => 'requeued', 'details' => null]);
+                        $batch->fill(['topics' => $topics, 'status' => 'issued', 'paper_id' => $paper->id, 'details' => null,
+                            'attempts' => $batch->topics === $topics ? $batch->attempts + 1 : 1])->save();
+                        StudentTopicCompletion::whereIn('id', $three->pluck('id'))->update(['automatic_batch_id' => $batch->id]);
+                        $status = 'issued';
                     }
                 }
             }
-            $this->checked($enrolment, $batch?->status ?? 'waiting_topics', $renamed ? ['renamed_topics_need_review' => $renamed] : null);
-            return ['status' => $batch?->status ?? 'waiting_topics', 'paper_id' => $batch?->paper_id,
-                'topics_waiting' => StudentTopicCompletion::where('enrolment_id', $id)->whereNull('automatic_batch_id')->count(), 'renamed_topics_need_review' => $renamed];
+            if ($renamed) $issues['renamed_topics_need_review'] = $renamed;
+            $this->checked($enrolment, $status, $issues ?: null);
+            return ['status' => $status, 'paper_id' => $paper?->id,
+                'topics_waiting' => $waiting->count() - ($paper ? 3 : 0), 'renamed_topics_need_review' => $renamed];
         }, 3);
     }
 
