@@ -7,7 +7,7 @@
         </header>
         <p v-if="error" class="papers-message" role="status">Could not load your papers. <button type="button" @click="load(currentPage)">Try again</button></p>
         <p v-else-if="loading && !papers.length" class="papers-message" role="status">Loading your papers…</p>
-        <p v-else-if="!papers.length" class="papers-message">Your first paper will appear after three completed topics and enough approved questions.</p>
+        <p v-else-if="!papers.length" class="papers-message">You’re all caught up.</p>
         <ol v-else class="papers-list" :aria-busy="loading">
             <li v-for="item in papers" :key="item.id" :class="{ 'is-next': item.id === attention.next?.id }">
                 <div class="paper-details">
@@ -41,8 +41,8 @@ const auth = useAuthStore();
 const attention = useTestPaperAttentionStore();
 const papers = ref([]), loading = ref(false), error = ref(false), currentPage = ref(1), lastPage = ref(1);
 let requestNumber = 0, controller;
-const statusLabel = status => ({ available: 'Ready to start', started: 'In progress', submitted: 'Submitted', awaiting_review: 'Awaiting review', marked: 'Completed', cancelled: 'Cancelled' }[status] || 'Preparing');
-const actionLabel = status => status === 'available' ? 'Start' : status === 'started' ? 'Resume' : 'View';
+const statusLabel = status => status === 'available' ? 'Ready to start' : 'In progress';
+const actionLabel = status => status === 'available' ? 'Start' : 'Resume';
 const paperDate = value => {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Indian/Mauritius' }).format(date);
@@ -54,8 +54,9 @@ async function load(page = 1) {
     controller = new AbortController();
     loading.value = true; error.value = false;
     try {
-        const { data } = await api.get('/test-papers', { params: { page, per_page: 5 }, signal: controller.signal });
+        const { data } = await api.get('/test-papers', { params: { page, per_page: 5, pending_only: 1 }, signal: controller.signal });
         if (request !== requestNumber) return;
+        if (page > (data.last_page || 1)) return load(data.last_page || 1);
         papers.value = data.data || [];
         currentPage.value = data.current_page || page;
         lastPage.value = data.last_page || 1;
@@ -91,7 +92,7 @@ onBeforeUnmount(() => { requestNumber++; controller?.abort(); });
 .dashboard-papers a:focus-visible, .dashboard-papers button:focus-visible { outline: 3px solid #f9a8d4; outline-offset: 3px; }
 .dashboard-papers a svg { width: 14px; height: 14px; }
 .papers-message { margin: 16px 0; color: #e6cad9; font-size: 13px; line-height: 1.6; }
-.dashboard-papers footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+.dashboard-papers footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 10px; }
 .dashboard-papers footer > a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #f9a8d4; font-size: 12px; font-weight: 650; }
 .dashboard-papers nav { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .dashboard-papers button { min-height: 44px; border: 1px solid #f472b64d; border-radius: 8px; padding: 6px 9px; background: #ec48991a; color: #fce7f3; font: inherit; cursor: pointer; }

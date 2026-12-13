@@ -121,10 +121,12 @@ class SavedTestPaperTest extends TestCase
         Sanctum::actingAs($this->student);
         LessonAccess::query()->update(['expires_at' => now()->subDay()]);
         $this->getJson('/api/test-papers/attention')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/test-papers?pending_only=1')->assertOk()->assertJsonCount(0, 'data');
         LessonAccess::query()->update(['expires_at' => null]);
         $this->postJson("/api/test-papers/$id/start")->assertOk();
         LessonAccess::query()->update(['expires_at' => now()->subDay()]);
         $this->getJson('/api/test-papers/attention')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('next.id', $id);
+        $this->getJson('/api/test-papers?pending_only=1')->assertOk()->assertJsonPath('data.0.id', $id);
         Sanctum::actingAs($this->tutor);
         $this->postJson("/api/admin/test-papers/$id/cancel", ['reason' => 'A corrected paper is needed'])->assertOk();
         Sanctum::actingAs($this->student);
@@ -176,6 +178,8 @@ class SavedTestPaperTest extends TestCase
         $this->getJson('/api/test-papers/attention')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('next.id', $second);
         $this->getJson('/api/test-papers?per_page=1')->assertOk()->assertJsonPath('data.0.id', $second);
         $this->getJson('/api/test-papers?per_page=1&page=2')->assertOk()->assertJsonPath('data.0.id', $first)->assertJsonPath('data.0.status', 'awaiting_review');
+        $this->getJson('/api/test-papers?pending_only=1&per_page=1')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $second)->assertJsonPath('last_page', 1);
         $this->assertNotSame($first, $second);
     }
 

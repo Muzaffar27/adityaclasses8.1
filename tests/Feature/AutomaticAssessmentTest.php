@@ -146,6 +146,20 @@ class AutomaticAssessmentTest extends TestCase
         $this->putJson("$revisionUrl/answers", ['revision' => 0, 'answers' => $revisionAnswers])->assertOk();
         $revisionResult = $this->postJson("$revisionUrl/submit", ['revision' => 1])->assertOk()
             ->assertJsonPath('attempt.score', '15.00')->json();
+        $this->getJson('/api/student/dashboard')->assertOk()
+            ->assertJsonPath('stats.tests_attempted', 2)->assertJsonPath('stats.average_score', 97)
+            ->assertJsonPath('topic_performance.0.topics.0.topic', 'A')
+            ->assertJsonPath('topic_performance.0.topics.0.correct', 9)->assertJsonPath('topic_performance.0.topics.0.total', 10)
+            ->assertJsonPath('topic_performance.0.topics.0.recent', [
+                ['correct' => 4, 'total' => 5, 'submitted_at' => $submitted['attempt']['submitted_at']],
+                ['correct' => 5, 'total' => 5, 'submitted_at' => $revisionResult['attempt']['submitted_at']],
+            ])
+            ->assertJsonPath('topic_performance.0.topics.1.topic', 'B')
+            ->assertJsonMissingPath('topic_performance.0.topics.0.working');
+
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->getJson('/api/student/dashboard')->assertOk()->assertJsonPath('stats.average_score', null)
+            ->assertJsonPath('topic_performance', []);
     }
 
     #[DataProvider('scoringCases')]

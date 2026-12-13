@@ -2,7 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\TestPaper;
+use App\Models\{LessonAccess, TestPaper, User};
+use Illuminate\Database\Eloquent\Builder;
 use App\Services\SavedTestPaperService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,12 +16,16 @@ class TestPaperController extends Controller
     {
         $service->ensureReady();
         abort_unless(in_array($request->user()->role, ['student', 'tutor', 'admin'], true), 403);
-        $input = $request->validate(['per_page' => 'sometimes|integer|min:1|max:20']);
-        $page = TestPaper::with(['batch', 'attempt'])->whereHas('batch', fn ($q) => $q->where('student_id', $request->user()->id))
-            ->orderByRaw("CASE WHEN status IN ('available', 'started') THEN 0 ELSE 1 END")
-            ->orderByRaw("CASE WHEN status IN ('available', 'started') THEN available_at END ASC")
-            ->orderByDesc('created_at')->orderBy('id')->paginate($input['per_page'] ?? 20);
-        return response()->json(['data' => $page->map(fn ($paper) => $service->payload($paper, $request->user(), false)),
+        $input = $request->validate(['per_page' => 'sometimes|integer|min:1|max:20', 'pending_only' => 'sometimes|boolean']);
+        $actor = $request->user();
+        $query = $request->boolean('pending_only')
+            ? $this->pendingPapers($actor)->orderBy('available_at')->orderBy('id')
+            : $this->ownedPapers($actor)
+                ->orderByRaw("CASE WHEN status IN ('available', 'started') THEN 0 ELSE 1 END")
+                ->orderByRaw("CASE WHEN status IN ('available', 'started') THEN available_at END ASC")
+                ->orderByDesc('created_at')->orderBy('id');
+        $page = $query->with(['batch', 'attempt'])->paginate($input['per_page'] ?? 20);
+        return response()->json(['data' => $page->map(fn ($paper) => $service->payload($paper, $actor, false)),
             'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()], 200, self::PRIVATE_HEADERS);
     }
 
@@ -51,15 +56,7 @@ class TestPaperController extends Controller
         foreach (['assessment_batches', 'test_papers', 'test_paper_attempts', 'test_paper_questions'] as $table) {
             if (!\Illuminate\Support\Facades\Schema::hasTable($table)) return response()->json($empty, 200, self::PRIVATE_HEADERS);
         }
-        $student = $request->user()->id;
-        $access = \App\Models\LessonAccess::query()->selectRaw('1')->where('user_id', $student)->active()
-            ->whereColumn('lesson_access.grade_id', 'assessment_batches.grade_id')
-            ->whereColumn('lesson_access.subject_id', 'assessment_batches.subject_id')->toBase();
-        $staff = in_array($request->user()->role, ['tutor', 'admin'], true);
-        $papers = TestPaper::whereIn('status', ['available', 'started'])
-            ->whereHas('batch', fn ($batch) => $batch->where('student_id', $student))
-            ->when(!$staff, fn ($papers) => $papers->where(fn ($query) => $query->where('status', 'started')
-                ->orWhereHas('batch', fn ($batch) => $batch->whereExists($access))));
+        $papers = $this->pendingPapers($request->user());
         $counts = (clone $papers)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $next = $papers->orderBy('available_at')->orderBy('id')->first(['id', 'status', 'grade_name', 'subject_name']);
         $available = (int) ($counts['available'] ?? 0);
@@ -67,6 +64,23 @@ class TestPaperController extends Controller
         return response()->json(['total' => $available + $started, 'available_count' => $available, 'started_count' => $started,
             'next' => $next ? ['id' => $next->id, 'status' => $next->status, 'grade' => $next->grade_name, 'subject' => $next->subject_name] : null],
             200, self::PRIVATE_HEADERS);
+    }
+
+    private function ownedPapers(User $actor): Builder
+    {
+        return TestPaper::whereHas('batch', fn ($batch) => $batch->where('student_id', $actor->id));
+    }
+
+    private function pendingPapers(User $actor): Builder
+    {
+        $papers = $this->ownedPapers($actor)->whereIn('status', ['available', 'started']);
+        if ($actor->role !== 'student') return $papers;
+
+        $access = LessonAccess::query()->selectRaw('1')->where('user_id', $actor->id)->active()
+            ->whereColumn('lesson_access.grade_id', 'assessment_batches.grade_id')
+            ->whereColumn('lesson_access.subject_id', 'assessment_batches.subject_id')->toBase();
+        return $papers->where(fn ($query) => $query->where('status', 'started')
+            ->orWhereHas('batch', fn ($batch) => $batch->whereExists($access)));
     }
 
     public function timing(Request $request, SavedTestPaperService $service)

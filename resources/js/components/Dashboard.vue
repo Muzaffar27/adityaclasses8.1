@@ -3,10 +3,8 @@
         <main class="dashboard-surface">
             <header class="dashboard-header">
                 <div>
-                    <p class="overline">Student dashboard</p>
-                    <h1>{{ greeting }}, {{ firstName }}</h1>
-                    <p v-if="dashboard.student.is_preview">Preview mode · student activity will appear here automatically.</p>
-                    <p v-else>{{ dashboard.student.grade || 'Your learning space' }} · pick up exactly where you stopped.</p>
+                    <h1>Your learning</h1>
+                    <p>Hi, {{ firstName }}<template v-if="dashboard.student.grade"> · {{ dashboard.student.grade }}</template><template v-if="dashboard.student.is_preview"> · Preview</template></p>
                 </div>
                 <button class="profile-button" type="button" @click="router.push({ name: 'profile' })">
                     <UserCircleIcon /><span>Profile</span>
@@ -23,30 +21,15 @@
                 <section class="stats-strip" aria-label="Learning statistics">
                     <article v-for="stat in statCards" :key="stat.label" class="stat-item">
                         <span class="stat-icon" :class="stat.tone"><component :is="stat.icon" /></span>
-                        <div class="stat-copy"><span>{{ stat.label }}</span><strong>{{ stat.value }}</strong><small>{{ stat.note }}</small></div>
+                        <div class="stat-copy"><span>{{ stat.label }}</span><strong>{{ stat.value }}</strong></div>
                     </article>
                 </section>
 
-                <section class="section-block" aria-labelledby="study-days-heading">
-                    <div class="section-heading">
-                        <div><p class="overline">Study consistency</p><h2 id="study-days-heading">Your active-learning days</h2></div>
-                        <span>Last 30 days · Mauritius time</span>
-                    </div>
-                    <div v-if="dashboard.learning_activity?.available" class="study-days-card">
-                        <div class="study-day-total"><strong>{{ dashboard.learning_activity.active_days }}</strong><span>{{ dashboard.learning_activity.active_days === 1 ? 'active day' : 'active days' }} in the last 30 days</span></div>
-                        <div class="study-today">
-                            <strong>{{ dashboard.learning_activity.today_active ? 'Today counts as an active day' : 'Keep studying to make today count' }}</strong>
-                            <p>{{ studyMinutes(dashboard.learning_activity.today_playback_seconds) }} min of video · {{ studyMinutes(dashboard.learning_activity.today_question_pdf_seconds) }} min of question PDFs today</p>
-                            <small>A day counts after {{ studyMinutes(dashboard.learning_activity.minimum_active_seconds) }} minutes of video or {{ studyMinutes(dashboard.learning_activity.minimum_active_seconds) }} minutes viewing question PDFs. The two totals stay separate.</small>
-                        </div>
-                    </div>
-                    <p v-else class="activity-empty">Study-day tracking is not available yet.</p>
-                </section>
+                <DashboardPerformance :courses="dashboard.topic_performance" />
 
                 <section class="section-block">
                     <div class="section-heading">
-                        <div><p class="overline">Next up</p><h2>Quick access</h2></div>
-                        <span>Only what needs your attention</span>
+                        <h2>Quick access</h2>
                     </div>
 
                     <div class="action-grid">
@@ -130,6 +113,7 @@ import api from '../api'
 import Layout from './common/Layout.vue'
 import { DocumentTextIcon } from '@heroicons/vue/24/outline'
 import DashboardTestPapers from './DashboardTestPapers.vue'
+import DashboardPerformance from './DashboardPerformance.vue'
 
 const router = useRouter()
 const loading = ref(true)
@@ -137,11 +121,10 @@ const error = ref('')
 const dashboard = reactive({
     student: { name: '', grade_id: null, grade: null, is_preview: false },
     stats: { active_courses: 0, available_lessons: 0, tests_attempted: 0, average_score: null },
-    courses: [], continue_learning: null, recent_results: [], recent_activity: [], learning_activity: null,
+    courses: [], continue_learning: null, recent_activity: [], topic_performance: [],
 })
 
 const firstName = computed(() => dashboard.student.name?.trim().split(/\s+/)[0] || 'Student')
-const greeting = computed(() => new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening')
 const featuredCourses = computed(() => {
     if (!dashboard.student.grade_id) return dashboard.courses.slice(0, 3)
 
@@ -151,10 +134,10 @@ const featuredCourses = computed(() => {
 })
 const primaryCourse = computed(() => featuredCourses.value[0] || dashboard.courses[0] || null)
 const statCards = computed(() => [
-    { label: 'Courses', value: dashboard.stats.active_courses, note: 'Active now', icon: Squares2X2Icon, tone: 'blue' },
-    { label: 'Lessons', value: dashboard.stats.available_lessons, note: 'Ready to learn', icon: BookOpenIcon, tone: 'aqua' },
-    { label: 'Tests done', value: dashboard.stats.tests_attempted, note: dashboard.stats.tests_attempted ? 'Submitted papers' : 'No submissions yet', icon: ClipboardDocumentCheckIcon, tone: 'green' },
-    { label: 'Average', value: dashboard.stats.average_score === null ? '—' : `${dashboard.stats.average_score}%`, note: 'Marking is not enabled yet', icon: PresentationChartLineIcon, tone: 'orange' },
+    { label: 'Courses', value: dashboard.stats.active_courses, icon: Squares2X2Icon, tone: 'blue' },
+    { label: 'Lessons', value: dashboard.stats.available_lessons, icon: BookOpenIcon, tone: 'aqua' },
+    { label: 'Tests submitted', value: dashboard.stats.tests_attempted, icon: ClipboardDocumentCheckIcon, tone: 'green' },
+    { label: 'Test average', value: dashboard.stats.average_score === null ? '—' : `${dashboard.stats.average_score}%`, icon: PresentationChartLineIcon, tone: 'orange' },
 ])
 
 async function fetchDashboard() {
@@ -166,9 +149,9 @@ async function fetchDashboard() {
         Object.assign(dashboard.stats, data.stats)
         dashboard.courses = data.courses || []
         dashboard.continue_learning = data.continue_learning || null
-        dashboard.recent_results = data.recent_results || []
         dashboard.recent_activity = data.recent_activity || []
-        dashboard.learning_activity = data.learning_activity || null
+        dashboard.topic_performance = data.topic_performance || []
+
     } catch (requestError) {
         console.error('Could not fetch student dashboard', requestError)
         error.value = 'Please check your connection and try again.'
@@ -182,7 +165,6 @@ function resumeLesson() {
     router.push({ name: 'lesson', params: { subjectId: item.subject_id, gradeId: item.grade_id }, query: { resume: item.lesson_id, video: item.video_type } })
 }
 function courseInitial(subject) { return subject?.trim().charAt(0).toUpperCase() || 'C' }
-function studyMinutes(seconds) { return Math.floor(Math.max(0, Number(seconds) || 0) / 60) }
 const resourceLabels = { lesson: 'Lesson video', answer: 'Answer video', pdf_lesson: 'Lesson PDF', pdf_question: 'Question PDF 1', pdf_question2: 'Question PDF 2', pdf_answer: 'Answer PDF' }
 function openActivity(item) {
     const query = { resume: item.lesson_id }
@@ -215,13 +197,6 @@ onMounted(fetchDashboard)
 <style scoped lang="scss">
 @use '../../sass/page';
 
-.study-days-card { display: flex; align-items: center; gap: 1.5rem; padding: 1.2rem; border-radius: 16px; background: var(--app-glass); border: 1px solid var(--app-border); color: var(--app-text); }
-.study-day-total { display: flex; flex-direction: column; min-width: 150px; }
-.study-day-total strong { font-size: 2rem; color: #a5b4fc; }
-.study-day-total span, .study-today p, .study-today small { color: var(--app-muted); }
-.study-today p { margin: 0.4rem 0; }
-.study-today small { font-size: 0.75rem; }
-@media (max-width: 600px) { .study-days-card { align-items: flex-start; flex-direction: column; gap: 1rem; } }
 .activity-list, .activity-empty { background: var(--app-glass); border: 1px solid var(--app-border); border-radius: 16px; overflow: hidden; }
 .activity-row { display: flex; align-items: center; gap: 0.85rem; width: 100%; padding: 1rem; border: 0; background: transparent; color: var(--app-text); text-align: left; cursor: pointer; }
 .activity-row + .activity-row { border-top: 1px solid var(--app-border); }
@@ -264,15 +239,13 @@ onMounted(fetchDashboard)
     @include page.page-header;
     align-items: center;
     display: flex;
+    gap: .6rem;
     justify-content: space-between;
-    min-height: 150px;
     overflow: hidden;
+    padding: .65rem clamp(.8rem, 2vw, 1.25rem);
     position: relative;
 }
-
-.dashboard-header::after {
-    display: none;
-}
+.dashboard-header > div { min-width: 0; overflow-wrap: anywhere; }
 
 .overline,
 .card-kicker {
@@ -293,13 +266,16 @@ onMounted(fetchDashboard)
 }
 
 .dashboard-header h1 {
-    @include page.page-title;
+    margin: 0;
+    font-size: clamp(1.15rem, 3vw, 1.5rem);
+    font-weight: 750;
+    letter-spacing: -.02em;
 }
 
-.dashboard-header p:not(.overline) {
+.dashboard-header p {
     color: var(--muted);
     font-size: 0.82rem;
-    margin: 0.4rem 0 0;
+    margin: .12rem 0 0;
 }
 
 .profile-button {
@@ -318,6 +294,7 @@ onMounted(fetchDashboard)
     position: relative;
     transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
     z-index: 1;
+    flex-shrink: 0;
 }
 
 .profile-button:hover,
@@ -334,29 +311,28 @@ onMounted(fetchDashboard)
     border-radius: 18px;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin-top: 1rem;
+    margin-top: .8rem;
     overflow: hidden;
 }
 
 .stat-item {
     align-items: center;
     display: flex;
-    gap: 0.75rem;
+    gap: .65rem;
     min-width: 0;
-    padding: 1rem 1.15rem;
+    padding: .6rem .85rem;
 }
 
 .stat-item + .stat-item { border-left: 1px solid rgba(255, 255, 255, 0.08); }
-.stat-icon { align-items: center; border-radius: 12px; display: flex; flex: 0 0 auto; height: 42px; justify-content: center; width: 42px; }
+.stat-icon { align-items: center; border-radius: 10px; display: flex; flex: 0 0 auto; height: 34px; justify-content: center; width: 34px; }
 .stat-icon svg { height: 21px; width: 21px; }
 .stat-icon.blue { background: rgba(99, 102, 241, 0.18); color: #a5b4fc; }
 .stat-icon.aqua { background: rgba(129, 140, 248, 0.16); color: #c7d2fe; }
 .stat-icon.green { background: rgba(52, 211, 153, 0.13); color: #6ee7b7; }
 .stat-icon.orange { background: rgba(245, 158, 11, 0.13); color: #fcd34d; }
 .stat-copy { min-width: 0; }
-.stat-copy span,
-.stat-copy small { color: var(--muted); display: block; font-size: 0.65rem; }
-.stat-copy strong { color: #fff; display: block; font-size: 1.5rem; line-height: 1.05; margin: 0.12rem 0; }
+.stat-copy span { color: var(--muted); display: block; font-size: .73rem; line-height: 1.2; }
+.stat-copy strong { color: #fff; display: block; font-size: 1.3rem; line-height: 1.05; margin: .12rem 0; }
 
 .section-block { margin-top: clamp(1.35rem, 3vw, 2.2rem); }
 .section-heading { align-items: end; display: flex; justify-content: space-between; margin-bottom: 0.85rem; }
@@ -365,7 +341,7 @@ onMounted(fetchDashboard)
 .section-heading a { align-items: center; color: #a5b4fc; display: flex; font-size: 0.72rem; font-weight: 700; gap: 0.3rem; }
 .section-heading a svg { height: 15px; width: 15px; }
 
-.action-grid { display: grid; align-items: start; gap: 1rem; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 0.8fr); }
+.action-grid { display: grid; align-items: stretch; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .resume-card,
 .start-card,
 .test-card { border-radius: 20px; min-height: 225px; padding: 1.3rem; }
@@ -381,6 +357,10 @@ onMounted(fetchDashboard)
     animation: resumePulse 2.5s ease-in-out infinite;
     border-width: 1.5px;
     color: #fff;
+    display: grid;
+    grid-template-rows: auto minmax(min-content, 1fr) auto auto;
+    align-items: start;
+    min-width: 0;
     position: relative;
 }
 
@@ -424,7 +404,7 @@ onMounted(fetchDashboard)
 .resume-footer button svg,
 .start-card button svg { height: 15px; width: 15px; }
 
-.start-card { align-items: flex-start; display: grid; gap: 0.75rem; grid-template-columns: auto minmax(0, 1fr); }
+.start-card { align-items: flex-start; display: grid; gap: 0.75rem; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; }
 .start-icon,
 .test-icon { align-items: center; background: rgba(99, 102, 241, 0.16); border-radius: 12px; color: #a5b4fc; display: flex; height: 42px; justify-content: center; width: 42px; }
 .resume-icon,
@@ -446,7 +426,7 @@ onMounted(fetchDashboard)
     box-shadow: 0 16px 40px rgba(2, 6, 23, 0.24), inset 0 1px rgba(251, 207, 232, 0.035);
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
 }
 .test-card .test-icon { background: rgba(236, 72, 153, 0.14); color: #f9a8d4; }
 .test-card .card-kicker { color: #f9a8d4; }
@@ -483,29 +463,31 @@ onMounted(fetchDashboard)
 
 @media (max-width: 1000px) {
     .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .action-grid { grid-template-columns: minmax(0, 1.35fr) minmax(250px, 0.85fr); }
 }
 
 @media (max-width: 760px) {
     .dashboard-surface { min-height: calc(100vh - 118px); }
-    .dashboard-header { align-items: flex-start; flex-direction: column; gap: 1rem; min-height: 0; padding: 1.15rem; }
     .profile-button { min-height: 40px; }
     .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .stat-item { align-items: flex-start; flex-direction: column; gap: 0.45rem; padding: 0.8rem; }
+    .stat-item { gap: .5rem; padding: .55rem .6rem; }
     .stat-item + .stat-item { border-left: 0; }
     .stat-item:nth-child(even) { border-left: 1px solid rgba(255, 255, 255, 0.08); }
     .stat-item:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.08); }
-    .stat-icon { height: 36px; width: 36px; }
-    .stat-copy strong { font-size: 1.3rem; }
     .section-heading { align-items: flex-start; }
     .section-heading > span { display: none; }
     .action-grid,
     .course-grid { grid-template-columns: 1fr; }
+    .action-grid { grid-auto-rows: 1fr; }
     .resume-card,
     .start-card,
     .test-card { min-height: 205px; padding: 1rem; }
     .course-card { min-height: 84px; }
     .resume-footer button { min-height: 42px; }
+}
+
+@media (max-width: 480px) {
+    .stat-icon { width: 30px; height: 30px; }
+    .stat-icon svg { width: 17px; height: 17px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
