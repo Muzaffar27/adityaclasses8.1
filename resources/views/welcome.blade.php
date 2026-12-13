@@ -18,6 +18,7 @@
     <link rel="manifest" href="/manifest.webmanifest">
 
     @vite(['resources/js/app.js'])
+    <link rel="stylesheet" href="{{ asset('css/select-controls.css') }}?v=1">
 </head>
 
 <body>

@@ -830,7 +830,7 @@ onMounted(() => Promise.all([fetchStudents(), fetchGrades()]));
 
 .profile-field .input,
 .profile-field .select select {
-    background: rgba(2, 6, 23, 0.42);
+    background-color: rgba(2, 6, 23, 0.42);
     border-color: rgba(148, 163, 184, 0.17);
     border-radius: 9px;
     color: #f8fafc;
@@ -842,10 +842,6 @@ onMounted(() => Promise.all([fetchStudents(), fetchGrades()]));
 .profile-field .select select:focus {
     border-color: #6366f1;
     box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
-}
-
-.profile-field .select:not(.is-multiple):not(.is-loading)::after {
-    border-color: #a5b4fc;
 }
 
 .form-wide {

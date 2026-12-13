@@ -344,8 +344,6 @@ input:not([type=checkbox],[type=radio]),select,textarea {
   transition:border-color .2s}
 input::placeholder,textarea::placeholder {
   color:var(--app-muted)}
-select {
-  padding-right:25px}
 textarea {
   resize:vertical}
 input:hover,select:hover,textarea:hover {

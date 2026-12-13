@@ -1,0 +1,31 @@
+/* Shared single-select chevron for both native and Bulma-styled controls. */
+:root body select:not([multiple]):is(:not([size]), [size="1"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    padding-inline-end: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 8 5 5 5-5' stroke='%23798bb7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem;
+}
+
+:root body select:dir(rtl):not([multiple]):is(:not([size]), [size="1"]) {
+    background-position: left 0.75rem center;
+}
+
+:root body .select:not(.is-multiple, .is-loading)::after {
+    display: none;
+}
+
+:root body .select.is-loading select {
+    background-image: none;
+}
+
+@media (forced-colors: active) {
+    :root body select:not([multiple]):is(:not([size]), [size="1"]) {
+        -webkit-appearance: auto;
+        appearance: auto;
+        background-image: none;
+        padding-inline-end: 0.75rem;
+    }
+}
