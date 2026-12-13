@@ -6,7 +6,8 @@ try {
     if ($LASTEXITCODE -ne 0 -or ($environment -join ' ') -notmatch '\[local\]') {
         throw 'This helper requires the running local application container.'
     }
-    docker compose exec -T -d --user www-data app sh -c 'exec flock -n /tmp/aditya-assessment-scheduler.lock php artisan schedule:work >> storage/logs/assessment-scheduler.log 2>&1'
+    docker compose up -d --no-build --no-deps scheduler
     if ($LASTEXITCODE -ne 0) { throw 'Could not start the local assessment scheduler.' }
-    Write-Output 'Local scheduler requested. The lock prevents duplicate schedulers. Only explicitly activated student courses are processed.'
+    docker compose ps scheduler
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the scheduler status.' }
 } finally { Pop-Location }

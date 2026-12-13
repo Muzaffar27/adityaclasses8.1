@@ -22,7 +22,12 @@ class ReconcileAssessments extends Command
         $failed = false;
         foreach ($rows as $row) {
             try {
-                $result = $this->option('dry-run') ? ['status' => $row->last_status ?? 'not_checked', 'dry_run' => true] : $service->reconcile($row->id);
+                $result = $this->option('dry-run') ? [
+                    'status' => $row->last_status ?? 'not_checked',
+                    'needs_reconcile' => $row->needs_reconcile,
+                    'last_reconciled_at' => $row->last_reconciled_at?->toIso8601String(),
+                    'dry_run' => true,
+                ] : $service->reconcile($row->id);
                 $this->line(json_encode(['enrolment_id' => $row->id] + $result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             } catch (\Throwable $e) {
                 $failed = true;

@@ -2,18 +2,19 @@ services:
   app:
     build: .
     image: adityaclasses-local
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "8080:80"
-    volumes:
+    volumes: &app-volumes
       - .:/var/www/html/adityaclasses
       - app_public:/var/www/html/public
       - app_vendor:/var/www/html/adityaclasses/vendor
       - app_storage_framework:/var/www/html/adityaclasses/storage/framework
       - app_bootstrap_cache:/var/www/html/adityaclasses/bootstrap/cache
-    environment:
+    environment: &app-environment
       APP_ENV: local
       APP_DEBUG: "true"
       APP_URL: http://localhost:8080
@@ -33,8 +34,23 @@ services:
       QUEUE_CONNECTION: sync
     command: apache2-foreground
 
+  scheduler:
+    image: adityaclasses-local
+    depends_on:
+      app:
+        condition: service_started
+      db:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+    user: www-data
+    volumes: *app-volumes
+    environment: *app-environment
+    command: ["php", "artisan", "schedule:work", "--no-interaction"]
+
   db:
     image: mariadb:10.6
+    restart: unless-stopped
     ports:
       - "3307:3306"
     environment:

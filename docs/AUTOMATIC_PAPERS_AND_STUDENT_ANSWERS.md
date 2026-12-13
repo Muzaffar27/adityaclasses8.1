@@ -24,26 +24,26 @@ Validation: 28 saved-paper PHP tests/384 assertions passed in private SQLite; Vi
 
 ### Student reminder and dashboard - 13 November 2026
 
-For a tutor-enabled student/course, finishing three new topics queues the next paper. Once enough approved questions are available, the minutely background worker issues the saved paper. The student sees **Your test paper is ready** with **Open test paper** while using the website, and a dashboard Test papers card shows the number still to do plus the same direct link. After starting, the reminder says **Finish your test paper** with **Resume test paper**. It clears after submission or cancellation. On the paper itself the reminder is hidden to leave room for answering.
+Finishing three eligible topics in an active course queues the next paper. Once enough approved questions are available, the minutely background worker issues the saved paper. The student sees **Your test paper is ready** with **Open test paper** while using the website, and a dashboard Test papers card shows the number still to do plus the same direct link. After starting, the reminder says **Finish your test paper** with **Resume test paper**. It clears after submission or cancellation. On the paper itself the reminder is hidden to leave room for answering.
 
 The reminder checks every 30 seconds while the page is visible and online, as well as on window focus/reconnection. Starting and submitting refresh it immediately. This is a website reminder; device push delivery is not implemented. If a check fails, the dashboard offers Try again. Previously fetched details remain confined to the current signed-in student and clear on account changes. Available papers require active course access to appear; started work remains resumable under the existing access-expiry policy.
 
 `GET /api/test-papers/attention` is student-only and returns own counts and one next-paper ID/status/grade/subject with private no-store headers. Started papers take priority. No questions, solutions or drafts are added to the generic dashboard response. The existing private-API service-worker rule already bypasses and purges this path. No migration is added.
 
-To test locally, enable future topic tests from the tutor Test papers page before the student completes three new topics. Use Check now or wait for the scheduler, then open the student dashboard. Start the paper, return to the dashboard to see Resume, and submit the paper after entering all final answers to clear the notice. A question shortage remains visible to staff and does not generate a misleading student reminder. Existing completed topics at activation are still baselined, so replaying them does not trigger a paper. The local scheduler helper must be restarted after restarting its container.
+To test locally, complete three eligible topics in a course the test account can access. Use Check now or wait for the scheduler, then open the student dashboard. Start the paper, return to the dashboard to see Resume, and submit the paper after entering all final answers to clear the notice. A question shortage remains visible to staff and does not generate a student reminder.
 
 Validation: 36 isolated saved-paper/automatic-assessment PHP tests with 448 assertions and 11 service-worker tests passed. Final build/local Docker sync and extended Chrome browser fixtures passed, including Open/Resume, counts, clearing on submission, retry and 320/390/1440 layouts; screenshots inspected, no page errors. Playwright MCP verified delayed readiness appears on the polling cycle without reload and without mobile overflow. Physical-device/installed-PWA acceptance remains pending. Nothing deployed.
 
-Open **http://localhost:8080/test-papers** while signed in as tutor/admin. Choose a student, grade and subject, then explicitly enable future topic tests. The student must have active course access.
+Open **http://localhost:8080/test-papers** while signed in as tutor/admin. Choose a student, grade and subject, then use **Check this course** to confirm their enrolment. The student must have active course access.
 
-Activation is idempotent for that student/course. Already completed topics are captured in a baseline and excluded; it never backfills a surprise backlog. The course can be paused/resumed without erasing history or resetting its baseline. Resume records the current responsible tutor, allowing another authorised tutor to recover a course whose previous tutor role changed.
+Activation is idempotent for that student/course. The scheduler can discover previously completed topics that are still eligible and have not been included in a main paper. Pausing or resuming keeps the course's batch and completion history.
 
 Check now runs one bounded reconciliation for that course. The page displays waiting topics, question shortages, curriculum changes and issued batches. Waiting batches also have a staff API cancellation operation requiring a reason; cancelling retains their reserved topics/history, rather than silently recycling them. Issued papers use the existing paper-cancellation/replacement operations.
 
 ## Completion and batching rules
 
 - All active lessons in a topic must have their main video completed against its current video-source hash. A missing primary video blocks completion; answer videos and PDF viewing do not count.
-- Previously completed topics at activation remain excluded even if replayed. Partially completed topics can qualify once their last required lesson is completed after activation.
+- Eligible topics completed before activation can qualify. Partially completed topics can qualify once the final required lesson is completed.
 - Three distinct newly completed topics, in each student's actual completion order, form one batch within one grade/subject. Same-time ties use a stable topic hash.
 - Fourth/fifth topics wait; the sixth forms another batch. Already assigned topics do not re-enter later main batches.
 - Main-paper question IDs already issued to that student/course are excluded, including shared questions with origins in an old and a new topic. An unseen-question shortage waits for more approved content rather than reusing old main-paper questions. Explicit manual replacements and revision/follow-up papers have separate purposes and can reuse material intentionally.
@@ -54,15 +54,18 @@ Check now runs one bounded reconciliation for that course. The page displays wai
 
 ## Scheduler and recovery
 
-Progress writes only a durable reconciliation flag in their existing database transaction. They do not generate a PDF or scan the bank in the playback request. A Laravel scheduler command checks a bounded rotation of activated courses every minute (20 per pass by default); no enrolled courses means no papers are generated.
+Progress writes a durable reconciliation flag in the existing database transaction. A Laravel scheduler command discovers eligible courses and checks a bounded rotation every minute (20 per pass by default).
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-assessment-worker.ps1
-docker compose exec -T --user www-data app php artisan assessments:reconcile --dry-run
-docker compose exec -T --user www-data app php artisan assessments:reconcile --limit=20
+docker compose up -d
+docker compose ps scheduler
+docker compose logs --tail=30 scheduler
+docker compose exec -T scheduler php artisan assessments:reconcile --dry-run
 ```
 
-The helper refuses a non-local application container, starts hidden inside Docker, and uses flock to prevent duplicate scheduler processes. It is running locally; it is not a Windows startup task or production cron. Restart it after restarting the app container. Log: `storage/logs/assessment-scheduler.log`. Installed host scheduling/deployment is outside this task. A new paper normally appears on a later minute's check; larger queues remain bounded and rotate. Staff can use Check now for a particular course.
+Docker Compose starts the scheduler as a separate service. It keeps running through app-container restarts. Docker applies the same restart policy to the scheduler, web app and database, so a Docker restart can bring back the whole stack. If you choose to stop just the scheduler, `scripts/start-assessment-worker.ps1` starts it again. The dry-run shows which enabled courses are queued and when they were last checked. Staff can use Check now to reconcile a particular course.
+
+For the first local upgrade from the old manual helper, recreate the app container once with `docker compose up -d --force-recreate app` to retire the old worker, then run `docker compose up -d scheduler`. Hostinger uses the [deployment runbook's cron procedure](../HOSTINGER_DEPLOYMENT_RUNBOOK.md#9-enable-and-verify-automatic-test-scheduling).
 
 ## Real student answering
 

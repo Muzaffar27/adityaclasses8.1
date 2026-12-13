@@ -12,7 +12,8 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        $schedule->command('assessments:reconcile --limit=20')->everyMinute()->withoutOverlapping();
+        // An interrupted run must not leave the scheduler locked for a full day.
+        $schedule->command('assessments:reconcile --limit=20')->everyMinute()->withoutOverlapping(10);
     }
 
     /**

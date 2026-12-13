@@ -20,7 +20,7 @@ Never store a password, private key, `.env` contents, or database credentials in
 
 - Never run `migrate:fresh`, `migrate:refresh`, `db:wipe`, destructive rollbacks, or database seeders on production.
 - Never run a test suite that uses `RefreshDatabase` against the configured database.
-- Use only `php artisan migrate --pretend --force` followed by `php artisan migrate --force` after reviewing the SQL preview.
+- Use `php artisan migrate --pretend --force` to preview. Apply changes only through the approved `/admin/migrate` process after reviewing the SQL.
 - Do not modify or replace production `.env`, anything under `config/`, `public_html/.htaccess`, or `public_html/index.php`.
 - Do not overwrite `storage/` or uploaded lesson PDFs.
 - Do not overwrite the existing `adityaclasses_old` or `public_html_old` directories.
@@ -137,11 +137,7 @@ php /home/u539496203/domains/adityaclasses.mu/adityaclasses/artisan migrate --pr
 
 Read every SQL statement. Stop if it drops, truncates, renames, or deletes anything that was not explicitly approved.
 
-Apply only after the preview is correct:
-
-```text
-php /home/u539496203/domains/adityaclasses.mu/adityaclasses/artisan migrate --force --no-ansi
-```
+After the preview is correct, apply through the approved `/admin/migrate` process.
 
 ## 7. Publish frontend assets without touching server files
 
@@ -193,6 +189,23 @@ Leaving old hashed build assets is safe; the new `manifest.json` references only
 6. Make a no-cache HTTPS request to `https://adityaclasses.mu/` and confirm HTTP 200.
 7. Confirm the HTML references the new build filenames and that each referenced CSS/JavaScript URL returns HTTP 200.
 8. Ask the user to perform an authenticated smoke test of the changed tutor/student workflow and use `Ctrl + Shift + R` if cached assets appear.
+9. For a release that includes automatic test papers, complete the scheduler check below before signing off.
+
+## 9. Enable and verify automatic test scheduling
+
+This step applies when the reviewed live release includes `assessments:reconcile`. Wait until the required assessment migrations have been applied through the approved `/admin/migrate` process.
+
+1. From the deployed Laravel directory, run `php artisan schedule:list` and confirm `assessments:reconcile --limit=20` is listed. Use `php artisan assessments:reconcile --dry-run` to inspect enrolled courses and their last reconciliation timestamps without issuing papers.
+2. In Hostinger **Cron Jobs**, reuse the site's Laravel scheduler entry if it exists. Otherwise, with production configuration approved, add a single custom cron job on `* * * * *`:
+
+   ```sh
+   cd /home/u539496203/domains/adityaclasses.mu/adityaclasses && /usr/bin/php artisan schedule:run --no-interaction
+   ```
+
+   Verify the PHP binary uses the application's supported PHP version. Keep the cron output available during verification.
+3. Wait for a scheduled invocation in hPanel and confirm the assessment command completed. If an enabled test enrolment is available, run the dry-run again and confirm its `last_reconciled_at` advanced. Check that an approved test account with three eligible topics gets one paper and that a later run creates no duplicate. A manual run alone does not verify cron.
+
+The assessment scheduler prevents overlapping runs. If a run is interrupted while it holds the lock, the lock expires within ten minutes and a later invocation can continue.
 
 ## Hostinger SSH reliability
 
