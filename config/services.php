@@ -31,14 +31,4 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
-    'whatsapp' => [
-        'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
-        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
-        'graph_version' => env('WHATSAPP_GRAPH_VERSION'),
-        'test_recipient' => env('WHATSAPP_TEST_RECIPIENT'),
-        'weekly_enabled' => env('WHATSAPP_WEEKLY_ENABLED', false),
-        'weekly_template' => env('WHATSAPP_WEEKLY_TEMPLATE'),
-        'weekly_language' => env('WHATSAPP_WEEKLY_LANGUAGE', 'en_US'),
-    ],
-
 ];

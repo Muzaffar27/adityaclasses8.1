@@ -81,7 +81,7 @@
 <script setup>
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChartBarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
-import gradeBands from '../../../config/topic-grade-bands.json'
+import gradeBands from '../../topic-grade-bands.json'
 
 const props = defineProps({ courses: { type: Array, required: true } })
 const PerformanceChart = defineAsyncComponent(() => import('./DashboardPerformanceChart.vue'))

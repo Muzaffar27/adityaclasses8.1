@@ -11,7 +11,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app['config']->set('question_bank.max_source_attempts', 3);
     }
 
     /**
