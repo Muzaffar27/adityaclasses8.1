@@ -1,28 +1,28 @@
 <template>
-    <Layout :embedded="embedded" title="Student Administration" :loading="loading">
+    <Layout :embedded="embedded" title="User list" :loading="loading">
 
         <div v-if="embedded && loading">
             <Loader />
         </div>
 
         <template v-else>
-            <!-- HEADER -->
-            <div class="admin-header">
-                <div>
-                    <p class="has-text-grey">Manage students in the system</p>
-                </div>
-            </div>
-
-            <div v-if="students.length > 0" class="mb-3 has-text-grey is-size-7">
-                Total students: <strong>{{ students.length }}</strong>
+            <div v-if="users.length > 0" class="mb-3 has-text-grey is-size-7">
+                Total users <strong>{{ users.length }}</strong>
             </div>
 
             <div class="student-filters mb-4">
                 <div class="field mb-0 search-field">
                     <div class="control">
-                        <input v-model="search" class="input" type="search"
-                            placeholder="Search name, email, class or parent..." />
+                        <input v-model="search" class="input" type="search" aria-label="Search users"
+                            placeholder="Search name, email or class..." />
                     </div>
+                </div>
+
+                <div class="select role-filter">
+                    <select v-model="roleFilter" aria-label="Account role">
+                        <option value="">All roles</option>
+                        <option v-for="(label, role) in roleLabels" :key="role" :value="role">{{ label }}</option>
+                    </select>
                 </div>
 
                 <div class="access-filter">
@@ -58,13 +58,14 @@
                             <tr>
                                 <td>
                                     <strong>{{ student.name }}</strong>
+                                    <div><span class="user-role" :class="`role-${student.role}`">{{ roleLabel(student.role) }}</span></div>
                                 </td>
                                 <td>{{ student.email }}</td>
                                 <td>
                                     <span v-if="student.student_profile?.grade" class="student-grade">
                                         {{ student.student_profile.grade.name }}
                                     </span>
-                                    <span v-else class="has-text-grey is-size-7">Not set</span>
+                                    <span v-else class="has-text-grey is-size-7">{{ student.role === 'student' ? 'Not set' : '—' }}</span>
                                 </td>
                                 <td>
                                     <div v-if="packageAccess(student).length" class="package-list">
@@ -78,11 +79,14 @@
                                             +{{ hiddenPackageCount(student) }} more
                                         </button>
                                     </div>
-                                    <span v-else class="has-text-grey is-size-7">No package access</span>
+                                    <span v-else class="has-text-grey is-size-7">{{ student.role === 'student' ? 'No package access' : '—' }}</span>
                                 </td>
                                 <td>{{ formatDate(student.created_at) }}</td>
                                 <td>
-                                    <div class="buttons are-small">
+                                    <div v-if="student.role === 'student'" class="buttons are-small">
+                                        <router-link class="button is-link" :to="{ name: 'testPapers', query: { student: student.id } }">
+                                            Test papers
+                                        </router-link>
                                         <button class="button profile-button" @click="openProfileEditor(student)">
                                             Edit Profile
                                         </button>
@@ -98,7 +102,7 @@
                                 </td>
                             </tr>
 
-                            <tr v-if="expandedStudentId === student.id" class="edit-row-active">
+                            <tr v-if="student.role === 'student' && expandedStudentId === student.id" class="edit-row-active">
                                 <td colspan="6" style="padding: 0;">
                                     <StudentAccessEditor :student="student" @updated="onAccessUpdated" />
                                 </td>
@@ -117,7 +121,10 @@
                 <div v-for="student in paginatedData" :key="student.id" class="mobile-card glass-card">
 
                     <div class="card-content">
-                        <strong>{{ student.name }}</strong>
+                        <div class="mobile-user-name">
+                            <strong>{{ student.name }}</strong>
+                            <span class="user-role" :class="`role-${student.role}`">{{ roleLabel(student.role) }}</span>
+                        </div>
 
                         <p class="is-size-7 has-text-grey mt-1">
                             {{ student.email }}
@@ -131,7 +138,7 @@
                             {{ student.student_profile.grade.name }}
                         </span>
 
-                    <div class="mt-3">
+                    <div v-if="student.role === 'student'" class="mt-3">
                         <p class="is-size-7 has-text-weight-semibold">Packages</p>
                         <div v-if="packageAccess(student).length" class="package-list mt-1">
                             <div v-for="pkg in visiblePackages(student)" :key="pkg.id" class="package-pill">
@@ -147,7 +154,10 @@
                         <p v-else class="is-size-7 has-text-grey">No package access</p>
                     </div>
 
-                    <div class="buttons are-small mt-3">
+                    <div v-if="student.role === 'student'" class="buttons are-small mt-3">
+                        <router-link class="button is-link" :to="{ name: 'testPapers', query: { student: student.id } }">
+                            Test papers
+                        </router-link>
                         <button class="button profile-button" @click="openProfileEditor(student)">
                             Edit Profile
                         </button>
@@ -161,7 +171,7 @@
                         </button>
                     </div>
 
-                    <div v-if="expandedStudentId === student.id" class="mt-3">
+                    <div v-if="student.role === 'student' && expandedStudentId === student.id" class="mt-3">
                         <StudentAccessEditor :student="student" @updated="onAccessUpdated" />
                     </div>
                     </div>
@@ -356,8 +366,8 @@
         </GlassModal>
 
         <!-- EMPTY -->
-            <div v-if="!loading && students.length === 0" class="empty-state">
-                No students found.
+            <div v-if="!loading && filteredUsers.length === 0" class="empty-state">
+                No users found.
             </div>
         </template>
 
@@ -381,9 +391,12 @@ defineProps({
     }
 });
 
-const students = ref([]);
+const users = ref([]);
 const search = ref("");
 const accessFilter = ref("all");
+const roleFilter = ref('');
+const roleLabels = { student: 'Student', tutor: 'Tutor', admin: 'Admin' };
+const roleLabel = role => roleLabels[role] ?? role;
 
 const confirmModal = ref(false);
 const pendingStudent = ref(null);
@@ -412,8 +425,12 @@ const profileForm = ref({
     guardian_report_consent: false,
 });
 
-const filteredStudents = computed(() => {
-    let result = students.value;
+const filteredUsers = computed(() => {
+    let result = users.value;
+
+    if (roleFilter.value) {
+        result = result.filter(user => user.role === roleFilter.value);
+    }
 
     if (accessFilter.value === 'expired') {
         result = result.filter(hasExpiredAccess);
@@ -442,16 +459,16 @@ const {
     goToPage,
     nextPage,
     prevPage,
-} = Pagination(filteredStudents, 10, { type: 'flat' });
+} = Pagination(filteredUsers, 10, { type: 'flat' });
 
 const loading = ref(false);
 
-const fetchStudents = async () => {
+const fetchUsers = async () => {
     loading.value = true;
 
     try {
-        const res = await api.get('/getStudents');
-        students.value = res.data;
+        const res = await api.get('/getStudents', { params: { include_staff: 1 } });
+        users.value = res.data;
 
         await nextTick();
 
@@ -507,10 +524,10 @@ const saveStudentProfile = async () => {
             `/students/${editingStudent.value.id}/profile`,
             profileForm.value
         );
-        const index = students.value.findIndex(student => student.id === data.student.id);
+        const index = users.value.findIndex(student => student.id === data.student.id);
 
         if (index !== -1) {
-            students.value[index] = { ...students.value[index], ...data.student };
+            users.value[index] = { ...users.value[index], ...data.student };
         }
 
         profileModal.value = false;
@@ -533,7 +550,7 @@ const toggleStudent = (studentId) => {
 };
 
 const onAccessUpdated = async () => {
-    await fetchStudents();
+    await fetchUsers();
 };
 
 const packageAccess = (student) => {
@@ -591,7 +608,7 @@ const copyPassword = () => {
 
 };
 
-watch([search, accessFilter], () => {
+watch([search, accessFilter, roleFilter], () => {
     currentPage.value = 1;
 });
 
@@ -599,18 +616,10 @@ const formatDate = (date) => {
     return new Date(date).toLocaleDateString();
 };
 
-onMounted(() => Promise.all([fetchStudents(), fetchGrades()]));
+onMounted(() => Promise.all([fetchUsers(), fetchGrades()]));
 </script>
 
 <style scoped>
-/* reuse your lesson styles */
-.admin-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
-}
-
 .table-wrapper {
     background: var(--app-glass);
     border: 1px solid rgba(255, 255, 255, 0.08);
@@ -628,6 +637,12 @@ onMounted(() => Promise.all([fetchStudents(), fetchGrades()]));
     flex: 1;
     min-width: 0;
 }
+
+.role-filter select { min-width: 8rem; }
+.user-role { display: inline-flex; border-radius: 5px; padding: 2px 6px; background: #29354c; color: #dbe6f8; font-size: .7rem; font-weight: 650; }
+.user-role.role-tutor { background: #204440; color: #aff4dd; }
+.user-role.role-admin { background: #393560; color: #e0dbff; }
+.mobile-user-name { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
 
 .access-filter {
     background: var(--app-glass);
@@ -905,6 +920,8 @@ onMounted(() => Promise.all([fetchStudents(), fetchGrades()]));
     .access-filter {
         width: 100%;
     }
+
+    .role-filter select { width: 100%; }
 
     .filter-btn {
         flex: 1;

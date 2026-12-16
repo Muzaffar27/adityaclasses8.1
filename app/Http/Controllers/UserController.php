@@ -58,16 +58,14 @@ class UserController extends Controller
             array_push($columns, 'first_name', 'last_name');
         }
 
-        return User::select($columns)
-            ->with([
-                'studentProfile.grade:id,name',
-                'lessonAccess.grade',
-                'lessonAccess.subject',
-            ])
-            ->where('role', 'student')
+        $users = User::select($columns)
+            ->when(!$request->boolean('include_staff'), fn ($query) => $query->where('role', 'student'))
             ->orderBy('name')
-            ->get()
-            ->map(function ($student) use ($packages, $lessonCounts) {
+            ->get();
+
+        $users->where('role', 'student')
+            ->load(['studentProfile.grade:id,name', 'lessonAccess.grade', 'lessonAccess.subject'])
+            ->each(function ($student) use ($packages, $lessonCounts) {
                 $student->lessonAccess->each(function ($access) use ($lessonCounts) {
                     $access->lesson_count = $lessonCounts->get(
                         $access->grade_id . '-' . $access->subject_id,
@@ -129,8 +127,9 @@ class UserController extends Controller
                     ->filter()
                     ->values();
 
-                return $student;
             });
+
+        return response()->json($users, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function updateUserInfo(Request $request)

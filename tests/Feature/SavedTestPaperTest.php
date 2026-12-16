@@ -230,7 +230,12 @@ class SavedTestPaperTest extends TestCase
     public function test_ownership_protects_questions_diagrams_lists_and_start(): void
     {
         $id = $this->issue();
+        $list = '/api/admin/test-papers?student_id=';
+        $this->getJson($list.$this->student->id)->assertOk()->assertJsonPath('student_name', $this->student->name)
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+        $this->getJson($list.$this->other->id)->assertOk()->assertJsonCount(0, 'data');
         Sanctum::actingAs($this->other);
+        $this->getJson($list.$this->student->id)->assertForbidden();
         $this->getJson("/api/test-papers/$id")->assertNotFound();
         $this->getJson("/api/test-papers/$id/diagrams/{$this->diagramHash}")->assertNotFound();
         $this->postJson("/api/test-papers/$id/start", ['student_id' => $this->student->id])->assertNotFound();

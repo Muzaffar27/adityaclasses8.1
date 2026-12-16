@@ -15,11 +15,10 @@
                     </div>
                 </header>
                 <div v-if="staff" class="owner-bar">
-                    <label for="paper-owner">View papers for</label>
-                    <select id="paper-owner" v-model="studentId" aria-label="Student" :disabled="loading || busy" @change="selectStudent">
-                        <option value="">My papers</option>
-                        <option v-for="student in students" :key="student.id" :value="String(student.id)">{{ student.name }}</option>
-                    </select>
+                    <router-link class="toolbar-button" :to="{ name: 'tutorSpace', query: { tool: 'students' } }">
+                        {{ studentId ? 'Back to Students' : 'Find student papers' }}
+                    </router-link>
+                    <strong v-if="studentId">{{ studentName }}</strong>
                     <a v-if="studentId" href="#automatic-heading" class="toolbar-button">Automatic tests</a>
                 </div>
                 <p v-if="notice" class="notice" role="status">{{ notice }}</p>
@@ -61,10 +60,9 @@
                 </section>
 
                 <aside v-if="staff" class="staff-tools" aria-label="Tutor tools">
-                    <section class="panel-surface" aria-labelledby="automatic-heading">
+                    <section v-if="studentId" class="panel-surface" aria-labelledby="automatic-heading">
                         <h2 id="automatic-heading">Automatic topic tests</h2>
-                        <p v-if="!studentId" class="empty">Choose a student above to view their batches or check a course.</p>
-                        <template v-else>
+                        <div>
                             <div class="course-fields">
                                 <label>Grade
                                     <select v-model="gradeId" aria-label="Grade" :disabled="loading || busy">
@@ -118,7 +116,7 @@
                                     </ul>
                                 </article>
                             </div>
-                        </template>
+                        </div>
                     </section>
                     <details class="panel-surface timing-panel" @toggle="loadTimingOnOpen">
                         <summary>Average completion time <ChevronDownIcon aria-hidden="true" /></summary>
@@ -252,8 +250,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, ChevronDownIcon, ClipboardDocumentListIcon, ClockIcon, XCircleIcon } from '@heroicons/vue/24/outline';
 import Layout from './common/Layout.vue';
-import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 import StructuredQuestion from './common/StructuredQuestion.vue';
+import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 import MathsAnswerEditor from './common/MathsAnswerEditor.vue';
 import MathsEntryField from './common/MathsEntryField.vue';
 import AnswerMathText from './tutor/AnswerMathText.vue';
@@ -263,8 +261,9 @@ import api from '../api';
 const auth = useAuthStore(), route = useRoute(), router = useRouter();
 const attention = useTestPaperAttentionStore();
 const staff = computed(() => ['tutor', 'admin'].includes(auth.user?.role));
-const students = ref([]), grades = ref([]), subjects = ref([]), papers = ref([]), enrolments = ref([]), paper = ref(null);
-const studentId = ref(''), gradeId = ref(''), subjectId = ref(''), page = ref(1), lastPage = ref(1);
+const studentName = ref(''), grades = ref([]), subjects = ref([]), papers = ref([]), enrolments = ref([]), paper = ref(null);
+const studentId = computed(() => staff.value && typeof route.query.student === 'string' && /^[1-9]\d*$/.test(route.query.student) ? route.query.student : '');
+const gradeId = ref(''), subjectId = ref(''), page = ref(1), lastPage = ref(1);
 const loading = ref(false), busy = ref(false), error = ref(''), notice = ref(''), images = ref({}), imageErrors = ref({});
 const timingRows = ref([]), timingLoading = ref(false), timingError = ref('');
 const drafts = ref({}), revision = ref(0), questionPage = ref(1), dirty = ref(new Set()), saving = ref(false), saveError = ref(''), conflict = ref(false), confirmSubmission = ref(false);
@@ -336,22 +335,29 @@ function batchDetail(batch) {
     try { const detail = JSON.parse(batch.details.errors.topics[0].replace(/^No paper saved: /, '')); return `${detail.available_unique} distinct approved questions available; 15 needed. ` + detail.topics.map(t => `${t.topic.replace(/^\d+\.\s*/, '')}: ${t.available} available`).join('; '); }
     catch { return 'The approved question pool is not ready for this batch. Review the question bank, then check again.'; }
 }
-async function selectStudent() { page.value = 1; paperGeneration++; clearImages(); paper.value = null; papers.value = []; enrolments.value = []; error.value = ''; notice.value = ''; await router.replace({ name: 'testPapers' }); loading.value = true; await loadLists(); loading.value = false; }
+watch(studentId, () => {
+    page.value = 1;
+    studentName.value = gradeId.value = subjectId.value = notice.value = '';
+    papers.value = [];
+    enrolments.value = [];
+    load();
+});
 async function loadLists() {
     const generation = ++listGeneration;
     const params = { page: page.value, ...(studentId.value ? { student_id: Number(studentId.value) } : {}) };
     try {
         const [list, automatic] = await Promise.all([api.get(staff.value && studentId.value ? '/admin/test-papers' : '/test-papers', { params }), staff.value && studentId.value ? api.get('/admin/automatic-test-papers', { params }) : Promise.resolve(null)]);
         if (generation !== listGeneration) return;
+        studentName.value = list.data.student_name || '';
         papers.value = list.data.data; lastPage.value = list.data.last_page; enrolments.value = automatic?.data.data || [];
     } catch (e) { if (generation === listGeneration) error.value = message(e); }
 }
 async function load() {
     loading.value = true; error.value = '';
     try {
-        if (staff.value && !students.value.length) {
-            const [users, gradeList, subjectList] = await Promise.all([api.get('/getStudents'), api.get('/grades'), api.get('/subjects')]);
-            students.value = users.data; grades.value = gradeList.data; subjects.value = subjectList.data;
+        if (studentId.value && !grades.value.length) {
+            const [gradeList, subjectList] = await Promise.all([api.get('/grades'), api.get('/subjects')]);
+            grades.value = gradeList.data; subjects.value = subjectList.data;
         }
         await loadLists();
         if (route.params.paper) await openPaper(String(route.params.paper), false);
@@ -371,11 +377,11 @@ async function loadImage(url) {
 }
 async function openPaper(id, navigate = true) {
     const generation = ++paperGeneration; busy.value = true; error.value = '';
-    try { const { data } = await api.get(`/test-papers/${id}`); if (generation !== paperGeneration) return; clearImages(); setPaper(data); if (navigate) await router.push({ name: 'testPaper', params: { paper: id } }); data.questions.forEach(q => (q.content.diagrams || []).forEach(d => loadImage(d.url))); }
+    try { const { data } = await api.get(`/test-papers/${id}`); if (generation !== paperGeneration) return; clearImages(); setPaper(data); if (navigate) await router.push({ name: 'testPaper', params: { paper: id }, query: route.query }); data.questions.forEach(q => (q.content.diagrams || []).forEach(d => loadImage(d.url))); }
     catch (e) { if (generation === paperGeneration) error.value = message(e); }
     finally { if (generation === paperGeneration) busy.value = false; }
 }
-async function closePaper() { if (!(await leaveSafely())) return; paperGeneration++; clearImages(); paper.value = null; busy.value = false; router.push({ name: 'testPapers' }); }
+async function closePaper() { if (!(await leaveSafely())) return; paperGeneration++; clearImages(); paper.value = null; busy.value = false; router.push({ name: 'testPapers', query: route.query }); }
 function setPaper(data) { paper.value = data; revision.value = data.responses?.revision || 0; const saved = Object.fromEntries((data.responses?.answers || []).map(a => [a.number, a])); drafts.value = Object.fromEntries(data.questions.map(q => [q.number, { answer: saved[q.number]?.answer || '', working: saved[q.number]?.working || '', answer_ink: saved[q.number]?.answer_ink ?? null, working_ink: saved[q.number]?.working_ink ?? null }])); dirty.value.clear(); saveError.value = ''; conflict.value = false; confirmSubmission.value = false; showMissingAnswers.value = false; questionPage.value = 1; }
 function editAnswer(number, value) { if (!canEdit.value) return; drafts.value[number] = value; dirty.value.add(number); confirmSubmission.value = false; clearTimeout(saveTimer); saveTimer = setTimeout(() => flushAnswers().catch(() => {}), 1500); }
 function sameDraft(first, second) {
@@ -546,8 +552,7 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
     border-radius: 14px;
     background: var(--app-panel);
 }
-.owner-bar label, .course-fields label { color: var(--paper-accent); font-size: .875rem; font-weight: 650; }
-.owner-bar select { flex: 1 1 220px; min-width: 0; max-width: 420px; }
+.owner-bar strong, .course-fields label { color: var(--paper-accent); font-size: .875rem; font-weight: 650; }
 .owner-bar .toolbar-button { margin-inline-start: auto; }
 .papers-page select { background: var(--app-base); color-scheme: dark; }
 .papers-page select option { background: var(--app-panel); }
@@ -717,7 +722,6 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
     .page-heading > .actions { flex: 1 0 100%; }
     .page-heading > .actions > * { flex: 1 0 auto; }
     .owner-bar { display: grid; }
-    .owner-bar select { max-width: none; width: 100%; }
     .owner-bar .toolbar-button { justify-self: start; margin-inline-start: 0; }
     .course-fields { grid-template-columns: minmax(0, 1fr); }
     .papers-page select { font-size: 1rem; }

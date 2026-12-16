@@ -45,7 +45,9 @@ class TestPaperController extends Controller
         $input = $request->validate(['student_id' => 'sometimes|integer|min:1']);
         $page = TestPaper::with(['batch', 'attempt'])->when(isset($input['student_id']), fn ($q) => $q->whereHas('batch',
             fn ($b) => $b->where('student_id', $input['student_id'])))->orderByDesc('created_at')->orderBy('id')->paginate(20);
-        return response()->json(['data' => $page->map(fn ($paper) => $service->payload($paper, $request->user(), false)),
+        return response()->json([
+            'student_name' => isset($input['student_id']) ? User::whereKey($input['student_id'])->value('name') : null,
+            'data' => $page->map(fn ($paper) => $service->payload($paper, $request->user(), false)),
             'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()], 200, self::PRIVATE_HEADERS);
     }
 
