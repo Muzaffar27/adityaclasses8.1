@@ -53,6 +53,11 @@ self.addEventListener("message", (event) => {
 
 function isPrivateApiPath(pathname) {
     return pathname === "/api/me"
+        || /^\/api\/(?:admin\/)?announcement\/?$/.test(pathname)
+        || pathname === "/api/getStudents"
+        || /^\/api\/(?:lessons|myCourses|lesson-progress|lesson-access|package-access|classroom-access|admin\/lessons)(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/generation-report(?:\/|$)/.test(pathname)
+        || pathname === "/api/student/dashboard"
         || /^\/api\/whatsapp\/weekly-preview(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/registrations(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/automatic-test-papers(?:\/|$)/.test(pathname)

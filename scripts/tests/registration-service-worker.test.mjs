@@ -43,7 +43,7 @@ test('online private requests preserve authentication and explicitly bypass brow
 
 test('activation removes previously cached registration responses and preserves other current data', async () => {
     const removed = [];
-    const paths = ['/api/admin/registrations', '/api/admin/registrations/12', '/api/admin/registrations/export', '/api/student/dashboard', '/logo.png'];
+    const paths = ['/api/admin/registrations', '/api/admin/registrations/12', '/api/admin/registrations/export', '/api/grades', '/logo.png'];
     const listeners = worker({caches: {
         keys: async () => [version+'-runtime', version+'-shell'],
         delete: async () => {throw new Error('Unrelated current cache removed');},
@@ -59,8 +59,31 @@ test('activation removes previously cached registration responses and preserves 
 test('other API offline behavior remains unchanged', async () => {
     const listeners = worker();
     let response;
-    listeners.get('fetch')({request: {method: 'GET', mode: 'cors', url: 'https://example.test/api/student/dashboard'}, respondWith: promise => {response = promise;}});
+    listeners.get('fetch')({request: {method: 'GET', mode: 'cors', url: 'https://example.test/api/grades'}, respondWith: promise => {response = promise;}});
     assert.deepEqual(await response, {privateCachedRecord: true});
+});
+
+test('lesson content and classroom access never fall back to another session’s cached data', async () => {
+    const removed = [];
+    const paths = ['/api/lessons', '/api/lessons/all', '/api/lessons/12/pdf/lesson', '/api/myCourses',
+        '/api/lesson-progress/12', '/api/lesson-access/list_request', '/api/package-access/requests',
+        '/api/classroom-access/courses', '/api/classroom-access/courses/8/12/topics', '/api/admin/lessons', '/api/student/dashboard', '/api/getStudents'];
+    const listeners = worker({caches: {
+        keys: async () => [version+'-runtime'],
+        open: async () => ({
+            keys: async () => [...paths, '/api/grades'].map(path => ({url: 'https://example.test'+path})),
+            delete: async request => {removed.push(new URL(request.url).pathname);},
+        }),
+    }});
+    for (const path of paths) {
+        let response;
+        listeners.get('fetch')({request: {method: 'GET', mode: 'cors', url: 'https://example.test'+path}, respondWith: promise => {response = promise;}});
+        await assert.rejects(response, /offline/);
+    }
+    let activated;
+    listeners.get('activate')({waitUntil: promise => {activated = promise;}});
+    await activated;
+    assert.deepEqual(removed.sort(), paths.sort());
 });
 
 test('question review never falls back to stale counts or cached private PDFs', async () => {
@@ -87,7 +110,7 @@ test('question review never falls back to stale counts or cached private PDFs', 
 
 test('saved papers and diagrams never return another account cached data offline', async () => {
     const listeners = worker();
-    for (const path of ['/api/test-papers/attention', '/api/test-papers?page=2', '/api/test-papers/paper-id', '/api/test-papers/paper-id/diagrams/hash', '/api/admin/test-papers']) {
+    for (const path of ['/api/announcement', '/api/admin/announcement', '/api/test-papers/attention', '/api/test-papers?page=2', '/api/test-papers/paper-id', '/api/test-papers/paper-id/diagrams/hash', '/api/admin/test-papers']) {
         let response;
         listeners.get('fetch')({request: {method: 'GET', mode: 'cors', url: 'https://example.test'+path}, respondWith: promise => {response = promise;}});
         await assert.rejects(response, /offline/);
@@ -110,7 +133,7 @@ test('weekly WhatsApp previews never return a cached student report offline', as
 
 test('answer keys and draft solutions are never available from an offline account cache', async () => {
     const listeners = worker();
-    for (const path of ['/api/admin/question-answer-keys', '/api/admin/question-answer-keys?grade_id=2', '/api/admin/question-answer-keys/questions/fingerprint']) {
+    for (const path of ['/api/admin/generation-report', '/api/admin/generation-report/topic', '/api/test-papers/practice/topics', '/api/admin/question-answer-keys', '/api/admin/question-answer-keys?grade_id=2', '/api/admin/question-answer-keys/questions/fingerprint']) {
         let response;
         listeners.get('fetch')({request: {method: 'GET', mode: 'cors', url: 'https://example.test'+path}, respondWith: promise => {response = promise;}});
         await assert.rejects(response, /offline/);
@@ -119,7 +142,7 @@ test('answer keys and draft solutions are never available from an offline accoun
 
 test('activation purges cached answer keys without deleting other current cached resources', async () => {
     const removed = [];
-    const paths = ['/api/admin/question-answer-keys', '/api/admin/question-answer-keys/questions/id', '/logo.png'];
+    const paths = ['/api/admin/question-answer-keys', '/api/admin/question-answer-keys/questions/id', '/api/admin/generation-report', '/logo.png'];
     const listeners = worker({caches: {
         keys: async () => [version+'-runtime'], delete: async () => {},
         open: async () => ({keys: async () => paths.map(path => ({url: 'https://example.test'+path})),
@@ -128,7 +151,7 @@ test('activation purges cached answer keys without deleting other current cached
     let activated;
     listeners.get('activate')({waitUntil: promise => {activated = promise;}});
     await activated;
-    assert.deepEqual(removed.sort(), paths.slice(0, 2).sort());
+    assert.deepEqual(removed.sort(), paths.slice(0, -1).sort());
 });
 
 test('activation removes saved paper data and preserves unrelated cached resources', async () => {
