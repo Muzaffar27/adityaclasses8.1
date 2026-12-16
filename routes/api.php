@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\GradeController;
@@ -254,29 +255,10 @@ Route::put('/homepage-images/{filename}', [HomeImageController::class, 'update']
 Route::delete('/homepage-images/{filename}', [HomeImageController::class, 'destroy']);
 
 
-//announcement 
-Route::get('/announcement', function () {
-    $path = config_path('announcement.json');
-
-    if (!file_exists($path)) {
-        return response()->json([
-            "enabled" => false
-        ]);
-    }
-
-    return response()->json(
-        json_decode(file_get_contents($path), true)
-    );
-});
-
-Route::post('/announcement/save', function (Request $request) {
-
-    file_put_contents(
-        config_path('announcement.json'),
-        json_encode($request->all(), JSON_PRETTY_PRINT)
-    );
-
-    return response()->json(["status" => "saved"]);
+Route::get('/announcement', [AnnouncementController::class, 'show']);
+Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
+    Route::get('/admin/announcement', [AnnouncementController::class, 'edit']);
+    Route::post('/announcement/save', [AnnouncementController::class, 'save']);
 });
 
 // Homepage content
