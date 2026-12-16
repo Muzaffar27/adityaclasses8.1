@@ -7,6 +7,57 @@ use PHPUnit\Framework\TestCase;
 
 class ExactMathAnswerTest extends TestCase
 {
+    public function test_keypad_templates_and_unrecognised_equivalences(): void
+    {
+        $maths = new ExactMathAnswerService();
+        $cases = json_decode(file_get_contents(__DIR__.'/../Fixtures/maths-answers.json'), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($cases['incomplete'] as $answer) $this->assertFalse($maths->completeFinalAnswer($answer), $answer);
+        foreach ($cases['complete'] as $answer) $this->assertTrue($maths->completeFinalAnswer($answer), $answer);
+        foreach (['\(\sin\left(30\degree\right)\)', '\(\int x\,\mathrm{d}x\)', '\(\frac{\mathrm{d}y}{\mathrm{d}x}\)', '\({}^5\mathrm{P}_2\)', '\(e^x\)'] as $answer) {
+            $this->assertNull($maths->compareFinalAnswer($answer, ['final_answer' => '1/2']));
+        }
+        $this->assertTrue($maths->compareFinalAnswer('\(\theta\)', ['final_answer' => '\theta']));
+        $this->assertFalse($maths->compareFinalAnswer('1/3', ['final_answer' => '1/2']));
+    }
+
+    public function test_generated_rule_families_validate_originals_and_variations(): void
+    {
+        $maths = new ExactMathAnswerService();
+        $rules = new \App\Services\GenerationReport($maths);
+        $expression = fn ($nodes, $instructions = 'Evaluate') => ['instructions'=>$instructions,
+            'math'=>['type'=>'expression','children'=>$nodes]];
+        $y = ['type'=>'variable','value'=>'y'];
+        $cases = [
+            [$expression([$this->n('0.2'), $this->op('÷'), $this->n('2')]), '1/10', '1/5'],
+            [$expression([$this->op('-'), $this->n('4'), $this->op('+'), $this->n('2'), $this->op('÷'), $this->n('2')]), '-3', '-5'],
+            [$expression([$this->n('5'),$this->f('1','3'),$this->op('+'),$this->n('3'),$this->f('1','3')]), '26/3', '32/3'],
+            [$expression([$this->f('7','9'),$this->op('-'),$this->f('2','9')]),'5/9','5/18'],
+            [$expression([$this->f('7','3'),$this->op('÷'),$this->f('14','9')]),'3/2','3/4'],
+            [['instructions'=>'Find the HCF of the following','text'=>'3x and 6x'],'3x','6x'],
+            [['instructions'=>'Find the LCM of the following','text'=>'2a and 4ab'],'4ab','8ab'],
+            [$expression([$this->n('9'),$this->op('('),$this->n('2'),$y,$this->op('+'),$this->n('3'),$this->op(')'),$this->op('='),$this->n('81')],''),'y = 3','4'],
+            [$expression([$this->op('-'),$this->n('2'),$y,$this->op('-'),$y],'Factorise the following'),'-3y','-4'],
+            [['instructions'=>'Calculating percentage increase and decrease',
+                'text'=>'The price of a chair increases from Rs 2,400 to Rs 3,000. Calculate the percentage increase.'],'25%','26'],
+            [['instructions'=>"Calculating sales and usual price\nIn a sale the price of all items decreases by 20%.",
+                'text'=>'If the price of a laptop is Rs 50,000 during the sale, calculate its normal price.'],'Rs 62,500','62600'],
+        ];
+        foreach ($cases as [$content,$key,$first]) {
+            $report = $rules->inspect($content, ['final_answer'=>$key]);
+            $this->assertSame('ready', $report['status'], $key);
+            $this->assertSame($first, $report['samples'][0]['answer']);
+            $this->assertSame('review', $rules->inspect($content, ['final_answer'=>'99999'])['status']);
+            $this->assertCount(30, $rules->samples($content, $report['rule'], range(2,31)));
+        }
+        $issue = $rules->inspect($expression([$this->n('15'),$y,$this->op('-'),$this->n('12')],'Factorise the following'), ['final_answer'=>'3y(5-4)']);
+        $this->assertSame('review',$issue['status']);
+        $this->assertStringContainsString('3(5y - 4)', $issue['reason']);
+        $this->assertTrue($maths->practiceTermMatches('\(8ba\)', '8ab'));
+        $this->assertFalse($maths->practiceTermMatches('8a', '8ab'));
+        $this->assertNull($maths->practiceTermMatches('2×3x', '23x'));
+        $this->assertNull($maths->practiceTermMatches('8a+b', '8ab'));
+    }
+
     private function n(string $value): array { return ['type' => 'number', 'value' => $value]; }
     private function op(string $value): array { return ['type' => 'operator', 'value' => $value]; }
     private function f(string $n, string $d): array { return ['type' => 'fraction', 'numerator' => $this->n($n), 'denominator' => $this->n($d)]; }

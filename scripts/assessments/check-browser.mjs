@@ -13,8 +13,14 @@ const id = '11111111-1111-4111-8111-111111111111';
 async function pressKey(page, name) {
     const key = page.getByRole('button', { name, exact: true });
     if (!await key.isVisible()) {
-        const tab = name === 'Pi: π' || name.startsWith('Variable: ') ? 'Vars' : /^(\d|Decimal point|Delete previous character)$/.test(name) ? '123' : 'Maths';
-        await page.getByRole('button', { name: tab, exact: true }).click();
+        const tab = name === 'Pi: π' || name === 'Degrees: °' || name.startsWith('Variable: ') ? 'Vars' : /^(\d|Decimal point)$/.test(name) ? '123' : 'Maths';
+        const tabs = page.locator('.keyboard-tabs');
+        await tabs.getByRole('button', { name: new RegExp(tab + '$') }).click();
+        if (tab === 'Vars' && !await key.isVisible()) {
+            await page.getByRole('button', { name: 'More letters' }).click();
+            const next = page.getByRole('button', { name: 'Next keys' });
+            while (!await key.isVisible() && await next.isEnabled()) await next.click();
+        }
     }
     await key.click();
 }
@@ -129,12 +135,78 @@ try {
     assert.equal(await page.locator('math-field[aria-label="Question 1 final answer"]').evaluate(element => element.readOnly), true);
     await ctx.close();
 
+    const advanced = await context('student');
+    const phone = advanced.page;
+    await phone.setViewportSize({ width: 320, height: 568 });
+    await phone.goto(origin + '/test-papers/demo');
+    const formula = phone.locator('math-field:visible').first();
+    await formula.tap();
+    const keypad = phone.locator('.answer-keyboard');
+    const tap = name => keypad.getByRole('button', { name, exact: true }).tap();
+    const entries = [
+        [['More', 'Logarithm with base', '123', '2', 'Next slot', '8'], '\\log_2\\left(8\\right)'],
+        [['More', 'Combination', '123', '1', '2', 'Next slot', '3'], '{}^{12}\\mathrm{C}_3'],
+        [['More', 'Permutation', '123', '5', 'Next slot', '2'], '{}^5\\mathrm{P}_2'],
+        [['Trig', 'Inverse sine', '123', '1', 'Maths', 'Fraction: /', '2'], '\\sin^{-1}\\left(\\frac12\\right)'],
+        [['More', 'Integral', 'Vars', 'Variable: x'], '\\int x\\,\\mathrm{d}x'],
+        [['More', 'Derivative'], '\\frac{\\mathrm{d}y}{\\mathrm{d}x}'],
+        [['Maths', 'Braces', 'Vars', 'Alpha', 'More letters', 'Next keys', 'Next keys', 'Comma', '‹ Vars', 'Theta'], '\\left\\{\\alpha,\\theta\\right\\}'],
+    ];
+    for (const [actions, expected] of entries) {
+        await formula.evaluate(m => m.executeCommand('selectAll'));
+        await tap('Delete previous character');
+        for (const action of actions) await tap(action);
+        assert.equal(await formula.evaluate(m => m.value), expected);
+    }
+    await formula.evaluate(m => m.executeCommand('selectAll'));
+    await tap('Maths');
+    await tap('Square brackets');
+    assert.equal(await formula.evaluate(m => m.value), '\\left[\\left\\{\\alpha,\\theta\\right\\}\\right]');
+    await formula.evaluate(m => m.executeCommand('selectAll'));
+    await tap('Delete previous character');
+    await tap('More');
+    await tap('Logarithm with base');
+    await tap('123');
+    await tap('2');
+    for (const [width, height] of [[320,568],[360,640],[390,844],[430,932],[568,320],[844,390],[640,800],[641,800],[768,1024],[1024,768],[1440,900]]) {
+        await phone.setViewportSize({ width, height });
+        await phone.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+        const geometry = await keypad.evaluate(panel => ({
+            overflow: document.documentElement.scrollWidth > innerWidth,
+            small: [...panel.querySelectorAll('button')].filter(b => b.offsetWidth < 44 || b.offsetHeight < 44).map(b => b.textContent),
+            top: panel.getBoundingClientRect().top,
+            header: document.querySelector('.smooth-header').getBoundingClientRect().bottom,
+        }));
+        const field = await formula.boundingBox();
+        assert.equal(geometry.overflow, false, 'Overflow at ' + width);
+        assert.deepEqual(geometry.small, [], 'Touch targets at ' + width);
+        assert.ok(field.y + field.height <= geometry.top, 'Keypad covers field at ' + width);
+        assert.ok(field.y >= geometry.header, 'Site header covers field at ' + width);
+    }
+    await tap('Next slot');
+    await tap('8');
+    assert.equal(await formula.evaluate(m => m.value), '\\log_2\\left(8\\right)');
+    await phone.setViewportSize({ width: 280, height: 600 });
+    await tap('Trig');
+    await keypad.getByRole('button', { name: 'Next keys' }).waitFor();
+    await tap('Next keys');
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), 280);
+    await phone.setViewportSize({ width: 390, height: 844 });
+    const zoom = await advanced.ctx.newCDPSession(phone);
+    await zoom.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+    await phone.waitForFunction(() => visualViewport.scale === 2 && !document.querySelector('.answer-keyboard.docked'));
+    assert.equal(await keypad.evaluate(el => getComputedStyle(el).position), 'static');
+    await zoom.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    await phone.locator('.answer-keyboard.docked').waitFor();
+    await zoom.detach();
+    await advanced.ctx.close();
+
     const mixedDemo = await context('student');
     await mixedDemo.page.goto(origin+'/test-papers/demo');
     await mixedDemo.page.setViewportSize({ width: 320, height: 800 });
     const mixedField = mixedDemo.page.locator('math-field').first();
     await mixedField.click();
-    assert.deepEqual(await mixedDemo.page.locator('.keyboard-footer button').allTextContents(), ['Space', '← Left', 'Right →']);
+    assert.deepEqual(await mixedDemo.page.locator('.keyboard-footer button').allTextContents(), ['Space', '←', '→', '⌫']);
     const arrowEntries = [
         { keys: ['3', 'Fraction: /', '4', 'Right', 'Add: +', '2'], expected: '(3)/(4)+2' },
         { keys: ['2', 'Power: x superscript', '3', 'Right', 'Add: +', '1'], expected: '2^3+1' },
@@ -242,21 +314,22 @@ try {
         return {};
     });
     await live.page.goto(origin+'/dashboard');
-    await live.page.getByRole('status', { name: 'Test paper reminder' }).waitFor();
-    await live.page.locator('.paper-count').filter({ hasText: '1 to do' }).waitFor();
+    const dashboardPapers = live.page.getByRole('article', { name: 'Test papers' });
+    await dashboardPapers.getByRole('link', { name: 'Start Mathematics test paper' }).waitFor();
+    assert.equal(await live.page.getByRole('status', { name: 'Test paper reminder' }).count(), 0);
     for (const width of [320, 390, 1440]) {
         await live.page.setViewportSize({ width, height: 900 });
         assert.equal(await live.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Dashboard overflow at ${width}`);
         await live.page.screenshot({ path: path.join(directory, `paper-reminder-${width}.png`), fullPage: true });
     }
     await live.page.setViewportSize({ width: 390, height: 900 });
-    await live.page.getByRole('status', { name: 'Test paper reminder' }).getByRole('link', { name: 'Open test paper' }).click();
+    await dashboardPapers.getByRole('link', { name: 'Start Mathematics test paper' }).click();
     await live.page.waitForURL(origin+`/test-papers/${id}`);
     assert.equal(new URL(live.page.url()).pathname, `/test-papers/${id}`);
     await live.page.getByRole('button', { name: 'Start answering', exact: true }).click();
     assert.equal(await live.page.getByRole('status', { name: 'Test paper reminder' }).count(), 0);
     await live.page.getByRole('link', { name: 'Dashboard', exact: true }).first().click();
-    await live.page.getByRole('status', { name: 'Test paper reminder' }).getByRole('link', { name: 'Resume test paper' }).click();
+    await dashboardPapers.getByRole('link', { name: 'Resume Mathematics test paper' }).click();
     await live.page.locator('math-field[aria-label="Question 1 final answer"]').click();
     const firstSave = live.page.waitForResponse(r => r.url().endsWith('/answers') && r.status() === 200);
     await live.page.getByRole('button', { name: '2', exact: true }).click(); await firstSave;
@@ -368,19 +441,31 @@ try {
     for (const width of [320, 390, 1440]) {
         await live.page.setViewportSize({ width, height: 900 });
         assert.equal(await live.page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-        const header = await live.page.locator('.reader-header').boundingBox();
-        const actions = await submission.boundingBox();
-        const firstQuestion = await live.page.locator('.question').first().boundingBox();
-        assert.ok(header.height < (width < 540 ? 120 : 80));
+        // Measure together so a scroll adjustment on resize cannot mix two viewports.
+        const [header, heading, actions, firstQuestion] = await live.page.evaluate(() =>
+            ['.reader-header', '.reader-heading', '.save-panel', '.question'].map(selector => document.querySelector(selector).getBoundingClientRect().toJSON())
+        );
+        // The reader now has a separate Back row above the subject and status.
+        assert.ok(heading.height < (width < 540 ? 120 : 80));
+        assert.ok(header.height < 160 && header.bottom <= actions.y, JSON.stringify({ width, header, actions }));
         assert.ok(actions.y < firstQuestion.y);
     }
     await live.page.setViewportSize({ width: 390, height: 900 });
     await submission.getByRole('button', { name: 'Submit answers', exact: true }).click();
-    await submission.getByRole('alert').filter({ hasText: 'Final answers missing for questions 7.' }).waitFor();
+    await submission.getByRole('alert').filter({ hasText: 'Complete the final answers for questions 7.' }).waitFor();
     assert.equal(await submission.getByRole('button', { name: 'Submit now', exact: true }).count(), 0);
     assert.equal(status, 'started');
-    await pageNav.getByRole('button', { name: /Next/ }).click();
-    await live.page.locator('math-field[aria-label="Question 7 final answer"]').click();
+    await live.page.locator('math-field[aria-label="Question 7 final answer"]').waitFor();
+    await live.page.getByRole('region', { name: 'Maths keypad', exact: true }).waitFor();
+    await live.page.getByRole('button', { name: 'Trig', exact: true }).click();
+    await live.page.getByRole('button', { name: 'Sine', exact: true }).click();
+    await live.page.getByText('All changes saved', { exact: true }).waitFor();
+    assert.ok(answers[6].answer.includes('placeholder'));
+    await submission.getByRole('button', { name: 'Submit answers', exact: true }).click();
+    await live.page.getByRole('button', { name: 'Next slot' }).waitFor();
+    assert.equal(status, 'started');
+    await live.page.locator('math-field[aria-label="Question 7 final answer"]').evaluate(m => m.executeCommand('selectAll'));
+    await pressKey(live.page, 'Delete previous character');
     await pressKey(live.page, '0');
     await live.page.getByText('All changes saved', { exact: true }).waitFor();
     assert.equal(answers[6].answer, '\\(0\\)');
@@ -412,7 +497,8 @@ try {
     await recovery.page.locator('.test-card').getByRole('button', { name: 'Try again', exact: true }).waitFor();
     failAttention = false;
     await recovery.page.locator('.test-card').getByRole('button', { name: 'Try again', exact: true }).click();
-    await recovery.page.getByRole('status', { name: 'Test paper reminder' }).waitFor();
+    await recovery.page.getByRole('article', { name: 'Test papers' }).getByText('You’re all caught up.').waitFor();
+    assert.equal(await recovery.page.getByRole('status', { name: 'Test paper reminder' }).count(), 0);
     await recovery.ctx.close();
 
     let enabled = null, checked = false;

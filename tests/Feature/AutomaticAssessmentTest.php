@@ -73,6 +73,7 @@ class AutomaticAssessmentTest extends TestCase
     {
         return [
             'equivalent fractions and decimals' => [['\(\frac12\)', '\(0.5\)', '\(\dfrac{2}{4}\)', '.5', '1/3'], '12.00'],
+            'advanced expression needs review' => [['\(\sin\left(30\degree\right)\)'], null],
             'all numeric answers incorrect' => [['1/3'], '0.00'],
             'unevaluated arithmetic in the final answer' => [['1/2', '\(\frac14+\frac14\)'], '8.00'],
         ];
@@ -163,7 +164,7 @@ class AutomaticAssessmentTest extends TestCase
     }
 
     #[DataProvider('scoringCases')]
-    public function test_automatic_paper_compares_final_answers(array $responses, string $score): void
+    public function test_automatic_paper_compares_final_answers(array $responses, ?string $score): void
     {
         Sanctum::actingAs($this->tutor);
         $keys = app(QuestionAnswerKeyService::class);
@@ -194,8 +195,13 @@ class AutomaticAssessmentTest extends TestCase
             'number' => $q['number'], 'answer' => $responses[$i % count($responses)], 'working' => '',
         ], $paper['questions'], array_keys($paper['questions']));
         $this->putJson("$url/answers", ['revision' => 0, 'answers' => $answers])->assertOk()->assertJsonPath('revision', 1);
-        $submitted = $this->postJson("$url/submit", ['revision' => 1])->assertOk()
-            ->assertJsonPath('status', 'marked')
+        $submitted = $this->postJson("$url/submit", ['revision' => 1])->assertOk();
+        if ($score === null) {
+            $submitted->assertJsonPath('status', 'awaiting_review')->assertJsonMissingPath('attempt.score');
+            $this->assertNull(TestPaper::sole()->attempt->marked_at);
+            return;
+        }
+        $submitted->assertJsonPath('status', 'marked')
             ->assertJsonMissingPath('questions.0.marking_snapshot');
         $attempt = TestPaper::sole()->attempt;
         $this->assertSame($score, $attempt->score);

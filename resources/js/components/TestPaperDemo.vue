@@ -2,11 +2,12 @@
     <Layout title=""><main class="demo"><router-link :to="{ name: 'testPapers' }">← Test papers</router-link><h1>Try answering a question</h1><p class="notice">Practice demo only. Your entries stay on this page; no student records are created and no score is calculated.</p>
         <div class="navigation"><button type="button" :disabled="index === 0" @click="index--">Previous</button><span>Question {{ index + 1 }} of {{ questions.length }}</span><button type="button" :disabled="index === questions.length - 1" @click="index++">Next</button></div>
         <article><h2>Question {{ index + 1 }}</h2><StructuredQuestion :content="questions[index]" /><MathsAnswerEditor :key="index + '-' + resetCount" :number="index + 1" v-model="answers[index]" :read-only="submitted" handwriting-available /></article>
-        <p v-if="submitted" class="notice" role="status">Demo submitted. On a real paper your answers would be saved and await review.</p><button v-else type="button" :disabled="!answers.some(a => a.answer.trim() || a.working.trim() || a.working_ink?.strokes?.length)" @click="submitted = true">Submit demo</button><button v-if="submitted" type="button" @click="reset">Try again</button>
+        <p v-if="submitted" class="notice" role="status">Demo submitted. On a real paper your answers would be saved and await review.</p><p v-else-if="unfinished.length" class="notice" role="status">Finish the answer boxes for question {{ unfinished.join(', ') }}.</p><button v-if="!submitted" type="button" :disabled="unfinished.length > 0 || !answers.some(a => a.answer.trim() || a.working.trim() || a.working_ink?.strokes?.length)" @click="submitted = true">Submit demo</button><button v-if="submitted" type="button" @click="reset">Try again</button>
     </main></Layout>
 </template>
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 import Layout from './common/Layout.vue';
 import StructuredQuestion from './common/StructuredQuestion.vue';
 import MathsAnswerEditor from './common/MathsAnswerEditor.vue';
@@ -17,6 +18,7 @@ const questions = [
     { instructions: 'Solve for x:', text: 'x + 5 = 12' },
 ];
 const index = ref(0), submitted = ref(false), resetCount = ref(0), answers = ref(questions.map(() => ({ answer: '', working: '' })));
+const unfinished = computed(() => answers.value.flatMap((entry, i) => entry.answer && !completeFinalAnswer(entry.answer) ? [i + 1] : []));
 function reset() { answers.value = questions.map(() => ({ answer: '', working: '' })); submitted.value = false; index.value = 0; resetCount.value++; }
 </script>
 <style scoped>

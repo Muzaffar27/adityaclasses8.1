@@ -6,6 +6,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { MathfieldElement, convertAsciiMathToLatex } from 'mathlive';
 import 'mathlive/fonts.css';
+import { templates } from '../../utils/mathsKeypad.mjs';
 
 // Vite bundles the fonts locally with the assessment screen.
 MathfieldElement.fontsDirectory = null;
@@ -61,7 +62,9 @@ function insert(key) {
     if (props.readOnly || !mathfield) return;
     mathfield.focus({ preventScroll: true });
     if (key === 'backspace') mathfield.executeCommand('deleteBackward');
-    else if (key === '/') {
+    else if (Object.hasOwn(templates, key)) {
+        mathfield.insert(templates[key], { format: 'latex', selectionMode: 'placeholder' });
+    } else if (key === '/') {
         const previous = mathfield.getValue([Math.max(0, mathfield.position - 1), mathfield.position], 'latex');
         let template = '\\frac{#@}{#?}';
         if (/^\\(?: |;|,)$/.test(previous)) template = '\\frac{#?}{#?}';
@@ -108,7 +111,15 @@ onMounted(() => {
 onUnmounted(() => {
     mathfield?.removeEventListener('input', changed);
 });
-defineExpose({ insert, navigate, getBoundingClientRect: () => host.value.getBoundingClientRect() });
+function focus() {
+    mathfield?.focus({ preventScroll: true });
+}
+function activeBounds() {
+    const bounds = mathfield.getBoundingClientRect();
+    const caret = mathfield.getElementInfo(mathfield.position)?.bounds;
+    return bounds.height > 140 && caret?.height ? caret : bounds;
+}
+defineExpose({ insert, navigate, focus, activeBounds });
 </script>
 
 <style scoped>

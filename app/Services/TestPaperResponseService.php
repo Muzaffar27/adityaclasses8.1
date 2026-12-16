@@ -79,7 +79,7 @@ class TestPaperResponseService
                 ->pluck('answer', 'question_id');
             $missing = [];
             foreach ($this->papers->questionsInDisplayOrder($paper) as $index => $question) {
-                if (trim($savedAnswers->get($question->id) ?? '') === '') {
+                if (!$this->maths->completeFinalAnswer($savedAnswers->get($question->id) ?? '')) {
                     $missing[] = $index + 1;
                 }
             }
@@ -142,8 +142,8 @@ class TestPaperResponseService
                 $lateKeys[$question->position] = $approved->id;
             }
 
-            if (trim((string) $answers->get($question->id)) === '') return null;
-            $correct = $this->maths->matchesFinalAnswer($answers->get($question->id), $key);
+            $correct = $this->maths->compareFinalAnswer((string) $answers->get($question->id), $key);
+            if ($correct === null) return null;
             $marks = (int) round((float) $key['marks'] * 100);
             $total += $marks;
             if ($correct) $score += $marks;

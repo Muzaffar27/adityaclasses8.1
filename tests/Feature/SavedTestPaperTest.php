@@ -454,12 +454,13 @@ class SavedTestPaperTest extends TestCase
         $questions = $this->postJson("/api/test-papers/$id/start")->assertOk()->json('questions');
         $answers = $this->completeAnswers([
             ['number' => $questions[2]['number'], 'answer' => " \t ", 'working' => '2 + 2'],
-            ['number' => $questions[6]['number'], 'answer' => '0', 'working' => ''],
+            ['number' => $questions[6]['number'], 'answer' => '0', 'working' => '\(\placeholder{}\)'],
+            ['number' => $questions[7]['number'], 'answer' => '\(\log_2\left(\placeholder{}\right)\)', 'working' => ''],
         ]);
         $answers = array_values(array_filter($answers, fn ($answer) => $answer['number'] !== $questions[11]['number']));
         $this->putJson("/api/test-papers/$id/answers", ['revision' => 0, 'answers' => $answers])->assertOk();
         $this->postJson("/api/test-papers/$id/submit", ['revision' => 1])->assertUnprocessable()
-            ->assertJsonPath('errors.answers.0', 'Final answers missing for questions 3, 12.');
+            ->assertJsonPath('errors.answers.0', 'Final answers missing for questions 3, 8, 12.');
         $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('status', 'started')->assertJsonPath('responses.revision', 1);
         $this->assertNull(TestPaperAttempt::sole()->submitted_at);
     }

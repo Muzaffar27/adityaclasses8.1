@@ -153,6 +153,34 @@ class ExactMathAnswerService
         return false;
     }
 
+    /** Incomplete templates may be saved as drafts. Keep in sync with mathsKeypad.mjs. */
+    public function completeFinalAnswer(string $answer): bool
+    {
+        $answer = trim($answer);
+        if (str_starts_with($answer, '\(') && str_ends_with($answer, '\)')) {
+            $answer = substr($answer, 2, -2);
+        }
+        $compact = preg_replace('~\\\\(?:left|right|[ ;,!])|\s~u', '', $answer);
+        $unfinished = <<<'REGEX'
+~\\placeholder\b|\(\)|\[\]|\\\{\\\}|\\(?:frac|dfrac|tfrac|sqrt)\{\}|\\(?:frac|dfrac|tfrac)(?:\{[^{}]+\}|\d)\{\}|[_^]\{\}|^\{\}$~
+REGEX;
+        return $compact !== null && $compact !== '' && preg_match($unfinished, $compact) === 0;
+    }
+
+    /** A symbolic mismatch outside the supported comparison rules needs tutor review. */
+    public function compareFinalAnswer(string $response, array $key): ?bool
+    {
+        if (!$this->completeFinalAnswer($response)) return null;
+        if ($this->matchesFinalAnswer($response, $key)) return true;
+        $advanced = <<<'REGEX'
+~\\(?:sin|cos|tan|cot|sec|ln|lg|log|int|alpha|theta|operatorname|left|right)\b|\\mathrm\{[dCP]\}|\\[{}]|[αθ∫\[\]]|\b(?:sin|cos|tan|cot|sec|cosec|ln|lg|log|dy/dx|nCr|nPr)\b|(?<![a-z])e(?![a-z])~u
+REGEX;
+        foreach ([$response, $key['final_answer'], ...($key['accepted_answers'] ?? [])] as $value) {
+            if (preg_match($advanced, $value)) return null;
+        }
+        return false;
+    }
+
     public function matchesFinalAnswer(string $response, array $key): bool
     {
         $response = $this->answerText($response);
@@ -178,6 +206,32 @@ class ExactMathAnswerService
             }
         }
         return false;
+    }
+
+    public function practiceTermMatches(string $response, string $expected): ?bool
+    {
+        $term = preg_replace('/\^\{(\d{1,2})\}/', '^$1', $this->answerText($response));
+        // Never concatenate two coefficients (for example, 2 × 3 must not become 23).
+        $term = preg_replace('/\s*×\s*(?=[a-z])|\s+(?=[a-z])/', '', $term);
+        try {
+            $actual = $this->factorTerm($term);
+            $target = $this->factorTerm($expected);
+            ksort($actual);
+            ksort($target);
+            return $actual === $target;
+        } catch (DomainException) {
+            return null;
+        }
+    }
+
+    public function numericResponse(string $response): bool
+    {
+        try {
+            $this->literal($this->answerText($response));
+            return true;
+        } catch (DomainException) {
+            return false;
+        }
     }
 
     private function answerText(string $answer): string

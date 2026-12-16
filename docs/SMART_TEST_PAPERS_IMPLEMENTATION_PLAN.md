@@ -1,5 +1,7 @@
 # Smart test papers implementation plan
 
+**16 December 2026** — The [mobile maths keypad](MATHS_KEYPAD_AND_QUESTION_VARIATIONS.md) is implemented locally. Physical device and installed-PWA checks remain pending. Non-AI question generation, approval and targeted revision remain planned.
+
 Date: 12 November 2026
 Status: Phases 1–3 and student answering in Phase 4 are implemented locally. Full papers with eligible numeric answer keys now receive automatic scores on submission. Tutor marking, score-dependent learning/revision, physical-device/PWA, workload acceptance and deployment remain pending.
 

@@ -185,7 +185,7 @@
                         </div>
                         <button v-if="!confirmSubmission" class="primary-action" type="button" :disabled="busy || saving" @click="prepareSubmit">Submit answers</button>
                     </div>
-                    <p v-if="showMissingAnswers && missingAnswers.length" class="error" role="alert">Final answers missing for questions {{ missingAnswers.join(', ') }}.</p>
+                    <p v-if="showMissingAnswers && missingAnswers.length" class="error" role="alert">Complete the final answers for questions {{ missingAnswers.join(', ') }}. Fill every empty box.</p>
                     <p v-if="saveError" class="error" role="alert">{{ saveError }} Your draft is still on this page. Keep this page open until it saves.</p>
                     <button v-if="saveError" type="button" :disabled="saving || busy" @click="retrySave">{{ conflict ? 'Retry using this draft' : 'Retry save' }}</button>
                     <div v-if="confirmSubmission" class="submission-confirmation" role="region" aria-label="Confirm submission">
@@ -231,7 +231,7 @@
                             </details>
                         </div>
                     </section>
-                    <MathsAnswerEditor v-else-if="drafts[question.number] && (paper.status !== 'available' || reviewing)" :key="`${paper.id}-${question.number}`" :model-value="drafts[question.number]" :number="questionOffset + index + 1" :read-only="!canEdit || busy" :handwriting-available="Boolean(paper.handwriting_available)" @update:model-value="editAnswer(question.number, $event)" />
+                    <MathsAnswerEditor v-else-if="drafts[question.number] && (paper.status !== 'available' || reviewing)" :ref="el => { answerEditors[index] = el }" :key="`${paper.id}-${question.number}`" :model-value="drafts[question.number]" :number="questionOffset + index + 1" :read-only="!canEdit || busy" :handwriting-available="Boolean(paper.handwriting_available)" @update:model-value="editAnswer(question.number, $event)" />
                 </article>
                 <nav v-if="questionPageCount > 1" class="reader-nav" aria-label="Question pages">
                     <button type="button" :disabled="busy || questionPage === 1" @click="goToPage(questionPage - 1)">← Previous</button>
@@ -252,6 +252,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, ChevronDownIcon, ClipboardDocumentListIcon, ClockIcon, XCircleIcon } from '@heroicons/vue/24/outline';
 import Layout from './common/Layout.vue';
+import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 import StructuredQuestion from './common/StructuredQuestion.vue';
 import MathsAnswerEditor from './common/MathsAnswerEditor.vue';
 import MathsEntryField from './common/MathsEntryField.vue';
@@ -287,8 +288,9 @@ const questionOffset = computed(() => (questionPage.value - 1) * questionsPerPag
 const visibleQuestions = computed(() =>
     paper.value?.questions.slice(questionOffset.value, questionOffset.value + questionsPerPage) || []
 );
+const answerEditors = [];
 const missingAnswers = computed(() => (paper.value?.questions || []).flatMap((question, index) =>
-    drafts.value[question.number]?.answer.trim() ? [] : [index + 1]
+    completeFinalAnswer(drafts.value[question.number]?.answer) ? [] : [index + 1]
 ));
 const answeredCount = computed(() => (paper.value?.questions.length || 0) - missingAnswers.value.length);
 const topicName = topic => topic.replace(/^\d+\.\s*/, '');
@@ -413,7 +415,14 @@ async function goToPage(target) {
 async function startPaper() { busy.value = true; try { const { data } = await api.post(`/test-papers/${paper.value.id}/start`); setPaper(data); await attention.refresh(true); } catch (e) { error.value = message(e); } finally { busy.value = false; } }
 async function prepareSubmit() {
     showMissingAnswers.value = true;
-    if (missingAnswers.value.length) return;
+    if (missingAnswers.value.length) {
+        const first = missingAnswers.value[0] - 1;
+        const target = Math.floor(first / questionsPerPage) + 1;
+        if (target !== questionPage.value) await goToPage(target);
+        await nextTick();
+        if (questionPage.value === target) answerEditors[first % questionsPerPage]?.focusAnswer();
+        return;
+    }
     try {
         await flushAnswers();
         confirmSubmission.value = missingAnswers.value.length === 0;
