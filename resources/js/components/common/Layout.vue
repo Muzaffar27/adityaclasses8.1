@@ -13,13 +13,13 @@
           </transition>
 
           <nav v-if="auth.isLoggedIn" class="header-quick-nav" aria-label="Primary navigation">
-            <router-link v-if="route.name !== 'home'" :to="{ name: 'home' }" class="header-nav-link"
-              active-class="is-active" exact-active-class="is-active" aria-label="Homepage" title="Homepage">
-              <HomeIcon class="h-icon" /><span>Home</span>
-            </router-link>
-            <router-link v-if="route.name !== 'dashboard'" :to="{ name: 'dashboard' }" class="header-nav-link"
+            <router-link v-if="!['home', 'dashboard'].includes(route.name)" :to="{ name: 'dashboard' }" class="header-nav-link"
               active-class="is-active" aria-label="Dashboard" title="Dashboard">
               <Squares2X2Icon class="h-icon" /><span>Dashboard</span>
+            </router-link>
+            <router-link :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
+              exact-active-class="is-active" aria-label="Student Access" title="Student Access">
+              <KeyIcon class="h-icon" /><span>Student Access</span>
             </router-link>
           </nav>
 
@@ -68,7 +68,7 @@
 </template>
 
 <script setup>
-import { ArrowLeftIcon, HomeIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
+import { ArrowLeftIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
 import Loader from "./Loader.vue";
 import PwaInstallButton from "./PwaInstallButton.vue";
 import StudentTestPaperNotice from "./StudentTestPaperNotice.vue";
@@ -287,6 +287,13 @@ function enterAdmin() {
   outline: none;
 }
 
+.student-access-link {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: rgba(94, 234, 212, 0.3);
+  color: #ccfbf1;
+  white-space: nowrap;
+}
+
 .header-nav-link:hover,
 .header-nav-link:focus-visible {
   transform: translateY(-1px);
@@ -451,7 +458,46 @@ function enterAdmin() {
   color: #2f1202;
 }
 
+@media (max-width: 480px) {
+  .header-inner:has(.student-access-link) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+    row-gap: 8px;
+  }
+
+  .header-inner:has(.student-access-link) .header-center {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .header-inner:has(.student-access-link) .header-side-left,
+  .header-inner:has(.student-access-link) .header-side-right {
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .header-inner:has(.admin-toggle-bar) .header-center {
+    grid-column: 1;
+    justify-self: start;
+    margin-inline-start: 1.25rem;
+  }
+
+  .header-inner:has(.admin-toggle-bar) .header-side-right { grid-row: 1; }
+  .header-inner:has(.admin-toggle-bar) .header-side-left { grid-column: 1 / -1; }
+
+  .student-access-link {
+    gap: 0.3rem;
+    padding: 0 0.45rem;
+    width: auto;
+  }
+
+  .student-access-link span { display: inline; }
+}
+
 @media (max-width: 360px) {
+  .student-access-link .h-icon { display: none; }
+
   .header-inner {
     grid-template-columns: minmax(0, 1fr) auto;
     height: auto;

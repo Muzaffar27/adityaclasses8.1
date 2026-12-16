@@ -120,10 +120,16 @@ const routes = [
         meta: { requiresAuth: true },
     },
     {
+        path: "/student-access",
+        name: "studentAccess",
+        component: () => import("../components/StudentAccessPage.vue"),
+        meta: { requiresAuth: true },
+    },
+    {
         path: "/request-access",
         name: "request-access",
         component: AccessRequestPage,
-        meta: { requiresAuth: true },
+        meta: { requiresAuth: true, requiresStaff: true },
     },
     {
         path: "/:catchAll(.*)",
