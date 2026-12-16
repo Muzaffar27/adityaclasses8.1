@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Lesson;
-use App\Models\LessonAccess;
+use App\Services\ClassroomTopicAccess;
 use App\Models\LessonProgress;
 use App\Services\LessonProgressService;
 use App\Services\StudentLearningActivityService;
@@ -168,12 +168,6 @@ class LessonProgressController extends Controller
         abort_unless(in_array($request->user()?->role, ['student', 'tutor', 'admin'], true), 403);
         abort_unless($lesson->is_active, 404);
 
-        $hasAccess = LessonAccess::where('user_id', $request->user()->id)
-            ->where('subject_id', $lesson->subject_id)
-            ->where('grade_id', $lesson->grade_id)
-            ->active()
-            ->exists();
-
-        abort_unless($hasAccess, 403);
+        abort_unless(app(ClassroomTopicAccess::class)->allowsLesson($request->user()->id, $lesson), 403);
     }
 }

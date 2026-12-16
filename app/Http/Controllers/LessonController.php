@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use App\Models\LessonAccess;
 use App\Models\PackageAccessRequest;
 use App\Models\LessonProgress;
+use App\Services\ClassroomTopicAccess;
 use App\Services\LessonProgressService;
 use App\Services\StudentLearningActivityService;
 use Illuminate\Support\Facades\Schema;
@@ -20,16 +21,23 @@ use Illuminate\Validation\ValidationException;
 class LessonController extends Controller
 {
 
-    public function all()
+    public function all(Request $request, ClassroomTopicAccess $classroom)
     {
-        return Lesson::with(['grade', 'subject'])
+        $this->ensureTutor($request);
+
+        $lessons = Lesson::with(['grade', 'subject'])
             ->orderBy('topic')
             ->get();
+        $classroom->annotateLessons($lessons);
+
+        return response()->json($lessons, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     // LIST
     public function index(Request $request)
     {
+        $this->ensureTutor($request);
+
         return Lesson::with(['grade', 'subject'])
             ->when($request->grade_id, fn($q) => $q->where('grade_id', $request->grade_id))
             ->when($request->subject_id, fn($q) => $q->where('subject_id', $request->subject_id))
@@ -135,6 +143,7 @@ class LessonController extends Controller
 
     public function renameTopic(Request $request)
     {
+        $this->ensureTutor($request);
         $validated = $request->validate([
             'lesson_ids' => 'required|array|min:1',
             'lesson_ids.*' => 'integer|exists:lessons,id',
@@ -154,6 +163,7 @@ class LessonController extends Controller
 
     public function moveTopic(Request $request)
     {
+        $this->ensureTutor($request);
         $validated = $request->validate([
             'lesson_ids' => 'required|array|min:1',
             'lesson_ids.*' => 'integer|exists:lessons,id',
@@ -253,6 +263,7 @@ class LessonController extends Controller
 
     public function deleteTopic(Request $request)
     {
+        $this->ensureTutor($request);
         $validated = $request->validate([
             'lesson_ids' => 'required|array|min:1',
             'lesson_ids.*' => 'integer|exists:lessons,id',
@@ -267,8 +278,9 @@ class LessonController extends Controller
     }
 
     // DELETE
-    public function destroy(Lesson $lesson)
+    public function destroy(Request $request, Lesson $lesson)
     {
+        $this->ensureTutor($request);
         Storage::disk('local')->delete(array_filter([
             $lesson->lesson_pdf_path,
             $lesson->question_pdf_path,
@@ -434,45 +446,37 @@ class LessonController extends Controller
             return;
         }
 
-        $hasAccess = LessonAccess::where([
-            'user_id' => $request->user()->id,
-            'subject_id' => $lesson->subject_id,
-            'grade_id' => $lesson->grade_id,
-        ])->active()->exists();
-
-        abort_unless($hasAccess, 403);
+        abort_unless(app(ClassroomTopicAccess::class)->allowsLesson($request->user()->id, $lesson), 403);
     }
     /**
      * Get all lessons for a specific grade and subject
      */
-    public function get(Request $request)
+    public function get(Request $request, ClassroomTopicAccess $classroom)
     {
-        $userId = auth()->id();
+        $user = $request->user();
+        $data = $request->validate(['grade_id' => 'required|integer', 'subject_id' => 'required|integer']);
+        $scope = LessonAccess::where($data + ['user_id' => $user->id]);
+        $active = (clone $scope)->active()->latest('updated_at')->latest('id')->get();
+        $store = $active->firstWhere('source', LessonAccess::STORE);
+        $inClass = $active->firstWhere('source', LessonAccess::CLASSROOM);
+        $access = $store ?? $inClass ?? $scope->latest('updated_at')->latest('id')->first();
+        $staff = in_array($user->role, ['tutor', 'admin'], true);
 
-        // 1. Get lessons (NO access logic here anymore)
-        $lessons = Lesson::where('subject_id', $request->subject_id)
-            ->where('is_active', 1)
-            ->where('grade_id', $request->grade_id)
-            ->get();
+        $lessons = Lesson::where($data)->where('is_active', true)->orderBy('id')->get();
 
-        // 2. Get access for this subject + grade
-        $access = null;
-
-        if ($userId) {
-            $access = LessonAccess::where([
-                'user_id' => $userId,
-                'subject_id' => $request->subject_id,
-                'grade_id' => $request->grade_id,
-            ])
-                ->orderByRaw("CASE status WHEN 'accepted' THEN 0 WHEN 'pending' THEN 1 WHEN 'refused' THEN 2 ELSE 3 END")
-                ->latest('updated_at')
-                ->first();
+        if (!$store && $inClass) {
+            $topics = $classroom->visibleTopics($data['grade_id'], $data['subject_id']);
+            $lessons = $lessons->filter(fn (Lesson $lesson) => in_array($classroom->topicName($lesson->topic), $topics, true))->values();
+        } elseif (!$staff && !$store) {
+            foreach ($lessons as $lesson) {
+                $lesson->vimeo_url = null;
+                $lesson->answer_vimeo_url = null;
+            }
         }
 
-        $hasAccess = $access && $access->status === 'accepted'
-            && (!$access->expires_at || $access->expires_at->isFuture());
+        $hasAccess = $active->isNotEmpty();
         if ($hasAccess && Schema::hasTable('lesson_progress')) {
-            $progress = LessonProgress::where('user_id', $userId)
+            $progress = LessonProgress::where('user_id', $user->id)
                 ->whereIn('lesson_id', $lessons->modelKeys())->get()->groupBy('lesson_id');
             $service = app(LessonProgressService::class);
             foreach ($lessons as $lesson) {
@@ -480,15 +484,19 @@ class LessonController extends Controller
             }
         }
 
-        // 3. Return structured response
+        $links = ($hasAccess || $staff)
+            ? app(\App\Services\AutomaticAssessmentService::class)->lessonPaperLinks($user, $data['grade_id'], $data['subject_id'])
+            : [];
+        $links = array_intersect_key($links, array_flip($lessons->pluck('topic')->filter()->all()));
         return response()->json([
             'lessons' => $lessons,
+            'paper_links' => (object) $links,
             'access' => [
-                'has_access' => (bool) $hasAccess,
+                'has_access' => $hasAccess,
                 'status' => $access->status ?? null,
                 'expires_at' => $access->expires_at ?? null,
             ]
-        ]);
+        ], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function myCourses(Request $request)

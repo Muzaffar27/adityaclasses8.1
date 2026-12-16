@@ -6,6 +6,7 @@ use App\Models\Lesson;
 use App\Models\LessonAccess;
 use App\Models\LessonProgress;
 use App\Models\TestPaper;
+use App\Services\ClassroomTopicAccess;
 use App\Services\LessonProgressService;
 use App\Services\StudentLearningActivityService;
 use App\Services\TopicPaperResults;
@@ -17,7 +18,7 @@ class StudentDashboardController extends Controller
 {
     private const TOPIC_HISTORY_LIMIT = 5;
 
-    public function show(Request $request): JsonResponse
+    public function show(Request $request, ClassroomTopicAccess $classroom): JsonResponse
     {
         $user = $request->user();
 
@@ -29,21 +30,16 @@ class StudentDashboardController extends Controller
             ->latestActiveForUser($user->id)
             ->orderByDesc('updated_at')
             ->get();
+        $restricted = $classroom->courseRestrictions($accesses);
 
         $lessonCounts = collect();
 
         if ($accesses->isNotEmpty()) {
-            $lessonCounts = Lesson::query()
+            $lessons = Lesson::query()
                 ->selectRaw('grade_id, subject_id, COUNT(*) as total')
-                ->where('is_active', true)
-                ->where(function ($query) use ($accesses) {
-                    foreach ($accesses as $access) {
-                        $query->orWhere(function ($pair) use ($access) {
-                            $pair->where('grade_id', $access->grade_id)
-                                ->where('subject_id', $access->subject_id);
-                        });
-                    }
-                })
+                ->where('is_active', true);
+            $classroom->limitToCourses($lessons, $accesses, $restricted);
+            $lessonCounts = $lessons
                 ->groupBy('grade_id', 'subject_id')
                 ->get()
                 ->keyBy(fn ($lesson) => $lesson->grade_id . ':' . $lesson->subject_id);
@@ -74,16 +70,8 @@ class StudentDashboardController extends Controller
                 ->where('user_id', $user->id)
                 ->whereIn('video_type', ['lesson', 'answer'])
                 ->whereNull('completed_at')
-                ->whereHas('lesson', function ($query) use ($accesses) {
-                    $query->where('is_active', true)
-                        ->where(function ($pairs) use ($accesses) {
-                            foreach ($accesses as $access) {
-                                $pairs->orWhere(function ($pair) use ($access) {
-                                    $pair->where('grade_id', $access->grade_id)
-                                        ->where('subject_id', $access->subject_id);
-                                });
-                            }
-                        });
+                ->whereHas('lesson', function ($query) use ($classroom, $accesses, $restricted) {
+                    $classroom->limitToCourses($query->where('is_active', true), $accesses, $restricted);
                 })
                 ->latest('last_viewed_at')
                 ->get()
@@ -128,10 +116,10 @@ class StudentDashboardController extends Controller
             'courses' => $courses,
             'continue_learning' => $continueLearning,
             'recent_activity' => Schema::hasTable('lesson_progress')
-                ? app(LessonProgressService::class)->recentActivity($user->id, $accesses) : [],
+                ? app(LessonProgressService::class)->recentActivity($user->id, $accesses, $restricted) : [],
             'recent_results' => [],
             'learning_activity' => app(StudentLearningActivityService::class)->summary($user->id),
-        ]);
+        ], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     private function assessmentSummary(int $studentId): array

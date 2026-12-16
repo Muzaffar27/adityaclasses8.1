@@ -15,7 +15,7 @@
     <!-- FILTER SECTION -->
     <div class="filter-section mb-5">
         <div class="columns is-mobile is-multiline is-variable is-3">
-            <div class="column is-6-mobile is-3-tablet">
+            <div class="column is-6-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">Select Grade</label>
                 <div class="select is-fullwidth">
                     <select v-model="selectedGradeId" @change="onGradeChange">
@@ -27,7 +27,7 @@
                 </div>
             </div>
 
-            <div class="column is-6-mobile is-3-tablet">
+            <div class="column is-6-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">Select Subject</label>
                 <div class="select is-fullwidth">
                     <select v-model="selectedSubjectId"
@@ -40,13 +40,13 @@
                 </div>
             </div>
 
-            <div class="column is-12-mobile is-3-tablet">
+            <div class="column is-12-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">Search Topic/Sub Topic</label>
                 <input class="input" v-model="searchDraft" placeholder="Topic or sub topic"
                     @keyup.enter="searchFilters" />
             </div>
 
-            <div class="column is-12-mobile is-3-tablet">
+            <div class="column is-12-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">&nbsp;</label>
                 <div class="filter-actions">
                     <button class="button is-primary has-text-white" @click="searchFilters">
@@ -146,6 +146,7 @@
 
     <!-- CONTENT - DESKTOP & MOBILE -->
     <template v-else>
+        <p v-if="hasMixedTopicGroups" class="topic-visibility-hint">Choose a grade and subject to set classroom visibility for shared topics.</p>
         <!-- DESKTOP TABLE VIEW -->
         <div class="table-wrapper is-hidden-mobile">
             <table class="table is-fullwidth is-hoverable">
@@ -225,11 +226,19 @@
                                             </div>
                                         </template>
                                         <template v-else>
-                                            <button class="topic-add-button" title="Add lesson to this topic"
-                                                @click.stop="createLessonForTopic(group)">
-                                                <PlusIcon />
+                                            <div class="topic-quick-actions">
+                                                <ClassroomVisibilityButton :topic="group.topic" :course="group.classroomCourse"
+                                                    :busy="classroomUpdating.has(classroomKey(group))" @change="updateClassroomVisibility(group)" />
+                                                <button type="button" class="topic-add-button" title="Add lesson to this topic"
+                                                    :aria-label="`Add lesson to ${group.topic}`" @click.stop="createLessonForTopic(group)">
+                                                    <PlusIcon aria-hidden="true" />
+                                                </button>
+                                            </div>
+                                            <button type="button" class="topic-name-button" :aria-expanded="isTopicOpen(group.topic)"
+                                                @click.stop="toggleTopic(group.topic)">
+                                                <strong>{{ group.topic }}</strong>
+                                                <ChevronRightIcon aria-hidden="true" />
                                             </button>
-                                            <strong class="has-text-white">{{ group.topic }}</strong>
                                         </template>
                                         <p class="is-size-7 has-text-grey">
                                             {{ group.lessons.length }} lessons
@@ -251,10 +260,6 @@
                                             :disabled="editingTopic === group.topic || copyingTopic === group.topic || deletingTopic === group.topic"
                                             @click="deleteTopic(group)">
                                             Delete
-                                        </button>
-                                        <button class="button is-small is-dark-accent topic-action-button"
-                                            @click="toggleTopic(group.topic)">
-                                            {{ isTopicOpen(group.topic) ? 'Hide' : 'Show' }}
                                         </button>
                                     </div>
                                 </div>
@@ -299,7 +304,7 @@
             </table>
         </div>
 
-        <!-- MOBILE CARD VIEW (unchanged – already safe) -->
+        <!-- MOBILE CARD VIEW -->
         <div class="is-hidden-tablet">
             <div v-for="group in groupedTopics" :key="group.topic">
                 <div class="topic-header" @click="toggleTopic(group.topic)">
@@ -349,25 +354,28 @@
                         </div>
                     </div>
                     <template v-else>
-                        <button class="topic-add-button" title="Add lesson to this topic"
-                            @click.stop="createLessonForTopic(group)">
-                            <PlusIcon />
-                        </button>
-                        <strong>{{ group.topic }}</strong>
-                        <span class="ml-2 has-text-grey">({{ group.lessons.length }})</span>
-                        <button class="button is-small is-primary has-text-white is-pulled-right"
-                            @click.stop="startTopicEdit(group)">
-                            Edit
-                        </button>
-                        <button class="button is-small is-pulled-right mr-2 is-amber-action"
-                            @click.stop="startTopicCopy(group)">
-                            Copy
-                        </button>
-                        <button class="button is-small is-danger is-pulled-right mr-2"
-                            :class="{ 'is-loading': deletingTopic === group.topic }"
-                            :disabled="deletingTopic === group.topic" @click.stop="deleteTopic(group)">
-                            Delete
-                        </button>
+                        <div class="mobile-topic-main">
+                            <div class="topic-quick-actions">
+                                <ClassroomVisibilityButton :topic="group.topic" :course="group.classroomCourse"
+                                    :busy="classroomUpdating.has(classroomKey(group))" @change="updateClassroomVisibility(group)" />
+                                <button type="button" class="topic-add-button" title="Add lesson to this topic"
+                                    :aria-label="`Add lesson to ${group.topic}`" @click.stop="createLessonForTopic(group)">
+                                    <PlusIcon aria-hidden="true" />
+                                </button>
+                            </div>
+                            <button type="button" class="topic-name-button" :aria-expanded="isTopicOpen(group.topic)"
+                                @click.stop="toggleTopic(group.topic)">
+                                <strong>{{ group.topic }}</strong>
+                                <span class="topic-count">({{ group.lessons.length }})</span>
+                                <ChevronRightIcon aria-hidden="true" />
+                            </button>
+                        </div>
+                        <div class="mobile-topic-actions" @click.stop>
+                            <button class="button is-small is-primary has-text-white" @click="startTopicEdit(group)">Edit</button>
+                            <button class="button is-small is-amber-action" @click="startTopicCopy(group)">Copy</button>
+                            <button class="button is-small is-danger" :class="{ 'is-loading': deletingTopic === group.topic }"
+                                :disabled="deletingTopic === group.topic" @click="deleteTopic(group)">Delete</button>
+                        </div>
                     </template>
                 </div>
 
@@ -480,6 +488,7 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue';
 import api from '../../api';
+import ClassroomVisibilityButton from './ClassroomVisibilityButton.vue';
 import LessonEditForm from './LessonEditForm.vue';
 import { ChevronRightIcon, DocumentDuplicateIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/vue/24/outline';
 import { useCacheStore } from '@/stores/cache';
@@ -507,6 +516,7 @@ const { lessons: allLessons, loading, loadLessons: fetchAllLessons } = useLesson
     }
 );
 const openTopics = ref({});
+const classroomUpdating = ref(new Set());
 const editingId = ref(null);
 const editingTopic = ref(null);
 const topicDraft = ref('');
@@ -627,13 +637,14 @@ const groupedTopics = computed(() => {
 
     const sortedGroups = Object.entries(grouped).sort((first, second) => compareTopics(first[0], second[0]));
 
-    return sortedGroups.map(([topic, lessons]) => ({
-        topic,
-        lessons: lessons
-            .filter(l => l && l.id) // extra safety
-            .sort((a, b) => (a.part_number || 0) - (b.part_number || 0))
-    }));
+    return sortedGroups.map(([topic, lessons]) => {
+        const course = lessons[0];
+        const classroomCourse = lessons.every(lesson => lesson.grade_id === course.grade_id && lesson.subject_id === course.subject_id)
+            ? course : null;
+        return { topic, classroomCourse, lessons: lessons.sort((a, b) => (a.part_number || 0) - (b.part_number || 0)) };
+    });
 });
+const hasMixedTopicGroups = computed(() => groupedTopics.value.some(group => !group.classroomCourse));
 
 /* COMPUTED: Filter names */
 const selectedGradeName = computed(() => {
@@ -689,6 +700,33 @@ function toggleTopic(topic) {
 }
 
 const isTopicOpen = (topic) => openTopics.value[topic] === true;
+
+function classroomKey({ topic, classroomCourse }) {
+    return classroomCourse ? `${classroomCourse.grade_id}:${classroomCourse.subject_id}:${topic}` : '';
+}
+
+async function updateClassroomVisibility(group) {
+    const course = group.classroomCourse;
+    const key = classroomKey(group);
+    if (!course?.classroom_topic || course.classroom_topic.first || classroomUpdating.value.has(key)) return;
+
+    classroomUpdating.value.add(key);
+    try {
+        const { data } = await api.put(`/classroom-access/courses/${course.grade_id}/${course.subject_id}/topics`, {
+            topic: group.topic,
+            visible: !course.classroom_topic.visible,
+        });
+        for (const lesson of allLessons.value) {
+            if (lesson.grade_id === course.grade_id && lesson.subject_id === course.subject_id && lesson.topic === group.topic) {
+                lesson.classroom_topic = data;
+            }
+        }
+    } catch (error) {
+        await showAlert({ title: 'Could not update classroom visibility', message: error.response?.data?.message || 'Try again.' });
+    } finally {
+        classroomUpdating.value.delete(key);
+    }
+}
 
 function startTopicEdit(group) {
     editingId.value = null;
@@ -1201,6 +1239,11 @@ onMounted(async () => {
     min-width: 800px;
 }
 
+@media (max-width: 1215px) {
+    .table { min-width: 560px; }
+    .topic-actions .topic-action-button { min-width: 68px; }
+}
+
 .mobile-card {
     background: var(--app-glass);
     border: 1px solid var(--app-border);
@@ -1233,10 +1276,6 @@ onMounted(async () => {
     min-height: 48px;
 }
 
-.topic-header .topic-add-button {
-    margin-right: 8px;
-}
-
 .topic-title-area {
     display: flex;
     align-items: center;
@@ -1247,23 +1286,23 @@ onMounted(async () => {
     align-self: stretch;
 }
 
-.topic-title-area:has(.topic-add-button) {
+.topic-title-area:has(.topic-quick-actions) {
     display: grid;
-    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto;
-    column-gap: 16px;
+    column-gap: 12px;
     row-gap: 2px;
     align-items: center;
 }
 
-.topic-title-area:has(.topic-add-button) .topic-add-button {
+.topic-title-area .topic-quick-actions {
     grid-column: 1;
     grid-row: 1 / 3;
     align-self: center;
 }
 
-.topic-title-area:has(.topic-add-button) strong,
-.topic-title-area:has(.topic-add-button) p {
+.topic-title-area .topic-name-button,
+.topic-title-area:has(.topic-quick-actions) p {
     grid-column: 2;
 }
 
@@ -1272,9 +1311,31 @@ onMounted(async () => {
     margin-left: 38px;
 }
 
-.topic-title-area:has(.topic-add-button) p {
+.topic-title-area:has(.topic-quick-actions) p {
     margin-left: 0;
 }
+
+.topic-quick-actions, .mobile-topic-main { display: flex; align-items: center; gap: 8px; }
+.topic-name-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f8fafc;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.topic-name-button strong { min-width: 0; color: inherit; overflow-wrap: anywhere; }
+.topic-name-button svg { flex: 0 0 14px; height: 14px; color: #a5b4fc; }
+.topic-name-button[aria-expanded='true'] svg { transform: rotate(90deg); }
+.topic-name-button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; border-radius: 3px; }
+.topic-count { color: #aebbd0; font-size: .75rem; }
+.mobile-topic-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.topic-visibility-hint { margin-bottom: .8rem; color: #cbd5e1; font-size: .78rem; }
 
 .topic-add-button {
     align-self: center;
@@ -1306,6 +1367,11 @@ onMounted(async () => {
     width: 18px;
     height: 18px;
     stroke-width: 2.5;
+}
+
+@media (max-width: 767px) {
+    .topic-add-button { width: 40px; height: 40px; min-width: 40px; }
+    .topic-name-button { min-height: 40px; }
 }
 
 .topic-actions {

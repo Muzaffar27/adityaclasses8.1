@@ -12,6 +12,35 @@ use Illuminate\Support\Carbon;
 
 class PackageEnrollmentService
 {
+    public function submitRequest(Package $package, int $userId, int $duration, string $source): bool
+    {
+        abort_unless($package->whole_package && $package->items->isNotEmpty(), 422, 'This package is no longer available.');
+
+        $pending = PackageAccessRequest::where('user_id', $userId)->where('package_id', $package->id)
+            ->where('source', $source)->where('status', 'pending')->first();
+        if ($pending) {
+            abort_unless((int) $pending->duration_months === $duration, 409, 'A request for this package is already awaiting tutor approval.');
+
+            return false;
+        }
+
+        PackageAccessRequest::create([
+            'user_id' => $userId,
+            'package_id' => $package->id,
+            'package_name' => $package->name,
+            'grade_name' => $package->grade->name,
+            'group_in_my_courses' => $package->group_in_my_courses,
+            'my_courses_group_name' => $package->my_courses_group_name,
+            'subjects' => $this->subjects($package),
+            'duration_months' => $duration,
+            'requested_price' => $source === LessonAccess::CLASSROOM ? 0 : $package->wholePriceForDuration($duration),
+            'status' => 'pending',
+            'source' => $source,
+        ]);
+
+        return true;
+    }
+
     public function subjects(Package $package): array
     {
         $package->loadMissing('items.subject');
@@ -66,6 +95,7 @@ class PackageEnrollmentService
                 'user_id' => $request->user_id,
                 'subject_id' => $item['subject_id'],
                 'grade_id' => $item['grade_id'],
+                'source' => $request->source,
             ];
             $grants = LessonAccess::where($scope)->lockForUpdate()->get();
             if ($grants->contains(fn ($grant) => $grant->status === 'accepted'

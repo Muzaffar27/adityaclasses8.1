@@ -28,6 +28,8 @@ class PackageDurationTest extends TestCase
             '2026_03_24_163313_create_subjects_table.php',
             '2026_03_26_185603_create_lesson_access_table.php',
             '2026_06_04_000001_add_duration_price_and_expiry_to_lesson_access_table.php',
+            '2026_12_14_000001_add_classroom_lesson_access.php',
+            '2026_12_14_000003_add_lesson_request_origin.php',
             '2026_04_16_161656_create_package_table.php',
             '2026_04_16_161737_create_package_items_table.php',
             '2026_06_04_000002_add_duration_price_multipliers_to_packages_table.php',
@@ -67,6 +69,8 @@ class PackageDurationTest extends TestCase
             '2026_11_19_000002_add_subject_term_prices_to_package_items.php',
             '2026_11_29_000002_add_whole_package_pricing.php',
             '2026_11_29_000003_add_my_courses_package_display.php',
+            '2026_12_14_000002_add_classroom_package_requests.php',
+            '2026_12_14_000004_add_package_request_origin.php',
         ] as $migration) {
             (require database_path('migrations/'.$migration))->up();
         }

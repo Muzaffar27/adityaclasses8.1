@@ -6,6 +6,7 @@ use App\Http\Controllers\LessonController;
 use App\Http\Controllers\GradeController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\LessonAccessController;
+use App\Http\Controllers\ClassroomAccessController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\PackageController;
 use App\Http\Controllers\PackageAccessController;
@@ -174,11 +175,8 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::put('/lesson-progress/{lesson}', [LessonProgressController::class, 'update']);
 });
 
-//Lessons routes
-Route::get('/lessons', [LessonController::class, 'get']);
-Route::get('/lessons/all', [LessonController::class, 'all']);
-
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
+    Route::get('/lessons/all', [LessonController::class, 'all']);
     Route::post('/admin/lessons/rename-topic', [LessonController::class, 'renameTopic']);
     Route::post('/admin/lessons/move-topic', [LessonController::class, 'moveTopic']);
     Route::post('/admin/lessons/copy-topic', [LessonController::class, 'copyTopic']);
@@ -228,8 +226,18 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::post('/lesson-access/request', [LessonAccessController::class, 'request']);
     Route::post('/lesson-access/accept', [LessonAccessController::class, 'accept']);
     Route::post('/lesson-access/refuse', [LessonAccessController::class, 'refuse']);
+    Route::patch('/lesson-access/{access}/source', [LessonAccessController::class, 'move'])->whereNumber('access');
     Route::delete('/lesson-access/{id}', [LessonAccessController::class, 'destroy']);
     Route::get('/lesson-access/list_request', [LessonAccessController::class, 'listRequests']);
+    Route::get('/classroom-access/catalog', [ClassroomAccessController::class, 'catalog']);
+    Route::post('/classroom-access/request', [ClassroomAccessController::class, 'store']);
+    Route::get('/classroom-access/courses', [ClassroomAccessController::class, 'courses']);
+    Route::get('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'topics'])
+        ->whereNumber(['grade', 'subject']);
+    Route::post('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'release'])
+        ->whereNumber(['grade', 'subject']);
+    Route::put('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'updateVisibility'])
+        ->whereNumber(['grade', 'subject']);
     Route::post('/lesson-access/accept-multiple', [LessonAccessController::class, 'acceptMultiple']);
     Route::post('/lesson-access/refuse-multiple', [LessonAccessController::class, 'refuseMultiple']);
     // Route::get('/lesson-access/count', [LessonAccessController::class, 'count']);
@@ -239,6 +247,7 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::post('/package-access/request', [PackageAccessController::class, 'store']);
     Route::get('/package-access/requests', [PackageAccessController::class, 'index']);
     Route::put('/package-access/requests/{packageRequest}', [PackageAccessController::class, 'decide']);
+    Route::patch('/package-access/requests/{packageRequest}/source', [PackageAccessController::class, 'move'])->whereNumber('packageRequest');
 });
 
 //Package routes

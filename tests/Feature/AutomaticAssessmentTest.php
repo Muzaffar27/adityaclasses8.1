@@ -271,6 +271,9 @@ class AutomaticAssessmentTest extends TestCase
         $this->postJson('/api/test-papers/'.$first->id.'/start')->assertOk();
         $first->refresh()->update(['status' => 'submitted']);
         $this->getJson($url)->assertOk()->assertJsonPath('topics.B.status', 'done');
+        $this->getJson('/api/lessons?grade_id='.$this->grade.'&subject_id='.$this->subject)
+            ->assertOk()->assertJsonPath('paper_links.B.status', 'done')
+            ->assertJsonPath('paper_links.B.paper_id', $first->id)->assertJsonPath('paper_links.B.sequence', 1);
 
         foreach (['E', 'F'] as $topic) $this->complete($topic);
         QuestionReview::where('id', hash('sha256', 'A:0'))->update(['status' => 'approved']);

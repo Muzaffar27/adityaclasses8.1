@@ -6,6 +6,7 @@ use App\Models\LessonAccess;
 use App\Models\Package;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class LessonAccessController extends Controller
@@ -37,6 +38,7 @@ class LessonAccessController extends Controller
                     'user_id' => $userId,
                     'subject_id' => $accessRequest['subject_id'],
                     'grade_id' => $accessRequest['grade_id'],
+                    'source' => LessonAccess::STORE,
                 ]);
 
                 if ((clone $query)
@@ -54,6 +56,7 @@ class LessonAccessController extends Controller
                         'status' => 'pending',
                         'duration_months' => $accessRequest['duration_months'],
                         'requested_price' => $accessRequest['requested_price'],
+                        'submitted_source' => null,
                         'expires_at' => null,
                     ]);
                     continue;
@@ -63,6 +66,7 @@ class LessonAccessController extends Controller
                     'user_id' => $userId,
                     'subject_id' => $accessRequest['subject_id'],
                     'grade_id' => $accessRequest['grade_id'],
+                    'source' => LessonAccess::STORE,
                     'status' => 'pending',
                     'duration_months' => $accessRequest['duration_months'],
                     'requested_price' => $accessRequest['requested_price'],
@@ -75,22 +79,46 @@ class LessonAccessController extends Controller
         ]);
     }
 
+    public function move(Request $request, LessonAccess $access)
+    {
+        abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
+        $data = $request->validate(['source' => 'required|in:classroom,store']);
+
+        $updated = DB::transaction(function () use ($access, $data) {
+            User::query()->lockForUpdate()->findOrFail($access->user_id);
+            $access = LessonAccess::query()->lockForUpdate()->findOrFail($access->id);
+            abort_unless($access->status === 'pending', 409, 'Only pending requests can be moved.');
+
+            if ($access->source !== $data['source']) {
+                $conflict = LessonAccess::where([
+                    'user_id' => $access->user_id,
+                    'grade_id' => $access->grade_id,
+                    'subject_id' => $access->subject_id,
+                    'source' => $data['source'],
+                ])->where(function ($query) {
+                    $query->where('status', 'pending')->orWhere(fn ($active) => $active->active());
+                })->exists();
+                abort_if($conflict, 409, 'This account already has a pending request or active access for this subject in the destination queue.');
+
+                $access->update([
+                    'submitted_source' => $access->submitted_source ?? $access->source,
+                    'source' => $data['source'],
+                ]);
+            }
+
+            return $access->only('id', 'source', 'submitted_source');
+        }, 3);
+
+        return response()->json($updated);
+    }
+
     public function accept(Request $request)
     {
         abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
-        $access = LessonAccess::findOrFail($request->id);
-
-        LessonAccess::where([
-            'user_id' => $access->user_id,
-            'subject_id' => $access->subject_id,
-            'grade_id' => $access->grade_id,
-        ])->update([
-            'status' => 'accepted',
-            'duration_months' => $access->duration_months,
-            'requested_price' => $access->requested_price,
-            'expires_at' => now()->addMonths($access->duration_months),
-            'updated_at' => now()
-        ]);
+        $data = $request->validate(['id' => 'required|integer', 'source' => 'sometimes|required|in:classroom,store']);
+        DB::transaction(function () use ($data) {
+            $this->approve($this->lockRequests([$data['id']], $data['source'] ?? null)->first());
+        }, 3);
 
         return response()->json(['message' => 'Accepted']);
     }
@@ -98,33 +126,52 @@ class LessonAccessController extends Controller
     public function acceptMultiple(Request $request)
     {
         abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
-        LessonAccess::whereIn('id', $request->ids)
-            ->get()
-            ->each(function (LessonAccess $access) {
-                LessonAccess::where([
-                    'user_id' => $access->user_id,
-                    'subject_id' => $access->subject_id,
-                    'grade_id' => $access->grade_id,
-                ])->update([
-                    'status' => 'accepted',
-                    'duration_months' => $access->duration_months,
-                    'requested_price' => $access->requested_price,
-                    'expires_at' => now()->addMonths($access->duration_months),
-                    'updated_at' => now()
-                ]);
-            });
+        $data = $request->validate(['ids' => 'required|array|min:1', 'ids.*' => 'required|integer|distinct', 'source' => 'sometimes|required|in:classroom,store']);
+        DB::transaction(function () use ($data) {
+            $this->lockRequests($data['ids'], $data['source'] ?? null)->each(fn ($access) => $this->approve($access));
+        }, 3);
 
         return response()->json(['message' => 'Accepted']);
+    }
+
+    private function approve(LessonAccess $access): void
+    {
+        $query = $access->source === LessonAccess::CLASSROOM
+            ? LessonAccess::whereKey($access->id)->where('status', 'pending')
+            : LessonAccess::where([
+                'user_id' => $access->user_id,
+                'subject_id' => $access->subject_id,
+                'grade_id' => $access->grade_id,
+                'source' => LessonAccess::STORE,
+            ]);
+
+        $query->update([
+            'status' => 'accepted',
+            'duration_months' => $access->duration_months,
+            'requested_price' => $access->requested_price,
+            'expires_at' => now()->addMonths($access->duration_months),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function lockRequests(array $ids, ?string $source): Collection
+    {
+        $userIds = LessonAccess::whereIn('id', $ids)->pluck('user_id')->unique();
+        User::whereIn('id', $userIds)->orderBy('id')->lockForUpdate()->get(['id']);
+        $rows = LessonAccess::query()->orderBy('id')->lockForUpdate()->findOrFail($ids);
+        if ($source !== null) {
+            abort_if($rows->contains(fn ($row) => $row->source !== $source || $row->status !== 'pending'),
+                409, 'A request has moved or already been reviewed. Refresh the queue.');
+        }
+
+        return $rows;
     }
 
     public function refuseMultiple(Request $request)
     {
         abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
-        LessonAccess::whereIn('id', $request->ids)
-            ->update([
-                'status' => 'refused',
-                'updated_at' => now()
-            ]);
+        $data = $request->validate(['ids' => 'required|array|min:1', 'ids.*' => 'required|integer|distinct', 'source' => 'sometimes|required|in:classroom,store']);
+        $this->refuseRequests($data['ids'], $data['source'] ?? null);
 
         return response()->json(['message' => 'Refused']);
     }
@@ -132,14 +179,20 @@ class LessonAccessController extends Controller
     public function refuse(Request $request)
     {
         abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
-        DB::table('lesson_access')
-            ->where('id', $request->id)
-            ->update([
-                'status' => 'refused',
-                'updated_at' => now()
-            ]);
+        $data = $request->validate(['id' => 'required|integer', 'source' => 'sometimes|required|in:classroom,store']);
+        $this->refuseRequests([$data['id']], $data['source'] ?? null);
 
         return response()->json(['message' => 'Refused']);
+    }
+
+    private function refuseRequests(array $ids, ?string $source): void
+    {
+        DB::transaction(function () use ($ids, $source) {
+            $this->lockRequests($ids, $source);
+            LessonAccess::whereIn('id', $ids)
+                ->where(fn ($query) => $query->where('source', LessonAccess::STORE)->orWhere('status', 'pending'))
+                ->update(['status' => 'refused']);
+        }, 3);
     }
 
     public function destroy(Request $request, $id)
@@ -163,15 +216,19 @@ class LessonAccessController extends Controller
         return response()->noContent();
     }
 
-    public function listRequests()
+    public function listRequests(Request $request)
     {
-        return DB::table('lesson_access')
+        abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
+
+        $requests = DB::table('lesson_access')
             ->join('users', 'lesson_access.user_id', '=', 'users.id')
             ->join('subjects', 'lesson_access.subject_id', '=', 'subjects.id')
             ->join('grades', 'lesson_access.grade_id', '=', 'grades.id')
             ->select(
                 'lesson_access.id',
                 'lesson_access.status',
+                'lesson_access.source',
+                'lesson_access.submitted_source',
                 'lesson_access.duration_months',
                 'lesson_access.requested_price',
                 'lesson_access.expires_at',
@@ -187,6 +244,7 @@ class LessonAccessController extends Controller
                     ->whereColumn('accepted_access.user_id', 'lesson_access.user_id')
                     ->whereColumn('accepted_access.subject_id', 'lesson_access.subject_id')
                     ->whereColumn('accepted_access.grade_id', 'lesson_access.grade_id')
+                    ->whereColumn('accepted_access.source', 'lesson_access.source')
                     ->where('accepted_access.status', 'accepted')
                     ->where(function ($query) {
                         $query->whereNull('accepted_access.expires_at')
@@ -195,6 +253,8 @@ class LessonAccessController extends Controller
             })
             ->latest('lesson_access.created_at')
             ->get();
+
+        return response()->json($requests, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     private function normalizedAccessRequests(Request $request)

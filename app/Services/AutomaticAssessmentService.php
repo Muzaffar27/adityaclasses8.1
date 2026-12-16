@@ -94,12 +94,7 @@ class AutomaticAssessmentService
     {
         $this->ensureReady();
         abort_unless(in_array($learner->role, ['student', 'tutor', 'admin'], true) && $this->hasAccess($learner->id, $grade, $subject), 403);
-        $enrolment = StudentAssessmentEnrolment::where('student_id', $learner->id)->where('grade_id', $grade)->where('subject_id', $subject)->first();
-        $events = StudentTopicCompletion::where('enrolment_id', $enrolment?->id)->get()->keyBy('topic_key');
-        $batches = AutomaticAssessmentBatch::where('enrolment_id', $enrolment?->id)->get()->keyBy('id');
-        $originals = TestPaper::whereIn('id', $batches->pluck('paper_id')->filter())->get()->keyBy('id');
-        $papers = TestPaper::whereIn('batch_id', $originals->pluck('batch_id'))
-            ->whereNotIn('status', ['cancelled', 'generated'])->orderBy('version')->get()->keyBy('batch_id');
+        [$enrolment, $events, $batches, $links] = $this->paperContext($learner, $grade, $subject);
         $counts = $this->readiness->approvedCountsByTopic($grade, $subject, $this->usedQuestionIds($learner->id, $grade, $subject));
         $topics = [];
         foreach ($counts as $topic => $count) {
@@ -117,6 +112,26 @@ class AutomaticAssessmentService
                 if (++$queued === 3) break;
             }
         }
+        return ['topics' => (object) ($links + $topics), 'counted' => $queued, 'enabled' => $enrolment?->enabled ?? true];
+    }
+
+    // Load paper links without waiting for question bank readiness checks.
+    public function lessonPaperLinks(User $learner, int $grade, int $subject): array
+    {
+        if (!Schema::hasTable('student_assessment_enrolments')) return [];
+        return $this->paperContext($learner, $grade, $subject)[3];
+    }
+
+    private function paperContext(User $learner, int $grade, int $subject): array
+    {
+        $enrolment = StudentAssessmentEnrolment::where('student_id', $learner->id)->where('grade_id', $grade)->where('subject_id', $subject)->first();
+        if (!$enrolment) return [null, collect(), collect(), []];
+        $events = StudentTopicCompletion::where('enrolment_id', $enrolment->id)->get()->keyBy('topic_key');
+        $batches = AutomaticAssessmentBatch::where('enrolment_id', $enrolment->id)->get()->keyBy('id');
+        $originals = TestPaper::whereIn('id', $batches->pluck('paper_id')->filter())->get()->keyBy('id');
+        $papers = TestPaper::whereIn('batch_id', $originals->pluck('batch_id'))
+            ->whereNotIn('status', ['cancelled', 'generated'])->orderBy('version')->get()->keyBy('batch_id');
+        $topics = [];
         foreach ($events as $event) {
             $batch = $batches->get($event->automatic_batch_id ?? '');
             $original = $originals->get($batch?->paper_id ?? '');
@@ -129,7 +144,7 @@ class AutomaticAssessmentService
                 ];
             }
         }
-        return ['topics' => (object) $topics, 'counted' => $queued, 'enabled' => $enrolment?->enabled ?? true];
+        return [$enrolment, $events, $batches, $topics];
     }
 
     private function usedQuestionIds(int $student, int $grade, int $subject): array

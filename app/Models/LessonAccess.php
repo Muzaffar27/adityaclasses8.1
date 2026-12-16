@@ -7,6 +7,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class LessonAccess extends Model
 {
+    public const STORE = 'store';
+    public const CLASSROOM = 'classroom';
+
     protected $table = 'lesson_access';
 
     protected $fillable = [
@@ -17,12 +20,16 @@ class LessonAccess extends Model
         'duration_months',
         'requested_price',
         'expires_at',
+        'source',
+        'submitted_source',
     ];
 
     protected $attributes = [
         'status' => 'pending',
         'duration_months' => 3,
         'requested_price' => 0,
+        'source' => self::STORE,
+        'submitted_source' => null,
     ];
 
     protected $casts = [

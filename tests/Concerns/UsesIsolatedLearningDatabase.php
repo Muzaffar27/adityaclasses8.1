@@ -22,6 +22,8 @@ trait UsesIsolatedLearningDatabase
             '2026_03_24_163323_create_lessons_table.php',
             '2026_03_26_185603_create_lesson_access_table.php',
             '2026_06_04_000001_add_duration_price_and_expiry_to_lesson_access_table.php',
+            '2026_12_14_000001_add_classroom_lesson_access.php',
+            '2026_12_14_000003_add_lesson_request_origin.php',
             '2026_09_21_000001_create_student_profiles_table.php',
             '2026_09_26_000002_create_lesson_progress_table.php',
             '2026_10_01_000001_add_video_source_to_lesson_progress_table.php',

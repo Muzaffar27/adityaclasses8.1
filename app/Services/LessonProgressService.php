@@ -78,7 +78,7 @@ class LessonProgressService
             ->where('lesson_id', $lesson->id)->get());
     }
 
-    public function recentActivity(int $userId, Collection $accesses): array
+    public function recentActivity(int $userId, Collection $accesses, array $restricted = []): array
     {
         if ($accesses->isEmpty()) return [];
 
@@ -89,14 +89,8 @@ class LessonProgressService
 
         return LessonProgress::with(['lesson.grade:id,name', 'lesson.subject:id,name'])
             ->where('user_id', $userId)
-            ->whereHas('lesson', function ($query) use ($accesses) {
-                $query->where('is_active', true)->where(function ($pairs) use ($accesses) {
-                    foreach ($accesses as $access) {
-                        $pairs->orWhere(function ($pair) use ($access) {
-                            $pair->where('grade_id', $access->grade_id)->where('subject_id', $access->subject_id);
-                        });
-                    }
-                });
+            ->whereHas('lesson', function ($query) use ($accesses, $restricted) {
+                app(ClassroomTopicAccess::class)->limitToCourses($query->where('is_active', true), $accesses, $restricted);
             })
             ->orderByDesc('last_viewed_at')->orderByDesc('id')
             ->lazy(100)
