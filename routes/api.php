@@ -184,6 +184,12 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::post('/admin/lessons/delete-topic', [LessonController::class, 'deleteTopic']);
     Route::post('/admin/lessons/{lesson}/pdf', [LessonController::class, 'uploadPdf']);
     Route::get('/admin/lessons/{lesson}/question-bank', [\App\Http\Controllers\LessonQuestionBankController::class, 'show']);
+    Route::get('/admin/generation-report/lessons', [\App\Http\Controllers\TopicPracticeController::class, 'lessons']);
+    Route::match(['get','post'], '/admin/generation-report/{pool}', [\App\Http\Controllers\TopicPracticeController::class, 'review'])->where('pool', '[a-f0-9]{64}');
+    Route::get('/test-papers/practice/topics', [\App\Http\Controllers\TopicPracticeController::class, 'topics']);
+    Route::post('/test-papers/practice/{pool}/start', [\App\Http\Controllers\TopicPracticeController::class, 'start'])->where('pool', '[a-f0-9]{64}');
+    Route::put('/test-papers/practice/{id}', [\App\Http\Controllers\TopicPracticeController::class, 'save'])->whereUuid('id');
+    Route::get('/admin/generation-report', \App\Http\Controllers\GenerationReportController::class);
     Route::get('/admin/question-reviews', [\App\Http\Controllers\QuestionReviewController::class, 'index']);
     Route::get('/admin/question-reviews/counts', [\App\Http\Controllers\QuestionReviewController::class, 'counts']);
     Route::get('/admin/question-corrections', [\App\Http\Controllers\QuestionCorrectionController::class, 'index']);

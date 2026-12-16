@@ -3,46 +3,65 @@
         <div class="admin-layout">
             <nav class="admin-sidebar" aria-label="Tutor tools">
                 <p class="sidebar-title">Tutor tools</p>
-                <div class="mobile-navigation">
-                    <label for="tutor-section">Section</label>
-                    <select id="tutor-section" :value="activeSection" @change="openSection(sections.find(section => section.key === $event.target.value))">
-                        <option v-for="section in sections" :key="section.key" :value="section.key">{{ section.label }}</option>
-                    </select>
-                    <button type="button" class="mobile-review" @click="openView('questionReview')">Question Review <ReviewCount :count="reviewCount" :loading="countsLoading" :error="countsError" /></button>
-                    <button v-if="canReviewAnswers" type="button" class="mobile-review" :aria-current="selectedTool === 'answerReview' ? 'page' : undefined" @click="openView('answerReview')">Answer Approval</button>
-                </div>
-                <div v-for="section in sections" :key="section.key" class="tool-section">
-                    <button type="button" class="section-button" :class="{ active: activeSection === section.key }"
-                        :aria-expanded="section.tools ? activeSection === section.key : undefined"
-                        :aria-controls="section.tools ? `tools-${section.key}` : undefined"
-                        :aria-current="!section.tools && activeSection === section.key ? 'page' : undefined"
-                        @click="openSection(section)">
-                        <component :is="section.icon" class="tool-icon" aria-hidden="true" />
-                        <span class="tool-label">{{ section.label }}</span>
-                        <ReviewCount v-if="section.key === 'academics' && activeSection !== 'academics'" :count="reviewCount" :loading="countsLoading" :error="countsError" />
-                        <ChevronDownIcon v-if="section.tools" class="chevron" :class="{ expanded: activeSection === section.key }" aria-hidden="true" />
-                    </button>
-                    <div v-if="section.tools && activeSection === section.key" :id="`tools-${section.key}`" class="section-tools">
-                        <button v-for="tool in section.tools" :key="tool.key" type="button" class="tool-button"
-                            :class="{ active: selectedTool === tool.key }" :aria-current="selectedTool === tool.key ? 'page' : undefined" @click="openView(tool.key)">
-                            <span class="tool-label">{{ tool.label }}</span>
-                            <ReviewCount v-if="tool.key === 'questionReview'" :count="reviewCount" :loading="countsLoading" :error="countsError" />
+                <button class="menu-button" type="button" aria-controls="tool-menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+                    <component :is="currentTool?.icon" class="tool-icon" aria-hidden="true" />
+                    <span class="tool-label">{{ currentTool?.label }}</span>
+                    <ReviewCount v-if="!menuOpen" v-bind="badge" />
+                    <ChevronDownIcon class="chevron" aria-hidden="true" />
+                </button>
+                <div id="tool-menu" :class="{ open: menuOpen }">
+                    <template v-for="group in toolGroups" :key="group.id">
+                        <button v-if="group.id === 'more'" type="button" class="more-button" aria-controls="more"
+                            :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
+                            <Squares2X2Icon class="tool-icon" aria-hidden="true" />
+                            <span class="tool-label">More Tools</span>
+                            <ReviewCount v-if="!moreOpen && !pinned.includes('questionReview')" v-bind="badge" />
+                            <ChevronDownIcon class="chevron" aria-hidden="true" />
                         </button>
-                    </div>
+                        <div :id="group.id" v-show="group.id === 'shortcuts' || moreOpen">
+                            <p v-if="group.id === 'more'" class="hint">Tap a star to add a shortcut above.</p>
+                            <template v-for="section in group.sections" :key="section.id">
+                                <button v-if="section.label" class="section-button" type="button"
+                                    :aria-controls="'tools-' + section.id" :aria-expanded="expanded === section.id"
+                                    @click="expanded = expanded === section.id ? null : section.id">
+                                    <component :is="section.icon" class="tool-icon" aria-hidden="true" />
+                                    <span class="tool-label">{{ section.label }}</span>
+                                    <ReviewCount v-if="section.id === 'academics' && expanded !== section.id && !pinned.includes('questionReview')" v-bind="badge" />
+                                    <ChevronDownIcon class="chevron" aria-hidden="true" />
+                                </button>
+                                <div :id="'tools-' + section.id" :class="{ 'section-tools': section.label }" v-show="!section.label || expanded === section.id">
+                                    <div v-for="tool in section.items" :key="tool.key" class="tool-row" :class="{ active: selectedTool === tool.key }">
+                                        <button type="button" class="tool-button" :aria-current="selectedTool === tool.key ? 'page' : undefined" @click="chooseTool(tool.key)">
+                                            <component :is="tool.icon" class="tool-icon" aria-hidden="true" />
+                                            <span class="tool-label">{{ tool.label }}</span>
+                                            <ReviewCount v-if="tool.key === 'questionReview'" v-bind="badge" />
+                                        </button>
+                                        <button type="button" class="star" :data-shortcut="tool.key" :aria-label="shortcutLabel(tool)" :title="shortcutLabel(tool)" @click="toggleShortcut(tool)">
+                                            <StarIcon aria-hidden="true" :class="{ filled: pinned.includes(tool.key) }" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <p role="status" class="hint" v-if="saveError">Changes will only last until you leave this page.</p>
                 </div>
                 <div v-if="countsError" class="count-error" role="status">Review count unavailable. <button type="button" @click="loadReviewCount">Retry</button></div>
             </nav>
             <main class="admin-content">
-                <component :is="activeToolComponent" :key="currentView.name" v-bind="currentView.props" @navigate="handleNavigation" @review-counts="updateReviewCount" />
+                <component :is="activeToolComponent" :key="currentView.name" v-bind="activeToolProps" @navigate="handleNavigation" @review-counts="updateReviewCount" />
             </main>
         </div>
     </Layout>
 </template>
 <script setup>
-import { ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount, watch } from 'vue';
-import { ChevronDownIcon, AcademicCapIcon, UsersIcon, MegaphoneIcon, GlobeAltIcon } from '@heroicons/vue/24/outline';
+import { nextTick, ref, computed, defineAsyncComponent, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ChevronDownIcon, StarIcon, Squares2X2Icon, ClipboardDocumentListIcon, UsersIcon, KeyIcon,
+    BookOpenIcon, CubeIcon, ClipboardDocumentCheckIcon, CheckBadgeIcon, SparklesIcon,
+    AcademicCapIcon, GlobeAltIcon, MegaphoneIcon, ChatBubbleLeftEllipsisIcon, PhotoIcon, VideoCameraIcon, WindowIcon } from '@heroicons/vue/24/outline';
 import Layout from './common/Layout.vue';
 import ReviewCount from './tutor/ReviewCount.vue';
+import { useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import api from '../api';
 import { useQuestionReviewSaves } from '../composables/questionReviewSaves';
@@ -59,33 +78,121 @@ import HomeFooterEditor from './HomeFooterEditor.vue';
 import WhatsAppTest from './WhatsAppTest.vue';
 
 const QuestionReviewPanel = defineAsyncComponent(() => import('./tutor/QuestionReviewPanel.vue'));
+const GenerationPanel = defineAsyncComponent(() => import('./tutor/GenerationPanel.vue'));
 const RegistrationPanel = defineAsyncComponent(() => import('./tutor/RegistrationPanel.vue'));
 const auth = useAuthStore();
 const canReviewAnswers = computed(() => auth.isTutor || auth.isAdmin);
 const sections = computed(() => [
-    { key: 'students', label: 'Students', icon: UsersIcon, tools: [...((auth.isTutor || auth.isAdmin) ? [{ key: 'registrations', label: 'Registrations' }] : []), { key: 'students', label: 'Student list' }, { key: 'access', label: 'Access requests' }] },
-    { key: 'academics', label: 'Academics', icon: AcademicCapIcon, tools: [{ key: 'lessons', label: 'Lessons' }, { key: 'packageList', label: 'Packages' }, { key: 'questionReview', label: 'Question Review' }, ...(canReviewAnswers.value ? [{ key: 'answerReview', label: 'Answer Approval' }] : [])] },
-    { key: 'communication', label: 'Communication', icon: MegaphoneIcon, tools: [{ key: 'announcement', label: 'Announcements' }, { key: 'whatsapp', label: 'WhatsApp' }] },
-    { key: 'website', label: 'Website Content', icon: GlobeAltIcon, tools: [{ key: 'homeImages', label: 'Home images' }, { key: 'demoVideos', label: 'Demo videos' }, { key: 'footerContent', label: 'Footer content' }] }
+    {
+        id: 'students', label: 'Students', icon: UsersIcon,
+        items: [
+            ...(canReviewAnswers.value ? [{ key: 'registrations', label: 'Registrations', icon: ClipboardDocumentListIcon }] : []),
+            { key: 'students', label: 'Students', icon: UsersIcon },
+            { key: 'access', label: 'Access Requests', icon: KeyIcon },
+        ],
+    },
+    {
+        id: 'academics', label: 'Academics', icon: AcademicCapIcon,
+        items: [
+            { key: 'lessons', label: 'Lessons', icon: BookOpenIcon },
+            { key: 'packageList', label: 'Packages', icon: CubeIcon },
+            { key: 'questionReview', label: 'Question Review', icon: ClipboardDocumentCheckIcon },
+            ...(canReviewAnswers.value ? [
+                { key: 'answerReview', label: 'Answer Approval', icon: CheckBadgeIcon },
+                { key: 'generation', label: 'Generation', icon: SparklesIcon },
+            ] : []),
+        ],
+    },
+    {
+        id: 'communication', label: 'Communication', icon: MegaphoneIcon,
+        items: [
+            { key: 'announcement', label: 'Announcements', icon: MegaphoneIcon },
+            { key: 'whatsapp', label: 'WhatsApp', icon: ChatBubbleLeftEllipsisIcon },
+        ],
+    },
+    {
+        id: 'website', label: 'Website Content', icon: GlobeAltIcon,
+        items: [
+            { key: 'homeImages', label: 'Home Images', icon: PhotoIcon },
+            { key: 'demoVideos', label: 'Demo Videos', icon: VideoCameraIcon },
+            { key: 'footerContent', label: 'Footer Content', icon: WindowIcon },
+        ],
+    },
 ]);
-const currentView = ref({ name: auth.isTutor || auth.isAdmin ? 'registrations' : 'announcement', props: {} });
+const tools = computed(() => sections.value.flatMap(section => section.items));
+const expanded = ref(null);
+function sectionFor(key) {
+    return sections.value.find(section => section.items.some(item => item.key === key))?.id;
+}
+const route = useRoute();
+const initialTool = route.query.tool === 'students' ? 'students' : 'registrations';
+const currentView = ref({ name: auth.isTutor || auth.isAdmin ? initialTool : 'announcement', props: {} });
 const selectedTool = computed(() => ({ package: 'packageList', lessonList: 'lessons' })[currentView.value.name] || currentView.value.name);
-const activeSection = computed(() => sections.value.find(section => section.key === selectedTool.value || section.tools?.some(tool => tool.key === selectedTool.value))?.key);
-const toolMap = { registrations: RegistrationPanel, questionReview: QuestionReviewPanel, answerReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
+const currentTool = computed(() => tools.value.find(tool => tool.key === selectedTool.value));
+const menuOpen = ref(false), moreOpen = ref(false), saveError = ref(false);
+const pinned = ref([]);
+const storageKey = computed(() => auth.user?.id ? `tutor.shortcuts.v1.${auth.user.id}` : null);
+watch(storageKey, key => {
+    let saved;
+    try { saved = key && JSON.parse(localStorage.getItem(key)); } catch { saved = null; }
+    pinned.value = Array.isArray(saved) && saved.every(item => typeof item === 'string')
+        ? saved : ['registrations', 'students', 'access', 'lessons', 'packageList'];
+    moreOpen.value = !pinned.value.includes(selectedTool.value);
+    expanded.value = moreOpen.value ? sectionFor(selectedTool.value) : null;
+    saveError.value = false;
+}, { immediate: true });
+
+const toolGroups = computed(() => {
+    const available = new Map(tools.value.map(tool => [tool.key, tool]));
+    const shortcuts = [...new Set(pinned.value)].map(key => available.get(key)).filter(Boolean);
+    const other = sections.value.map(section => ({
+        ...section,
+        items: section.items.filter(tool => !pinned.value.includes(tool.key)),
+    })).filter(section => section.items.length);
+    const groups = [{ id: 'shortcuts', sections: [{ id: 'pinned', items: shortcuts }] }];
+    if (other.length) groups.push({ id: 'more', sections: other });
+    return groups;
+});
+function shortcutLabel(tool) {
+    return pinned.value.includes(tool.key) ? 'Remove ' + tool.label + ' from shortcuts' : 'Add ' + tool.label + ' to shortcuts';
+}
+async function toggleShortcut(tool) {
+    const removing = pinned.value.includes(tool.key);
+    pinned.value = removing ? pinned.value.filter(key => key !== tool.key) : [...pinned.value, tool.key];
+    if (removing) {
+        if (tool.key === selectedTool.value || !pinned.value.length) moreOpen.value = true;
+        expanded.value = sectionFor(tool.key);
+    }
+    try {
+        if (storageKey.value) localStorage.setItem(storageKey.value, JSON.stringify(pinned.value));
+        saveError.value = !storageKey.value;
+    } catch { saveError.value = true; }
+    await nextTick();
+    const star = document.querySelector(`[data-shortcut="${tool.key}"]`);
+    const target = star?.offsetWidth ? star : document.querySelector('.admin-sidebar .more-button');
+    target?.focus({ preventScroll: true });
+}
+const toolMap = { generation: GenerationPanel, registrations: RegistrationPanel, questionReview: QuestionReviewPanel, answerReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
 const activeToolComponent = computed(() => toolMap[currentView.value.name]);
-function openSection(section) {
-    if (activeSection.value !== section.key) openView(section.tools?.[0].key || section.key);
+const activeToolProps = computed(() => currentView.value.name === 'students'
+    ? { ...currentView.value.props, embedded: true }
+    : currentView.value.props);
+function chooseTool(key) {
+    menuOpen.value = false;
+    if (pinned.value.includes(key)) moreOpen.value = false;
+    openView(key);
 }
 function openView(name) {
     if (name === currentView.value.name) return;
     if (currentView.value.name === 'questionReview') loadReviewCount();
-    currentView.value = { name, props: name === 'students' ? { embedded: true } : name === 'answerReview' ? { answerMode: true } : {} };
+    currentView.value = { name, props: name === 'answerReview' ? { answerMode: true } : {} };
 }
 function handleNavigation(event) {
     if (!toolMap[event.name]) return;
     currentView.value = { name: event.name, props: event.props || {} };
 }
 const reviewCount = ref(null), countsLoading = ref(false), countsError = ref(false);
+const badge = computed(() => ({ count: reviewCount.value, loading: countsLoading.value, error: countsError.value }));
 let countSerial = 0, disposed = false, lastCountAt = 0, countRefresh;
 function updateReviewCount(counts) {
     if (!counts) { loadReviewCount(); return; }
@@ -117,22 +224,31 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(countRefresh); window.remo
 </script>
 <style scoped>
 .admin-layout { display:flex; align-items:flex-start; gap:20px; }
-.admin-sidebar { box-sizing:border-box; width:240px; flex-shrink:0; padding:12px; border:1px solid var(--app-border); border-radius:var(--app-radius); background:var(--app-glass); }
+.admin-sidebar { box-sizing:border-box; width:254px; flex-shrink:0; padding:12px; border:1px solid var(--app-border); border-radius:var(--app-radius); background:var(--app-glass); }
 .sidebar-title { margin:4px 10px 12px; font-size:.7rem; text-transform:uppercase; letter-spacing:.12em; color:var(--app-muted); }
-.tool-section + .tool-section { margin-top:5px; }
-.section-button,.tool-button { display:flex; align-items:center; gap:9px; width:100%; min-height:44px; padding:10px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--app-text,#fff); text-align:left; font:inherit; font-size:.82rem; cursor:pointer; }
-.section-button { font-weight:600; }
-.section-button.active { background:rgba(99,102,241,.12); }
-.tool-button.active { background:rgba(99,102,241,.2); border-color:rgba(129,140,248,.4); color:#c7d2fe; }
-.section-button:hover,.tool-button:hover { background:rgba(99,102,241,.12); }
+/* The star is a separate action so changing shortcuts never switches the workspace. */
+.tool-row,.more-button,.menu-button { display:flex; align-items:center; border-radius:10px; }
+.tool-row.active { background:rgba(99,102,241,.2); box-shadow:inset 0 0 0 1px rgba(129,140,248,.4); }
+.admin-sidebar button { cursor:pointer; }
+.section-button,.tool-button,.star,.more-button,.menu-button { display:flex; align-items:center; gap:9px; min-width:0; min-height:44px; padding:0 9px; border:0; border-radius:10px; background:transparent; color:var(--app-text,#fff); text-align:left; font:inherit; font-size:.82rem; }
+.tool-button { flex:1; padding-right:0; }
+.more-button,.menu-button { width:100%; font-weight:600; background:rgba(99,102,241,.09); }
+.more-button { margin-top:6px; }
+.menu-button { display:none; }
+.section-button { width:100%; font-weight:600; color:#c7d2fe; }
+.section-button[aria-expanded=true] { background:rgba(99,102,241,.1); }
+.section-tools { margin:3px 0 6px 18px; padding-left:6px; border-left:1px solid rgba(165,180,252,.32); }
+.section-tools .tool-button { padding-left:6px; gap:6px; font-size:.78rem; }
+.section-tools .tool-icon { width:16px; height:16px; }
+.section-button:hover,.tool-button:hover,.more-button:hover,.star:hover { background:rgba(99,102,241,.14); }
 button:focus-visible { outline:2px solid #a5b4fc; outline-offset:2px; }
 .tool-icon { width:19px; height:19px; flex-shrink:0; color:#a5b4fc; }
 .tool-label { flex:1; min-width:0; overflow-wrap:anywhere; }
-.chevron { width:14px; height:14px; flex-shrink:0; transform:rotate(-90deg); }
-.chevron.expanded { transform:none; }
-.section-tools { margin:5px 0 8px 18px; padding-left:8px; border-left:1px solid var(--app-border); }
-.tool-button { font-size:.78rem; }
-.mobile-navigation { display:none; }
+.star { flex:0 0 40px; justify-content:center; color:var(--app-muted); }
+.star svg,.chevron { width:17px; height:17px; }
+.filled { fill:currentColor; color:#facc66; }
+[aria-expanded=true] .chevron { transform:rotate(180deg); }
+.hint { margin:10px 9px 4px; font-size:.74rem; color:var(--app-muted); }
 .admin-content { flex:1; min-width:0; width:100%; }
 .count-error { margin:12px 6px 2px; font-size:.72rem; color:var(--app-muted); }
 .count-error button { margin-left:5px; background:transparent; border:0; color:#c7d2fe; text-decoration:underline; cursor:pointer; }
@@ -140,13 +256,8 @@ button:focus-visible { outline:2px solid #a5b4fc; outline-offset:2px; }
 @media(max-width:768px) {
     .admin-layout { flex-direction:column; gap:14px; }
     .admin-sidebar { width:100%; }
-    .section-button { display:none; }
-    .mobile-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-    .mobile-navigation label { font-size:.75rem; color:var(--app-muted); }
-    .mobile-navigation select { box-sizing:border-box; flex:1; min-width:0; min-height:44px; max-width:100%; padding:8px; border:1px solid var(--app-border); border-radius:8px; background:var(--app-panel,#172033); color:var(--app-text,#fff); font:inherit; font-size:.85rem; }
-    .mobile-review { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:44px; border:0; border-radius:8px; padding:8px; color:var(--app-text,#fff); background:rgba(99,102,241,.1); font:inherit; font-size:.8rem; cursor:pointer; }
-    .section-tools { display:flex; flex-wrap:wrap; gap:4px; margin:8px 0 0; padding:0; border:0; }
-    .tool-button { width:auto; flex:1 1 auto; }
-    .tool-section + .tool-section { margin:0; }
+    .menu-button { display:flex; }
+    #tool-menu:not(.open) { display:none; }
+    .star { flex-basis:44px; }
 }
 </style>

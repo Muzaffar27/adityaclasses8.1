@@ -27,37 +27,43 @@
             <button v-else type="button" :disabled="recoveryChecking" @click="checkRecovery">{{ recoveryChecking ? 'Checking…' : 'Check progress' }}</button>
             <button v-if="!['pending', 'processing'].includes(recovery.status)" type="button" @click="recovery = null">Dismiss</button>
         </section>
-        <section v-if="showStarterTiles" aria-label="Starter bank lessons">
+        <PracticeReview v-if="showStarterTiles && generatedTopic" :topic="generatedTopic"
+            @back="closeGenerated" @changed="loadGenerated" />
+        <section v-else-if="showStarterTiles" :aria-label="generated ? 'Generated topics' : 'Starter bank lessons'">
             <div class="filters starter-filters">
                 <label>Grade<select v-model="grade" aria-label="Grade" @change="changeStarterGrade"><option value="">All grades</option><option v-for="g in grades" :key="g.id" :value="g.id">{{ g.name }}</option></select></label>
                 <label>Subject<select v-model="subject" aria-label="Subject" @change="changeFilters"><option value="">All subjects</option><option v-for="s in starterSubjects" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
                 <label>Topic<select :value="activeTopicKey" aria-label="Topic" @change="selectTopic(visibleTopics.find(item => item.key === $event.target.value))"><option value="">All topics</option><option v-for="item in visibleTopics" :key="item.key" :value="item.key">{{ item.topic.replace(/^\d+\.\s*/, '') }}</option></select></label>
                 <label>Question status
-                    <select v-model="tileFilter" aria-label="Question status">
+                    <select v-model="tileFilter" aria-label="Question status" @focus="!generatedCounts && loadGenerated()">
                         <option value="">All statuses</option>
                         <option value="red">Issues</option>
                         <option value="amber">Pending</option>
+                        <option value="generated">Generated</option>
                         <option value="green">Approved</option>
                         <option value="black">No PDF</option>
                     </select>
                 </label>
             </div>
-            <p v-if="loading && !starterLessons.length" role="status">Loading lessons…</p>
+            <p v-if="generated && generatedError" role="alert">Could not load generated questions. <button @click="loadGenerated">Retry</button></p>
+            <p v-else-if="generated && generatedLoading && !generatedCounts" role="status">Loading generated topics…</p>
+            <p v-else-if="loading && !starterLessons.length" role="status">Loading lessons…</p>
             <div v-else-if="starterLessons.length" class="lesson-tiles">
                 <button v-for="item in starterLessons" :key="item.id" type="button" class="card glass-card lesson-tile"
                     :class="{
+                        'generated-tile': generated,
                         'target-met': tileColour(item) === 'green',
                         'needs-validation': tileColour(item) === 'amber',
                         'no-upload': tileColour(item) === 'black',
                     }"
-                    :data-lesson-id="item.id" :disabled="loading || !hasQuestionUpload(item)"
+                    :data-lesson-id="generated ? undefined : item.id" :data-pool="generated ? item.id : undefined" :disabled="loading || (!generated && !hasQuestionUpload(item))"
                     :aria-label="`${item.title}, ${tileDescription(item)}`"
-                    @click="openStarterLesson(item)">
+                    @click="generated ? openGenerated(item) : openStarterLesson(item)">
                     <strong>{{ item.title }}</strong>
                     <span class="tag" aria-hidden="true">{{ tileCount(item) }}</span>
                 </button>
             </div>
-            <p v-else-if="!error" class="empty">No lessons match these filters.</p>
+            <p v-else-if="!error" class="empty">{{ generated ? 'No generated topics match these filters.' : 'No lessons match these filters.' }}</p>
         </section>
         <section v-if="showStarterLesson && selectedLesson" class="notice" aria-label="Starter lesson progress">
             <strong>{{ selectedLesson.title }} · {{ lessonFull ? selectedLesson.starter_approved : selectedLesson.starter_available }} / {{ starterTarget }} {{ lessonFull ? 'questions approved' : 'questions available' }}</strong>
@@ -213,6 +219,7 @@ import api from '../../api';
 import QuestionReviewSaveStatus from './QuestionReviewSaveStatus.vue';
 import { useQuestionReviewSaves } from '../../composables/questionReviewSaves';
 import { prefetchAnswer, useAnswerApprovalQueue } from '../../composables/answerReview';
+const PracticeReview = defineAsyncComponent(() => import('./PracticeReview.vue'));
 const props = defineProps({ answerMode: Boolean });
 const emit = defineEmits(['review-counts']);
 const reviewSaves = useQuestionReviewSaves();
@@ -263,6 +270,33 @@ const diagramsReady = ref(false);
 const items = ref([]), counts = ref({}), grades = ref([]), subjects = ref([]), lessons = ref([]);
 const grade = ref(''), subject = ref(''), lesson = ref(''), status = ref(props.answerMode ? 'approved' : 'pending');
 const tileFilter = ref('amber');
+const generated = computed(() => tileFilter.value === 'generated');
+const generatedCounts = ref(null), generatedTopic = ref(null);
+const generatedError = ref(false), generatedLoading = ref(false);
+async function loadGenerated() {
+    if (generatedLoading.value) return;
+    generatedLoading.value = true;
+    generatedError.value = false;
+    try {
+        const { data } = await api.get('/admin/generation-report/lessons', { timeout: 60000, background: true });
+        generatedCounts.value = data.lessons;
+    } catch { generatedError.value = true; }
+    finally { generatedLoading.value = false; }
+}
+watch(generated, async enabled => {
+    if (!enabled) return;
+    if (!generatedCounts.value && !generatedLoading.value) await loadGenerated();
+    if (generatedCounts.value && topic.value && !generatedTopics.value.some(group => group.topic === topic.value)) topic.value = '';
+});
+function openGenerated(item) {
+    generatedTopic.value = item;
+}
+async function closeGenerated() {
+    const id = generatedTopic.value.id;
+    generatedTopic.value = null;
+    await nextTick();
+    document.querySelector('.generated-tile[data-pool="' + id + '"]')?.focus();
+}
 const reviewScope = ref(props.answerMode ? 'all' : 'starter'), reviewSelection = ref(null), topic = ref('');
 const starterLessonOpen = ref(false);
 const lessonEditor = ref(null), lessonSources = ref([]), suggestedPage = ref(null), recoveryCandidates = ref([]);
@@ -272,16 +306,19 @@ const showStarterLesson = computed(() => status.value === 'pending' && reviewSco
 const starterTarget = computed(() => reviewSelection.value?.target_per_topic || 5);
 const hasQuestionUpload = item => item.has_question_pdf || item.has_question_pdf_2;
 function tileColour(item) {
+    if (generated.value) return 'generated';
     if (!hasQuestionUpload(item)) return 'black';
     if (item.starter_available < starterTarget.value) return 'red';
     return item.starter_approved >= starterTarget.value ? 'green' : 'amber';
 }
 function tileCount(item) {
+    if (generated.value) return item.pending;
     const colour = tileColour(item);
     if (colour === 'black') return '×';
     return colour === 'amber' ? starterTarget.value - item.starter_approved : item.starter_available;
 }
 function tileDescription(item) {
+    if (generated.value) return tileCount(item) + ' generated questions pending';
     const colour = tileColour(item);
     if (colour === 'black') return 'no question PDF uploaded';
     if (colour === 'amber') return `${tileCount(item)} left to approve`;
@@ -334,6 +371,7 @@ function selectStatus(value) {
     status.value = value; page.value = 1; filterDialog.value?.close(); load();
 }
 function openVerified() {
+    generatedTopic.value = null;
     reviewScope.value = 'all';
     starterLessonOpen.value = false;
     lessonEditor.value = null;
@@ -370,15 +408,40 @@ const starterSubjects = computed(() => {
         .map(item => Number(item.subject_id)));
     return subjects.value.filter(item => subjectIds.has(Number(item.id)));
 });
-const starterLessons = computed(() => visibleLessons.value
-    .filter(item => Number.isInteger(item.starter_available) && (!topic.value || item.topic === topic.value)
-        && (!tileFilter.value || tileColour(item) === tileFilter.value))
+// Pool IDs encode the source grade, subject and topic. A topic can span multiple lessons.
+const generatedTopics = computed(() => {
+    const groups = new Map();
+    for (const item of visibleLessons.value) {
+        const counts = generatedCounts.value?.[item.id];
+        if (!counts || !item.topic) continue;
+        if (!groups.has(counts.pool)) {
+            const course = [grades.value.find(g => Number(g.id) === Number(item.grade_id))?.name,
+                subjects.value.find(s => Number(s.id) === Number(item.subject_id))?.name].filter(Boolean).join(' · ');
+            const name = item.topic.replace(/^\d+\.\s*/, '');
+            groups.set(counts.pool, {
+                id: counts.pool, course, topic: item.topic, pending: 0, lessons: {},
+                grade_id: Number(item.grade_id), subject_id: Number(item.subject_id),
+                title: grade.value && subject.value ? name : [course, name].filter(Boolean).join(' · '),
+            });
+        }
+        const group = groups.get(counts.pool);
+        group.lessons[item.id] = item.title;
+        group.pending += counts.pending;
+    }
+    return [...groups.values()].sort((a,b) => a.topic.localeCompare(b.topic, undefined, { numeric: true }));
+});
+const starterLessons = computed(() => generated.value
+    ? generatedTopics.value.filter(item => !topic.value || item.topic === topic.value)
+    : visibleLessons.value.filter(item => (!topic.value || item.topic === topic.value)
+        && Number.isInteger(item.starter_available) && (!tileFilter.value || tileColour(item) === tileFilter.value))
     .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })));
 const selectedLesson = computed(() => lessons.value.find(item => Number(item.id) === Number(lesson.value)));
 const lessonFull = computed(() => selectedLesson.value?.starter_available >= starterTarget.value);
 const lessonComplete = computed(() => selectedLesson.value?.starter_approved >= starterTarget.value);
 const useLessonReview = computed(() => Boolean(question.value) && (lessonFull.value || question.value.status === 'needs_correction'));
-const visibleTopics = computed(() => (reviewSelection.value?.topics || []).filter(item => (!grade.value || item.grade_id === Number(grade.value))
+const visibleTopics = computed(() => (reviewSelection.value?.topics || []).filter(item =>
+    (!generated.value || !showStarterTiles.value || generatedTopics.value.some(group =>
+        group.grade_id === Number(item.grade_id) && group.subject_id === Number(item.subject_id) && group.topic === item.topic)) && (!grade.value || item.grade_id === Number(grade.value))
     && (!subject.value || item.subject_id === Number(subject.value)) && (!props.answerMode || item.topic.trim() !== '')));
 const activeTopicKey = computed(() => topic.value ? visibleTopics.value.find(item => item.topic === topic.value)?.key || '' : '');
 const selectionSummary = computed(() => [grades.value.find(g => Number(g.id) === Number(grade.value))?.name, subjects.value.find(s => Number(s.id) === Number(subject.value))?.name, topic.value?.replace(/^\d+\.\s*/, '') || 'All topics', lessons.value.find(l => Number(l.id) === Number(lesson.value))?.title].filter(Boolean).join(' / '));
@@ -726,6 +789,7 @@ onBeforeUnmount(() => { loadSerial++; clearInterval(poll); closeSource(); });
 
 .review-panel { min-width:0; color:var(--app-text); }
 .review-header { align-items:center; }
+.lesson-tile.card.glass-card.generated-tile { --lesson-tone:#fb923c; }
 .filters select { box-sizing:border-box; max-width:100%; min-height:44px; }
 .coverage-intro { margin:6px 0; font-size:.85rem; color:var(--app-muted); }
 .question-card.coverage-card { padding:0; border:0; background:none; }
@@ -749,7 +813,7 @@ onBeforeUnmount(() => { loadSerial++; clearInterval(poll); closeSource(); });
 .course-details > div,.lesson-details > div { display:flex; gap:6px; min-width:0; }
 .question-placement dt { color:var(--app-muted); flex-shrink:0; }.question-placement dd { margin:0; overflow-wrap:anywhere; min-width:0; }
 .lesson-details { margin-top:6px; }.lesson-details + .lesson-details { border-top:1px solid var(--app-border); margin-top:8px; padding-top:8px; }
-.review-header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; }
+.review-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; }
 .review-header h2 { font-size:1.4rem; margin:0 0 4px; }.review-header p { margin:0; line-height:1.45; }.review-header > div > p:last-child { font-size:.9rem; }.eyebrow { color:var(--app-accent); font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; }
 summary { cursor:pointer; min-height:36px; padding:6px 0; line-height:1.5; font-size:.9rem; overflow-wrap:anywhere; }summary span { color:var(--app-muted); font-size:.8rem; margin-left:6px; }summary:focus-visible { outline:3px solid var(--app-accent); outline-offset:2px; }
 button,select,textarea { font:inherit; }button { cursor:pointer; border:1px solid var(--app-border); border-radius:10px; padding:10px 15px; background:var(--app-panel); color:var(--app-text); }button:disabled { cursor:wait; opacity:.55; }button:focus-visible,select:focus-visible,textarea:focus-visible { outline:3px solid var(--app-accent); outline-offset:2px; }

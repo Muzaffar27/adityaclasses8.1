@@ -94,6 +94,119 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson('/api/admin/question-answer-keys/'.$key['id'].'/approve', ['question_content_hash' => $key['question_content_hash']])->assertOk()->assertJsonPath('status', 'approved');
     }
 
+    public function test_private_variations_and_student_topic_practice_are_separate_from_assigned_tests(): void
+    {
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $this->approve($this->draft());
+        $pool = collect($this->getJson('/api/admin/generation-report')->json('rows'))->firstWhere('rule', 'fractions')['pools'][0];
+        $review = '/api/admin/generation-report/'.$pool;
+        $practice = '/api/test-papers/practice';
+        $start = "$practice/$pool/start";
+        $tiles = $this->getJson('/api/admin/generation-report/lessons')->assertOk()->json('lessons');
+        $this->assertSame([['pool'=>$pool,'pending'=>30,'approved'=>0]], array_values($tiles));
+        $drafts = $this->getJson($review)->assertOk()->assertJsonCount(30, 'rows')->json('rows');
+        $this->postJson($start)->assertForbidden();
+        Sanctum::actingAs($this->student);
+        $this->getJson($review)->assertForbidden();
+        $this->getJson('/api/admin/generation-report/lessons')->assertForbidden();
+        $this->getJson("$practice/topics")->assertJsonCount(0, 'topics');
+        $this->postJson($start)->assertForbidden();
+        Sanctum::actingAs($this->tutor);
+        $this->postJson($review, ['ids'=>[$drafts[0]['id']], 'decision'=>'rejected'])->assertOk();
+        $this->postJson($review, ['ids'=>[$drafts[0]['id']], 'decision'=>'approved'])->assertConflict();
+        $ids = collect($this->getJson($review)->json('rows'))->where('status','pending')->pluck('id')->all();
+        $this->assertCount(30, array_unique($ids));
+        $this->assertNotContains($drafts[0]['id'], $ids);
+        $this->postJson($review, ['ids'=>array_slice($ids, 0, 5), 'decision'=>'approved'])->assertOk();
+        Sanctum::actingAs($this->student);
+        $this->getJson("$practice/topics")->assertOk()->assertJsonCount(1, 'topics')
+            ->assertJsonPath('topics.0.size', 5)->assertJsonPath('topics.0.resume', false)
+            ->assertJsonMissingPath('topics.0.items');
+        $test = $this->postJson($start)->assertOk()->assertJsonCount(5, 'questions')->assertJsonMissingPath('questions.0.answer')->json();
+        $url = "$practice/".$test['id'];
+        Sanctum::actingAs($this->tutor);
+        $this->postJson($review, ['ids'=>array_slice($ids, 5), 'decision'=>'approved'])->assertOk();
+        Sanctum::actingAs($this->student);
+        $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 5)->assertJsonPath('topics.0.resume', true);
+        $this->postJson($start)->assertJsonPath('id',$test['id']);
+        $body = ['answers'=>$test['answers'], 'revision'=>0, 'submit'=>true];
+        $this->putJson($url,$body)->assertUnprocessable();
+        $body['submit'] = false;
+        $body['answers'][0]['answer'] = '0';
+        $this->putJson($url,$body)->assertOk()->assertJsonPath('revision',1);
+        $this->putJson($url,$body)->assertConflict();
+        $this->postJson($start)->assertJsonPath('answers.0.answer','0');
+        Sanctum::actingAs(User::factory()->create(['role'=>'student']));
+        $this->putJson($url,$body)->assertNotFound();
+        $this->postJson($start)->assertForbidden();
+        Sanctum::actingAs($this->student);
+        $body['revision'] = 1;
+        $body['submit'] = true;
+        foreach ($test['questions'] as $i => $q) {
+            if ($i) $body['answers'][$i]['answer'] = app(ExactMathAnswerService::class)->suggest($q)['answer']['final_answer'];
+        }
+        $this->putJson($url,$body)->assertOk()->assertJsonPath('results.0.correct',false)
+            ->assertJsonPath('results.1.correct',true)->assertJsonMissingPath('results.1.working');
+        $seen = $test['questions'];
+        $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 10)->assertJsonPath('topics.0.resume', false);
+        foreach ([10, 10, 5] as $unseen) {
+            $next = $this->postJson($start)->assertOk()->assertJsonCount(10, 'questions')->assertJsonCount(10, 'answers')->json();
+            foreach (array_slice($next['questions'], 0, $unseen) as $question) {
+                $this->assertNotContains($question, $seen);
+                $seen[] = $question;
+            }
+            $this->putJson("$practice/".$next['id'], ['revision'=>0, 'submit'=>true,
+                'answers'=>array_fill(0, 5, ['answer'=>'0','working'=>''])])->assertUnprocessable();
+            $this->putJson("$practice/".$next['id'], ['revision'=>0, 'submit'=>true,
+                'answers'=>array_fill(0, 10, ['answer'=>'0','working'=>''])])->assertOk()->assertJsonCount(10, 'results');
+        }
+        $this->assertSame(15, QuestionReview::count());
+        $this->assertSame(0, TestPaper::count());
+        Sanctum::actingAs($this->tutor);
+        $tiles = $this->getJson('/api/admin/generation-report/lessons')->assertOk()->json('lessons');
+        $this->assertSame([['pool'=>$pool,'pending'=>0,'approved'=>30]], array_values($tiles));
+        foreach ([$this->tutor, User::factory()->create(['role'=>'admin'])] as $staff) {
+            Sanctum::actingAs($staff);
+            $this->getJson("$practice/topics")->assertOk()->assertJsonPath('topics.0.size', 10);
+            $staffTest = $this->postJson($start)->assertOk()->assertJsonCount(10, 'questions')->json();
+            $this->putJson($url, $body)->assertNotFound();
+            $this->putJson("$practice/".$staffTest['id'], ['revision'=>0, 'submit'=>true,
+                'answers'=>array_fill(0, 10, ['answer'=>'0','working'=>''])])->assertOk()->assertJsonCount(10, 'results');
+        }
+        Sanctum::actingAs($this->student);
+        QuestionAnswerKey::query()->update(['status'=>'revoked']);
+        $this->getJson("$practice/topics")->assertJsonCount(0,'topics');
+    }
+
+    public function test_generation_report_rechecks_approved_keys_without_saving_samples(): void
+    {
+        $url = '/api/admin/generation-report';
+        $this->getJson($url)->assertOk()->assertJsonCount(15, 'rows')->assertJsonPath('rows.0.status', 'waiting');
+        $this->approve($this->draft());
+        $rows = $this->getJson($url)->assertOk()->json('rows');
+        $fraction = collect($rows)->firstWhere('rule', 'fractions');
+        $this->assertSame('ready', $fraction['status']);
+        $this->assertCount(3, $fraction['samples']);
+        $this->assertSame('5/8', $fraction['samples'][0]['answer']);
+        $this->assertSame(15, QuestionReview::count());
+        $this->assertSame(1, QuestionAnswerKey::count());
+        $this->assertSame(0, TestPaper::count());
+        Sanctum::actingAs($this->student);
+        $this->getJson($url)->assertForbidden();
+    }
+
+    public function test_generation_report_distinguishes_missing_rules_and_conflicting_keys(): void
+    {
+        $report = app(\App\Services\GenerationReport::class);
+        $hcf = ['instructions' => 'Find the HCF of the following', 'text' => '8 and 12'];
+        $this->assertSame('review', $report->inspect($hcf, ['final_answer' => '6'])['status']);
+        $this->assertSame('8', $report->inspect($hcf, ['final_answer' => '4'])['samples'][0]['answer']);
+        $lcm = ['instructions' => 'Find the LCM of the following', 'text' => '8 and 12'];
+        $this->assertSame('48', $report->inspect($lcm, ['final_answer' => '24'])['samples'][0]['answer']);
+        $this->assertSame('missing', $report->inspect(['text' => 'Solve x + 2 = 5'], ['final_answer' => '3'])['status']);
+        $this->assertSame('waiting', $report->inspect($hcf, null)['status']);
+    }
+
     public function test_generation_is_a_reusable_unapproved_one_mark_draft(): void
     {
         $url = '/api/admin/question-answer-keys/questions/'.$this->question.'/generate';

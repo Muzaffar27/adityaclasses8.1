@@ -33,6 +33,7 @@
                 <p class="has-text-grey-light is-size-7">Try a different topic or subtopic.</p>
             </div>
 
+            <button v-if="practiceFailed" class="button is-small mb-2" @click="loadPractice">Retry loading practice tests</button>
             <div v-for="group in paginatedTopics" :key="group.topic">
 
                 <div class="glass-card topic-header p-4 mb-2 clickable-card"
@@ -50,11 +51,23 @@
                                 <router-link v-if="group.paperStatus.paper_id" class="topic-paper-chip"
                                     :to="{ name: 'testPaper', params: { paper: group.paperStatus.paper_id } }" @click.stop>
                                     <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
+                                    <ArrowRightIcon aria-hidden="true" />
                                 </router-link>
                                 <span v-else class="topic-paper-chip" :data-status="group.paperStatus.status">
                                     <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
                                 </span>
                             </template>
+                            <router-link v-if="group.practice" class="topic-practice"
+                                :to="{ name: 'topicPractice', query: { pool: group.practice.id } }" @click.stop>
+                                <PencilSquareIcon aria-hidden="true" />
+                                {{ group.practice.resume ? 'Resume' : 'Start' }} practice test
+                                <span>{{ group.practice.size }} questions</span>
+                            </router-link>
+                            <button v-else type="button" class="topic-practice" disabled>
+                                <PencilSquareIcon aria-hidden="true" />
+                                Start practice test
+                                <span>{{ practiceUnavailable }}</span>
+                            </button>
                         </div>
 
                         <div class="header-arrow">
@@ -315,6 +328,8 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import api from "../api";
 import { useRoute } from "vue-router";
+import { useAuthStore } from "../stores/auth";
+import { PencilSquareIcon, ArrowRightIcon } from '@heroicons/vue/24/outline';
 import Layout from "./common/Layout.vue";
 import LessonPdfResources from "./LessonPdfResources.vue";
 import LessonProgressStatus from "./Lesson/LessonProgressStatus.vue";
@@ -327,6 +342,28 @@ import { PlayIcon, LockClosedIcon, ChevronRightIcon, CheckCircleIcon, XMarkIcon,
 const route = useRoute();
 const subjectId = route.params.subjectId;
 const gradeId = route.params.gradeId;
+const auth = useAuthStore();
+const canPractise = computed(() => hasAccess.value || ['tutor', 'admin'].includes(auth.user?.role));
+const practiceTopics = ref(null);
+const practiceFailed = ref(false);
+const practiceUnavailable = computed(() => {
+    if (!canPractise.value) return 'Locked';
+    if (practiceFailed.value) return 'Unavailable';
+    return practiceTopics.value ? 'Not enough questions' : 'Checking…';
+});
+
+async function loadPractice() {
+    if (!canPractise.value) return;
+    practiceFailed.value = false;
+    try {
+        const { data } = await api.get('/test-papers/practice/topics', { timeout: 60000 });
+        practiceTopics.value = new Map(data.topics
+            .filter(item => String(item.grade_id) === gradeId && String(item.subject_id) === subjectId)
+            .map(item => [item.topic, item]));
+    } catch {
+        practiceFailed.value = true;
+    }
+}
 
 const lessons = ref([]);
 const assessmentStatus = ref(null);
@@ -362,12 +399,13 @@ const paginatedTopics = computed(() => {
     return groupLessons(filteredLessons.value).map(group => ({
         ...group,
         paperStatus: Object.hasOwn(statuses, group.topic) ? statuses[group.topic] : null,
+        practice: practiceTopics.value?.get(group.topic),
     }));
 });
 
 function paperStatusLabel({ status, sequence }) {
-    if (status === 'issued') return `In Paper ${sequence}`;
-    if (status === 'done') return `Paper ${sequence} done`;
+    if (status === 'issued') return `Open Paper ${sequence}`;
+    if (status === 'done') return `Review Paper ${sequence}`;
     return status === 'counted' ? 'Counted' : 'Testable';
 }
 
@@ -476,11 +514,11 @@ async function fetchLessons() {
 
         hasAccess.value = data.access?.has_access || false;
         requestStatus.value = data.access?.status || null;
+        assessmentRequest++;
+        assessmentStatus.value = { topics: data.paper_links ?? {} };
         if (hasAccess.value) void refreshAssessmentStatus();
-        else {
-            assessmentRequest++;
-            assessmentStatus.value = null;
-        }
+        if (canPractise.value) void loadPractice();
+        else practiceTopics.value = null;
 
         const resumeLessonId = Number(route.query.resume);
         const resumeLesson = rawLessons.find(lesson => lesson.id === resumeLessonId);
@@ -1331,7 +1369,50 @@ function getVimeoThumbnail(url) {
 }
 
 .topic-paper-chip[data-status="counted"] { background: #1e3a5f; }
-a.topic-paper-chip { text-decoration: underline; }
+a.topic-paper-chip, .topic-practice {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-height: 2.6rem;
+    padding: .45rem .7rem;
+    border: 1px solid #a5b4fc66;
+    border-radius: .75rem;
+    background: #373578;
+    color: #f5f3ff;
+    text-decoration: none;
+    font-size: .78rem;
+    font-weight: 700;
+}
+.topic-practice {
+    margin-left: auto;
+    flex-wrap: wrap;
+    background: #99f6e4;
+    border-color: #ccfbf1;
+    color: #073c38;
+}
+.topic-practice span {
+    background: #0f766e22;
+    border-radius: .5rem;
+    padding: .15rem .4rem;
+    font-size: .7rem;
+}
+.topic-practice svg { width: 1.1rem; height: 1.1rem; }
+.topic-practice:disabled {
+    background: #263d41;
+    border-color: #54716f;
+    color: #c2d6d3;
+    cursor: not-allowed;
+    font-family: inherit;
+}
+.topic-practice:disabled > * { pointer-events: none; }
+.topic-practice:disabled span { background: #142b30; }
+a.topic-practice:hover, a.topic-practice:focus-visible { background: #ccfbf1; color: #073c38; }
+.topic-badges a:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+@media (max-width: 600px) {
+    .topic-practice { width: 100%; min-height: 44px; }
+    .topic-badges { margin-top: .4rem; }
+}
 a.topic-paper-chip:hover, a.topic-paper-chip:focus-visible { color: white; background: #4338ca; }
 .topic-paper-chip svg { width: 0.85rem; height: 0.85rem; }
 

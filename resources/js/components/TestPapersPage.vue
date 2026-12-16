@@ -8,6 +8,7 @@
                         <h1>Test papers</h1>
                     </div>
                     <div class="actions">
+                        <router-link v-if="!studentId" class="toolbar-button" :to="{ name: 'topicPractice' }">Practise a topic</router-link>
                         <router-link class="toolbar-button" :to="{ name: 'testPaperDemo' }">Maths keypad demo</router-link>
                         <button type="button" class="toolbar-button" :disabled="loading || busy || saving || dirty.size > 0" @click="load">
                             <ArrowPathIcon aria-hidden="true" /> Refresh
