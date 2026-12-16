@@ -1,14 +1,7 @@
 <template>
   <Layout title="Home" :showBack="false">
 
-    <!-- Announcement -->
-    <div v-if="announcement?.enabled" class="announcement-bar mb-5">
-      <span class="ann-icon">📢</span>
-      <div>
-        <p class="ann-title">{{ announcement.title }}</p>
-        <p class="ann-body">{{ announcement.body }}</p>
-      </div>
-    </div>
+    <AnnouncementBanner />
 
     <!-- Student Showcase Slider -->
     <div v-if="sliderImages.length" class="hero-students mb-5">
@@ -33,29 +26,14 @@
       </div>
     </div>
 
-    <div class="learning-wrapper  learning-panel" style="margin-bottom: 2.5rem;">
+    <div class="learning-wrapper learning-panel" :class="{ 'has-shortcuts': auth.isLoggedIn }">
 
       <!-- LEFT: My Learning -->
       <div class="learning-left">
         <p class="section-label section-primary mb-3">My Learning</p>
 
         <!-- ✅ LOGGED IN -->
-        <div v-if="auth.isLoggedIn"
-          class="glass-card clickable-card star-card p-4 is-flex is-align-items-center is-justify-content-center has-text-centered"
-          @click="$router.push({ name: 'myCourses' })">
-          <div>
-            <div class="mb-2">
-              <span class="tag is-primary is-light is-rounded is-medium">▶</span>
-            </div>
-
-            <p class="has-text-weight-semibold is-size-7 mb-1">
-              My Courses
-            </p>
-            <p class="is-size-7 has-text-grey-light">
-              Continue learning
-            </p>
-          </div>
-        </div>
+        <HomeDashboardCard v-if="auth.isLoggedIn" :key="auth.user.id" :account-id="auth.user.id" />
 
         <!-- 🚀 NOT LOGGED IN -->
         <div v-else
@@ -206,11 +184,13 @@
 
 <script setup>
 import { ref, onMounted, computed } from "vue";
+import AnnouncementBanner from './common/AnnouncementBanner.vue';
 import Layout from './common/Layout.vue';
 import { useRouter } from "vue-router";
 import { useCacheStore } from "../stores/cache";
 import { useAuthStore } from "../stores/auth";
 import api from "../api";
+import HomeDashboardCard from './HomeDashboardCard.vue';
 import { XMarkIcon } from '@heroicons/vue/24/outline';
 
 import { storeToRefs } from "pinia";
@@ -227,7 +207,7 @@ const loading = ref(false);
 const selectedDemoVideo = ref(null);
 const isDemoPlaying = ref(false);
 
-const announcement = ref(null);
+
 const homepageImages = ref([]);
 
 const defaultHomepageContent = {
@@ -302,20 +282,6 @@ function mergeHomepageContent(content = {}) {
   };
 }
 
-const announcementClass = computed(() => {
-  switch (announcement.value?.type) {
-    case "success":
-      return "ann-success";
-    case "danger":
-      return "ann-danger";
-    case "warning":
-      return "ann-warning";
-    default:
-      return "ann-default";
-  }
-});
-
-
 function openDemo(course) {
   selectedDemoVideo.value = null;
   isDemoPlaying.value = false;
@@ -360,9 +326,6 @@ onMounted(async () => {
 
   try {
     await cache.fetchAllMetadata();
-
-    const announcementRes = await api.get("/announcement");
-    announcement.value = announcementRes.data;
 
     try {
       const contentRes = await api.get("/homepage-content");
@@ -413,42 +376,6 @@ onMounted(async () => {
   }
 }
 
-/* ── Announcement ── */
-.announcement-bar {
-  border-radius: 14px;
-  background: rgba(245, 158, 11, 0.08);
-  border: 1px solid rgba(245, 158, 11, 0.2);
-  padding: 12px 14px;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.ann-icon {
-  font-size: 18px;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.ann-title {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #fcd34d;
-  margin: 0 0 2px;
-}
-
-.ann-body {
-  font-size: 0.73rem;
-  color: #d97706;
-  margin: 0;
-}
-
-.ann-paragraph {
-  font-size: 0.73rem;
-  color: red;
-  margin: 0;
-}
-
 /* ── Section label ── */
 .section-label {
   font-size: 0.68rem;
@@ -468,42 +395,9 @@ onMounted(async () => {
   background: rgba(99, 102, 241, 0.2);
 }
 
-/* ── Star card (My Courses) ── */
-.star-card {
-  border: 1.5px solid rgba(99, 102, 241, 0.55) !important;
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.2), rgba(99, 102, 241, 0.08)) !important;
-  animation: starPulse 2.5s ease-in-out infinite;
-  position: relative;
-
-  overflow: visible !important;
-}
-
-.star-card::before {
-  content: 'STUDY';
-  position: absolute;
-  top: -9px;
-  right: 14px;
-  background: linear-gradient(90deg, #6366f1, #8b5cf6);
-  color: #fff;
-  font-size: 0.58rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  letter-spacing: 0.1em;
-  z-index: 2;
-}
-
-@keyframes starPulse {
-
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.4);
-  }
-
-  50% {
-    box-shadow: 0 0 0 8px rgba(99, 102, 241, 0);
-  }
-}
+.learning-panel { margin-bottom: 2.5rem; }
+.learning-panel.has-shortcuts { margin-bottom: 1.4rem; }
+.has-shortcuts .section-primary { color: #a5b4fc; }
 
 /* ── Course rows ── */
 .course-row {
@@ -791,6 +685,19 @@ onMounted(async () => {
   gap: 16px;
   align-items: stretch;
 }
+
+@media (max-width: 720px) {
+  .learning-wrapper.has-shortcuts { grid-template-columns: minmax(0, 1fr); }
+  .has-shortcuts .grade-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+}
+
+@media (min-width: 721px) {
+  .learning-wrapper.has-shortcuts { grid-template-columns: minmax(17rem, 1fr) 1.55fr; }
+  .has-shortcuts .grade-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.has-shortcuts .grade-grid { align-content: stretch; }
+.has-shortcuts .learning-left { min-width: 0; }
 
 /* shared panel feel */
 .learning-left,

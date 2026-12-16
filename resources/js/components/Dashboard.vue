@@ -1,105 +1,111 @@
 <template>
     <Layout title="" :loading="loading" :show-back="false">
         <main class="dashboard-surface">
-            <header class="dashboard-header">
+            <header class="dashboard-heading">
                 <div>
-                    <h1>Your learning</h1>
-                    <p>Hi, {{ firstName }}<template v-if="dashboard.student.grade"> · {{ dashboard.student.grade }}</template><template v-if="dashboard.student.is_preview"> · Preview</template></p>
+                    <h1>{{ firstName ? `Hi, ${firstName}` : 'My learning' }}</h1>
+                    <p v-if="dashboard.student.grade">{{ dashboard.student.grade }}</p>
                 </div>
-                <button class="profile-button" type="button" @click="router.push({ name: 'profile' })">
-                    <UserCircleIcon /><span>Profile</span>
-                </button>
+                <router-link class="profile-link" :to="{ name: 'profile' }">
+                    <span class="profile-avatar" aria-hidden="true"><template v-if="initials">{{ initials }}</template><UserIcon v-else /></span>
+                    <span>Profile</span>
+                </router-link>
             </header>
 
+            <AnnouncementBanner />
+
             <div v-if="error" class="dashboard-alert" role="alert">
-                <ExclamationTriangleIcon />
+                <ExclamationTriangleIcon aria-hidden="true" />
                 <div><strong>We could not load your dashboard</strong><p>{{ error }}</p></div>
                 <button type="button" @click="fetchDashboard">Try again</button>
             </div>
 
-            <template v-else>
-                <section class="stats-strip" aria-label="Learning statistics">
-                    <article v-for="stat in statCards" :key="stat.label" class="stat-item">
-                        <span class="stat-icon" :class="stat.tone"><component :is="stat.icon" /></span>
-                        <div class="stat-copy"><span>{{ stat.label }}</span><strong>{{ stat.value }}</strong></div>
-                    </article>
-                </section>
-
-                <DashboardPerformance :courses="dashboard.topic_performance" />
-
-                <section class="section-block">
-                    <div class="section-heading">
-                        <h2>Quick access</h2>
-                    </div>
-
-                    <div class="action-grid">
-                        <article v-if="dashboard.continue_learning" class="resume-card">
-                            <div class="resume-top">
-                                <span class="resume-icon"><PlayIcon /></span>
-                                <span class="resume-label">Continue watching</span>
-                                <span class="resume-time">{{ formatTime(dashboard.continue_learning.position_seconds) }}</span>
-                            </div>
-                            <div class="resume-content">
-                                <p>{{ dashboard.continue_learning.subject }} · {{ dashboard.continue_learning.topic }}</p>
-                                <h3>{{ dashboard.continue_learning.title }}</h3>
-                                <span v-if="dashboard.continue_learning.video_type === 'answer'" class="answer-tag">Answer video</span>
-                            </div>
-                            <div class="progress-track" role="progressbar" :aria-valuenow="dashboard.continue_learning.progress_percent" aria-valuemin="0" aria-valuemax="100">
-                                <span :style="{ width: `${dashboard.continue_learning.progress_percent}%` }"></span>
-                            </div>
-                            <div class="resume-footer">
-                                <small>{{ dashboard.continue_learning.progress_percent }}% watched</small>
-                                <button type="button" @click="resumeLesson"><PlayIcon /> Resume</button>
-                            </div>
+            <template v-else-if="!loading">
+                <section class="quick-access" aria-labelledby="quick-access-heading">
+                    <h2 id="quick-access-heading">Quick access</h2>
+                    <div class="quick-grid" :class="{ 'without-lesson': !dashboard.continue_learning && !primaryCourse }">
+                        <article class="course-library quick-card" aria-labelledby="quick-courses-heading">
+                            <span class="study-ribbon">Study</span>
+                            <header class="quick-card-heading">
+                                <span class="quick-card-icon"><BookOpenIcon aria-hidden="true" /></span>
+                                <h3 id="quick-courses-heading">My Courses</h3>
+                            </header>
+                            <footer class="quick-card-actions">
+                                <p class="quick-card-summary">Lessons and study materials</p>
+                                <router-link class="quick-card-button" :to="{ name: 'myCourses' }" aria-label="Browse all courses">Browse</router-link>
+                            </footer>
                         </article>
 
-                        <article v-else class="start-card">
-                            <span class="start-icon"><PlayIcon /></span>
-                            <div>
-                                <p class="card-kicker">Continue watching</p>
-                                <h3>No video in progress</h3>
-                                <p>Open a lesson and your latest position will appear here.</p>
-                            </div>
-                            <button v-if="primaryCourse" type="button" @click="openCourse(primaryCourse)">Start a lesson <ArrowRightIcon /></button>
+                        <article v-if="dashboard.continue_learning || primaryCourse" class="lesson-shortcut quick-card" aria-labelledby="quick-lesson-heading">
+                            <header class="quick-card-heading">
+                                <span class="quick-card-icon"><PlayIcon aria-hidden="true" /></span>
+                                <h3 id="quick-lesson-heading">{{ dashboard.continue_learning ? 'Continue learning' : 'Start learning' }}</h3>
+                            </header>
+                            <footer class="quick-card-actions">
+                                <div v-if="dashboard.continue_learning" class="lesson-copy">
+                                    <strong>{{ dashboard.continue_learning.title }}</strong>
+                                    <small><template v-if="dashboard.continue_learning.video_type === 'answer'">Answer video · </template>{{ dashboard.continue_learning.progress_percent }}% watched · {{ formatTime(dashboard.continue_learning.position_seconds) }}</small>
+                                    <div class="progress-track" role="progressbar" aria-label="Lesson watched" :aria-valuenow="dashboard.continue_learning.progress_percent" aria-valuemin="0" aria-valuemax="100">
+                                        <span :style="{ width: `${dashboard.continue_learning.progress_percent}%` }"></span>
+                                    </div>
+                                </div>
+                                <div v-else class="lesson-copy">
+                                    <strong>{{ primaryCourse.subject }}</strong>
+                                    <small>{{ primaryCourse.lesson_count }} {{ primaryCourse.lesson_count === 1 ? 'lesson' : 'lessons' }}</small>
+                                </div>
+                                <button v-if="dashboard.continue_learning" class="quick-card-button" type="button" @click="resumeLesson">Resume</button>
+                                <router-link v-else class="quick-card-button" :to="{ name: 'lesson', params: { subjectId: primaryCourse.subject_id, gradeId: primaryCourse.grade_id } }" :aria-label="`Browse ${primaryCourse.subject} lessons`">Browse</router-link>
+                            </footer>
                         </article>
 
-                        <DashboardTestPapers />
+                        <DashboardTestPapers class="quick-papers" />
                     </div>
                 </section>
 
-                <section class="section-block" aria-labelledby="recent-activity-heading">
-                    <div class="section-heading">
-                        <div><p class="overline">Pick up where you left off</p><h2 id="recent-activity-heading">Recent learning activity</h2></div>
-                    </div>
-                    <div v-if="dashboard.recent_activity.length" class="activity-list">
-                        <button v-for="item in dashboard.recent_activity" :key="item.id" class="activity-row" type="button" @click="openActivity(item)">
-                            <span class="activity-icon"><DocumentTextIcon v-if="item.resource_type.startsWith('pdf_')" /><PlayIcon v-else /></span>
-                            <span class="activity-copy"><strong>{{ item.title }}</strong><small>{{ item.subject }} · {{ item.topic }} · {{ resourceLabels[item.resource_type] }}</small></span>
-                            <time :datetime="item.last_viewed_at">{{ activityDate(item.last_viewed_at) }}</time>
-                            <ChevronRightIcon class="activity-arrow" />
-                        </button>
-                    </div>
-                    <div v-else class="activity-empty">
-                        <p>No recent activity yet. Open a video or PDF and it will appear here.</p>
-                        <router-link :to="{ name: 'myCourses' }">Browse your courses <ArrowRightIcon /></router-link>
-                    </div>
-                </section>
-
-                <section class="section-block courses-section">
-                    <div class="section-heading">
-                        <div><p class="overline">Learning library</p><h2>Your courses</h2></div>
-                        <router-link v-if="dashboard.courses.length" :to="{ name: 'myCourses' }">See all courses <ArrowRightIcon /></router-link>
-                    </div>
-
-                    <div v-if="featuredCourses.length" class="course-grid">
-                        <button v-for="(course, index) in featuredCourses" :key="course.id" class="course-card" type="button" @click="openCourse(course)">
-                            <span class="course-symbol" :class="`course-color-${index % 4}`">{{ courseInitial(course.subject) }}</span>
-                            <span class="course-copy"><small>{{ course.grade }}</small><strong>{{ course.subject }}</strong><span>{{ lessonLabel(course.lesson_count) }}</span></span>
-                            <span class="course-open"><ChevronRightIcon /></span>
-                        </button>
-                    </div>
-                    <div v-else class="empty-courses"><BookOpenIcon /><div><h3>{{ dashboard.courses.length ? 'No current-grade courses yet' : 'Your courses will appear here' }}</h3><p>{{ dashboard.courses.length ? 'You can still find your other available courses under See all courses.' : 'Once access is granted, every course will be one tap away.' }}</p></div></div>
-                </section>
+                <div class="dashboard-workspace" :class="{ 'without-activity': !dashboard.recent_activity.length }">
+                    <DashboardPerformance :courses="dashboard.topic_performance">
+                        <template #empty>
+                            <div class="results-message">
+                                <span class="action-icon"><ClipboardDocumentCheckIcon aria-hidden="true" /></span>
+                                <div>
+                                    <template v-if="dashboard.submittedTests">
+                                        <strong>No grades to show yet</strong>
+                                        <p>Your subject results will appear here when marked grades are available.</p>
+                                    </template>
+                                    <template v-else-if="attention.next">
+                                        <strong>{{ attention.next.status === 'started' ? 'Finish your first test paper' : 'Take your first test paper' }}</strong>
+                                        <p>Once your paper is marked, you’ll see your subject grade and topic results here.</p>
+                                    </template>
+                                    <template v-else-if="attention.loading || attention.error">
+                                        <strong>Subject grades start with a marked paper</strong>
+                                        <p>Check Test papers to see what’s available.</p>
+                                    </template>
+                                    <template v-else>
+                                        <strong>Waiting for your first test paper</strong>
+                                        <p>Keep working through your lessons. When a test paper is available, you’ll find it under Test papers.</p>
+                                    </template>
+                                </div>
+                                <router-link v-if="attention.next && !dashboard.submittedTests" class="result-action" :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
+                                    {{ attention.next.status === 'started' ? 'Resume paper' : 'Start paper' }} <ArrowRightIcon aria-hidden="true" />
+                                </router-link>
+                                <router-link v-else class="result-action" :to="{ name: 'testPapers' }">View papers <ArrowRightIcon aria-hidden="true" /></router-link>
+                            </div>
+                        </template>
+                    </DashboardPerformance>
+                    <section v-if="dashboard.recent_activity.length" class="activity-panel" aria-labelledby="recent-activity-heading">
+                        <h2 id="recent-activity-heading">Recent activity</h2>
+                        <div class="activity-list">
+                            <button v-for="item in dashboard.recent_activity" :key="item.id" class="activity-row" type="button" @click="openActivity(item)">
+                                <span class="activity-icon">
+                                    <DocumentTextIcon v-if="item.resource_type.startsWith('pdf_')" aria-hidden="true" />
+                                    <PlayIcon v-else aria-hidden="true" />
+                                </span>
+                                <span class="activity-copy"><strong>{{ item.title }}</strong><small>{{ item.subject }} · {{ item.topic }} · {{ resourceLabels[item.resource_type] }}</small></span>
+                                <time :datetime="item.last_viewed_at">{{ activityDate(item.last_viewed_at) }}</time>
+                            </button>
+                        </div>
+                    </section>
+                </div>
             </template>
         </main>
     </Layout>
@@ -108,37 +114,30 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRightIcon, BookOpenIcon, ChevronRightIcon, ClipboardDocumentCheckIcon, ExclamationTriangleIcon, PlayIcon, PresentationChartLineIcon, Squares2X2Icon, UserCircleIcon } from '@heroicons/vue/24/outline'
+import { ArrowRightIcon, BookOpenIcon, ClipboardDocumentCheckIcon, DocumentTextIcon, ExclamationTriangleIcon, PlayIcon, UserIcon } from '@heroicons/vue/24/outline'
 import api from '../api'
+import AnnouncementBanner from './common/AnnouncementBanner.vue'
 import Layout from './common/Layout.vue'
-import { DocumentTextIcon } from '@heroicons/vue/24/outline'
+import { useTestPaperAttentionStore } from '../stores/testPaperAttention'
 import DashboardTestPapers from './DashboardTestPapers.vue'
 import DashboardPerformance from './DashboardPerformance.vue'
 
 const router = useRouter()
+const attention = useTestPaperAttentionStore()
 const loading = ref(true)
 const error = ref('')
 const dashboard = reactive({
-    student: { name: '', grade_id: null, grade: null, is_preview: false },
-    stats: { active_courses: 0, available_lessons: 0, tests_attempted: 0, average_score: null },
-    courses: [], continue_learning: null, recent_activity: [], topic_performance: [],
+    student: { name: '', grade_id: null, grade: null },
+    courses: [], continue_learning: null, recent_activity: [], topic_performance: [], submittedTests: 0,
 })
 
-const firstName = computed(() => dashboard.student.name?.trim().split(/\s+/)[0] || 'Student')
-const featuredCourses = computed(() => {
-    if (!dashboard.student.grade_id) return dashboard.courses.slice(0, 3)
-
-    return dashboard.courses
-        .filter(course => Number(course.grade_id) === Number(dashboard.student.grade_id))
-        .slice(0, 3)
+const nameParts = computed(() => (dashboard.student.name?.trim() || '').split(/\s+/).filter(Boolean))
+const firstName = computed(() => nameParts.value[0])
+const initials = computed(() => nameParts.value.slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase())
+const primaryCourse = computed(() => {
+    const gradeId = dashboard.student.grade_id
+    return (gradeId && dashboard.courses.find(course => Number(course.grade_id) === Number(gradeId))) || dashboard.courses[0]
 })
-const primaryCourse = computed(() => featuredCourses.value[0] || dashboard.courses[0] || null)
-const statCards = computed(() => [
-    { label: 'Courses', value: dashboard.stats.active_courses, icon: Squares2X2Icon, tone: 'blue' },
-    { label: 'Lessons', value: dashboard.stats.available_lessons, icon: BookOpenIcon, tone: 'aqua' },
-    { label: 'Tests submitted', value: dashboard.stats.tests_attempted, icon: ClipboardDocumentCheckIcon, tone: 'green' },
-    { label: 'Test average', value: dashboard.stats.average_score === null ? '—' : `${dashboard.stats.average_score}%`, icon: PresentationChartLineIcon, tone: 'orange' },
-])
 
 async function fetchDashboard() {
     loading.value = true
@@ -146,11 +145,11 @@ async function fetchDashboard() {
     try {
         const { data } = await api.get('/student/dashboard')
         Object.assign(dashboard.student, data.student)
-        Object.assign(dashboard.stats, data.stats)
         dashboard.courses = data.courses || []
         dashboard.continue_learning = data.continue_learning || null
         dashboard.recent_activity = data.recent_activity || []
         dashboard.topic_performance = data.topic_performance || []
+        dashboard.submittedTests = data.stats?.tests_attempted ?? 0
 
     } catch (requestError) {
         console.error('Could not fetch student dashboard', requestError)
@@ -158,13 +157,11 @@ async function fetchDashboard() {
     } finally { loading.value = false }
 }
 
-function openCourse(course) { router.push({ name: 'lesson', params: { subjectId: course.subject_id, gradeId: course.grade_id } }) }
 function resumeLesson() {
     const item = dashboard.continue_learning
     if (!item) return
     router.push({ name: 'lesson', params: { subjectId: item.subject_id, gradeId: item.grade_id }, query: { resume: item.lesson_id, video: item.video_type } })
 }
-function courseInitial(subject) { return subject?.trim().charAt(0).toUpperCase() || 'C' }
 const resourceLabels = { lesson: 'Lesson video', answer: 'Answer video', pdf_lesson: 'Lesson PDF', pdf_question: 'Question PDF 1', pdf_question2: 'Question PDF 2', pdf_answer: 'Answer PDF' }
 function openActivity(item) {
     const query = { resume: item.lesson_id }
@@ -182,7 +179,6 @@ function activityDate(value) {
     if (day === dayFormatter.format(new Date(now.getTime() - 86400000))) return 'Yesterday'
     return new Intl.DateTimeFormat('en-GB', { timeZone: 'Indian/Mauritius', day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
-function lessonLabel(count) { return `${count} ${count === 1 ? 'lesson' : 'lessons'}` }
 function formatTime(seconds) {
     const total = Math.max(0, Number(seconds) || 0)
     const hours = Math.floor(total / 3600)
@@ -197,304 +193,170 @@ onMounted(fetchDashboard)
 <style scoped lang="scss">
 @use '../../sass/page';
 
-.activity-list, .activity-empty { background: var(--app-glass); border: 1px solid var(--app-border); border-radius: 16px; overflow: hidden; }
-.activity-row { display: flex; align-items: center; gap: 0.85rem; width: 100%; padding: 1rem; border: 0; background: transparent; color: var(--app-text); text-align: left; cursor: pointer; }
-.activity-row + .activity-row { border-top: 1px solid var(--app-border); }
-.activity-row:hover { background: var(--app-glass-hover); }
-.activity-icon { display: flex; flex: 0 0 36px; color: var(--app-muted); }
-.activity-icon svg, .activity-arrow { width: 22px; height: 22px; }
-.activity-arrow { flex-shrink: 0; }
-.activity-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
-.activity-copy small, .activity-row time { color: var(--app-muted); font-size: 0.75rem; }
-.activity-row time { flex-shrink: 0; }
-.activity-empty { padding: 1rem; color: var(--app-muted); }
-.activity-empty a { display: inline-flex; gap: 0.5rem; align-items: center; margin-top: 0.75rem; }
-.activity-empty svg { width: 18px; height: 18px; }
-@media (max-width: 480px) { .activity-row { flex-wrap: wrap; gap: 0.5rem; } .activity-copy { flex-basis: calc(100% - 50px); } .activity-row time { margin-left: 44px; } .activity-arrow { margin-left: auto; } }
 .dashboard-surface {
     @include page.learning-page;
-    --glass-hover: var(--app-glass-hover);
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    min-height: calc(100vh - 130px);
-    overflow: visible;
-    padding: 0;
-}
-
-.dashboard-header,
-.stats-strip,
-.start-card,
-.test-card,
-.course-card,
-.empty-courses {
-    background: var(--glass);
-    border: 1px solid var(--glass-border);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-}
-
-.dashboard-header {
-    @include page.page-header;
-    align-items: center;
-    display: flex;
-    gap: .6rem;
-    justify-content: space-between;
-    overflow: hidden;
-    padding: .65rem clamp(.8rem, 2vw, 1.25rem);
-    position: relative;
-}
-.dashboard-header > div { min-width: 0; overflow-wrap: anywhere; }
-
-.overline,
-.card-kicker {
-    color: #a5b4fc;
-    font-size: 0.69rem;
-    font-weight: 800;
-    letter-spacing: 0.1em;
-    margin: 0 0 0.38rem;
-    text-transform: uppercase;
-}
-
-.dashboard-header h1,
-.section-heading h2,
-.start-card h3,
-.test-card h3,
-.empty-courses h3 {
-    color: #fff;
-}
-
-.dashboard-header h1 {
-    margin: 0;
-    font-size: clamp(1.15rem, 3vw, 1.5rem);
-    font-weight: 750;
-    letter-spacing: -.02em;
-}
-
-.dashboard-header p {
-    color: var(--muted);
-    font-size: 0.82rem;
-    margin: .12rem 0 0;
-}
-
-.profile-button {
-    align-items: center;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 999px;
-    color: #e0e7ff;
-    cursor: pointer;
-    display: flex;
-    font-size: 0.75rem;
-    font-weight: 700;
-    gap: 0.45rem;
-    min-height: 42px;
-    padding: 0.55rem 0.85rem;
-    position: relative;
-    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
-    z-index: 1;
-    flex-shrink: 0;
-}
-
-.profile-button:hover,
-.profile-button:focus-visible {
-    background: rgba(99, 102, 241, 0.16);
-    border-color: rgba(129, 140, 248, 0.42);
-    outline: none;
-    transform: translateY(-1px);
-}
-
-.profile-button svg { height: 20px; width: 20px; }
-
-.stats-strip {
-    border-radius: 18px;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    margin-top: .8rem;
-    overflow: hidden;
-}
-
-.stat-item {
-    align-items: center;
-    display: flex;
-    gap: .65rem;
+    max-width: 88rem;
     min-width: 0;
-    padding: .6rem .85rem;
 }
 
-.stat-item + .stat-item { border-left: 1px solid rgba(255, 255, 255, 0.08); }
-.stat-icon { align-items: center; border-radius: 10px; display: flex; flex: 0 0 auto; height: 34px; justify-content: center; width: 34px; }
-.stat-icon svg { height: 21px; width: 21px; }
-.stat-icon.blue { background: rgba(99, 102, 241, 0.18); color: #a5b4fc; }
-.stat-icon.aqua { background: rgba(129, 140, 248, 0.16); color: #c7d2fe; }
-.stat-icon.green { background: rgba(52, 211, 153, 0.13); color: #6ee7b7; }
-.stat-icon.orange { background: rgba(245, 158, 11, 0.13); color: #fcd34d; }
-.stat-copy { min-width: 0; }
-.stat-copy span { color: var(--muted); display: block; font-size: .73rem; line-height: 1.2; }
-.stat-copy strong { color: #fff; display: block; font-size: 1.3rem; line-height: 1.05; margin: .12rem 0; }
+.dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1rem; padding: .2rem 0; }
+.dashboard-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.dashboard-heading h1 { font-size: clamp(1.35rem, 2.5vw, 1.8rem); font-weight: 750; letter-spacing: -.025em; margin: 0; }
+.dashboard-heading p { color: var(--app-muted); font-size: .86rem; margin: 0; }
+.profile-link { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .35rem .65rem .35rem .35rem; border: 1px solid var(--app-border); border-radius: 100px; background: var(--app-glass); color: var(--app-text); font-size: .8rem; font-weight: 700; }
+.profile-avatar { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; background: #818cf829; color: #e0e7ff; }
+.profile-avatar svg { width: 18px; height: 18px; }
 
-.section-block { margin-top: clamp(1.35rem, 3vw, 2.2rem); }
-.section-heading { align-items: end; display: flex; justify-content: space-between; margin-bottom: 0.85rem; }
-.section-heading h2 { font-size: 1.22rem; margin: 0; }
-.section-heading > span { color: rgba(148, 163, 184, 0.82); font-size: 0.7rem; }
-.section-heading a { align-items: center; color: #a5b4fc; display: flex; font-size: 0.72rem; font-weight: 700; gap: 0.3rem; }
-.section-heading a svg { height: 15px; width: 15px; }
-
-.action-grid { display: grid; align-items: stretch; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.resume-card,
-.start-card,
-.test-card { border-radius: 20px; min-height: 225px; padding: 1.3rem; }
-
-.resume-card,
-.start-card {
-    background: linear-gradient(145deg, rgba(124, 45, 18, 0.48), rgba(28, 17, 12, 0.88));
-    border: 1px solid rgba(251, 146, 60, 0.3);
-    box-shadow: 0 16px 40px rgba(2, 6, 23, 0.24), inset 0 1px rgba(254, 215, 170, 0.035);
-}
-
-.resume-card {
-    animation: resumePulse 2.5s ease-in-out infinite;
-    border-width: 1.5px;
-    color: #fff;
-    display: grid;
-    grid-template-rows: auto minmax(min-content, 1fr) auto auto;
-    align-items: start;
-    min-width: 0;
-    position: relative;
-}
-
-@keyframes resumePulse {
-    0%, 100% { box-shadow: 0 18px 42px rgba(2, 6, 23, 0.24), 0 0 0 0 rgba(234, 88, 12, 0.24); }
-    50% { box-shadow: 0 18px 42px rgba(2, 6, 23, 0.24), 0 0 0 8px rgba(234, 88, 12, 0); }
-}
-
-.resume-top { align-items: center; display: flex; gap: 0.5rem; }
-.resume-icon { align-items: center; background: rgba(255, 255, 255, 0.14); border-radius: 10px; display: flex; height: 34px; justify-content: center; width: 34px; }
-.resume-icon svg { height: 17px; width: 17px; }
-.resume-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
-.resume-time { background: rgba(15, 23, 42, 0.28); border-radius: 999px; font-size: 0.68rem; font-weight: 800; margin-left: auto; padding: 0.3rem 0.55rem; }
-.resume-content { margin-top: 1.15rem; }
-.resume-content p { color: rgba(255, 237, 213, 0.78); font-size: 0.68rem; margin: 0 0 0.3rem; }
-.resume-content h3 { color: #fff; font-size: clamp(1.1rem, 2.5vw, 1.45rem); margin: 0; }
-.answer-tag { background: rgba(255, 255, 255, 0.14); border-radius: 999px; display: inline-block; font-size: 0.62rem; font-weight: 800; margin-top: 0.45rem; padding: 0.26rem 0.48rem; }
-.progress-track { background: rgba(255, 255, 255, 0.18); border-radius: 999px; height: 8px; margin-top: 1.3rem; overflow: hidden; }
-.progress-track span { background: #fb923c; border-radius: inherit; display: block; height: 100%; min-width: 4px; }
-.resume-footer { align-items: center; display: flex; justify-content: space-between; margin-top: 0.7rem; }
-.resume-footer small { color: rgba(255, 237, 213, 0.8); font-size: 0.64rem; }
-.resume-footer button,
-.start-card button { align-items: center; border: 0; border-radius: 999px; cursor: pointer; display: flex; font-size: 0.72rem; font-weight: 800; gap: 0.35rem; min-height: 38px; padding: 0.5rem 0.75rem; }
-.resume-footer button,
-.start-card button {
-    background: #9a3412;
-    border: 1px solid rgba(253, 186, 116, 0.3);
-    color: #fff7ed;
-    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
-}
-.resume-footer button:hover,
-.resume-footer button:focus-visible,
-.start-card button:hover,
-.start-card button:focus-visible {
-    background: #c2410c;
-    border-color: #fdba74;
-    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14);
-    outline: none;
-    transform: translateY(-1px);
-}
-.resume-footer button svg,
-.start-card button svg { height: 15px; width: 15px; }
-
-.start-card { align-items: flex-start; display: grid; gap: 0.75rem; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; }
-.start-icon,
-.test-icon { align-items: center; background: rgba(99, 102, 241, 0.16); border-radius: 12px; color: #a5b4fc; display: flex; height: 42px; justify-content: center; width: 42px; }
-.resume-icon,
-.start-icon { background: rgba(249, 115, 22, 0.14); color: #fdba74; }
-.resume-label,
-.start-card .card-kicker { color: #fdba74; }
-.start-icon svg,
-.test-icon svg { height: 21px; width: 21px; }
-.start-card h3,
-.test-card h3,
-.empty-courses h3 { font-size: 1rem; margin: 0; }
-.start-card p:not(.card-kicker),
-.test-card p:not(.card-kicker),
-.empty-courses p { color: var(--muted); font-size: 0.71rem; line-height: 1.5; margin: 0.25rem 0 0; }
-.start-card button { grid-column: 1 / -1; justify-self: start; margin-top: auto; }
-.test-card {
-    background: linear-gradient(145deg, rgba(131, 24, 67, 0.28), rgba(28, 12, 24, 0.6)), #291421;
-    border-color: rgba(244, 114, 182, 0.3);
-    box-shadow: 0 16px 40px rgba(2, 6, 23, 0.24), inset 0 1px rgba(251, 207, 232, 0.035);
+.quick-access { --quick-radius: 16px; margin-bottom: 1.2rem; }
+.quick-access > h2 { display: flex; align-items: center; gap: .65rem; margin: 0 0 .65rem; color: var(--app-text); font-size: 1rem; font-weight: 750; }
+.quick-access > h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--app-border), transparent); }
+.quick-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.quick-grid:not(:has(.paper-disclosure[aria-expanded='true'])) { grid-auto-rows: 1fr; }
+.quick-card {
     display: flex;
     flex-direction: column;
-    justify-content: flex-start;
+    position: relative;
+    min-width: 0;
+    min-height: 98px;
+    padding: .65rem .85rem;
+    border: 1px solid var(--app-border);
+    border-radius: var(--quick-radius);
+    color: var(--app-text);
+    overflow-wrap: anywhere;
 }
-.test-card .test-icon { background: rgba(236, 72, 153, 0.14); color: #f9a8d4; }
-.test-card .card-kicker { color: #f9a8d4; }
-.test-card-top { align-items: center; display: flex; justify-content: space-between; }
-.paper-count { border-radius: 20px; padding: 6px 12px; background: rgba(236, 72, 153, 0.18); color: #fce7f3; font-size: 14px; }
-.test-card .paper-action { display: block; margin-bottom: 10px; }
-.soon-badge { background: rgba(236, 72, 153, 0.14); border: 1px solid rgba(244, 114, 182, 0.2); border-radius: 999px; color: #fbcfe8; font-size: 0.6rem; font-weight: 800; padding: 0.32rem 0.52rem; }
+.quick-grid :deep(.quick-card-heading) { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; min-height: 44px; }
+.quick-grid :deep(.quick-card-heading h3) { flex: 1; min-width: 0; margin: 0; color: var(--app-text); font-size: .95rem; font-weight: 750; }
+.quick-grid :deep(.quick-card-icon) {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 31px;
+    height: 31px;
+    border-radius: 8px;
+    background: var(--quick-icon-bg);
+    color: var(--quick-accent);
+}
+.quick-grid :deep(.quick-card-icon svg) { width: 17px; height: 17px; }
+.quick-grid :deep(.quick-card-link) { display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; color: var(--quick-accent); font-size: .76rem; font-weight: 700; }
+.quick-grid :deep(.quick-card-link:hover) { text-decoration: underline; }
+.quick-grid :deep(.quick-card-link svg) { width: 14px; height: 14px; }
+.quick-grid :deep(.quick-card-actions) { display: flex; align-items: flex-end; gap: .5rem; justify-content: flex-end; margin-top: auto; padding-top: .25rem; }
+.quick-grid :deep(.quick-card-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 6rem;
+    height: 44px;
+    padding: 0 .65rem;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: var(--quick-accent);
+    color: var(--quick-button-text);
+    font: inherit;
+    font-size: .78rem;
+    font-weight: 750;
+    cursor: pointer;
+}
+.quick-grid :deep(.quick-card-button:hover) { filter: brightness(1.1); }
+.lesson-copy, .quick-card-summary { flex: 1; min-width: 0; }
+.quick-card-summary { align-self: center; }
+.lesson-copy strong { display: block; font-size: .85rem; font-weight: 650; }
+.lesson-copy small, .quick-card-summary { display: block; color: var(--app-muted); font-size: .8rem; margin: .25rem 0; }
+.action-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #818cf829; color: var(--app-accent); }
+.action-icon svg { width: 19px; height: 19px; }
 
-.course-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.course-card { align-items: center; border-radius: 18px; color: inherit; cursor: pointer; display: grid; gap: 0.75rem; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 92px; padding: 0.85rem; text-align: left; transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease; }
-.course-card:hover,
-.course-card:focus-visible { background: var(--glass-hover); border-color: rgba(99, 102, 241, 0.48); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.24); outline: none; transform: translateY(-3px); }
-.course-symbol { align-items: center; border-radius: 13px; display: flex; font-size: 1rem; font-weight: 800; height: 48px; justify-content: center; width: 48px; }
-.course-color-0 { background: rgba(79, 70, 229, 0.18); color: #a5b4fc; }
-.course-color-1 { background: rgba(99, 102, 241, 0.16); color: #c7d2fe; }
-.course-color-2 { background: rgba(129, 140, 248, 0.14); color: #e0e7ff; }
-.course-color-3 { background: rgba(139, 92, 246, 0.15); color: #ddd6fe; }
-.course-copy small,
-.course-copy strong,
-.course-copy span { display: block; }
-.course-copy small,
-.course-copy span { color: var(--muted); font-size: 0.64rem; }
-.course-copy strong { color: #fff; font-size: 0.83rem; margin: 0.08rem 0; }
-.course-open { color: #a5b4fc; }
-.course-open svg { height: 18px; width: 18px; }
-.empty-courses { align-items: center; border-style: dashed; border-radius: 18px; display: flex; gap: 0.8rem; padding: 1.2rem; }
-.empty-courses > svg { color: #a5b4fc; height: 34px; width: 34px; }
+.course-library {
+    --quick-accent: #c7d2fe;
+    --quick-icon-bg: #818cf835;
+    --quick-button-text: #272159;
+    border-color: #818cf863;
+    background: radial-gradient(ellipse at top left, #6366f133, transparent 80%), var(--app-panel);
+}
+.study-ribbon {
+    position: absolute;
+    top: -.5rem;
+    right: .85rem;
+    padding: .1rem .55rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #4f46e5, #7c3aed);
+    color: #fff;
+    font-size: .61rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    font-weight: 750;
+}
+.lesson-shortcut {
+    --quick-accent: #fdba74;
+    --quick-icon-bg: #fb923c22;
+    --quick-button-text: #431407;
+    border-color: #fb923c55;
+    background: radial-gradient(ellipse at top left, #fb923c20, transparent 80%), var(--app-panel);
+}
 
-.dashboard-alert { align-items: center; background: rgba(190, 18, 60, 0.14); border: 1px solid rgba(251, 113, 133, 0.28); border-radius: 14px; color: #fecdd3; display: flex; gap: 0.7rem; margin-top: 1rem; padding: 0.8rem; }
-.dashboard-alert > svg { height: 23px; width: 23px; }
+@media (prefers-reduced-motion: no-preference) {
+    .course-library { animation: study-heartbeat 2.8s ease-out infinite; }
+}
+
+@keyframes study-heartbeat {
+    0%, 24%, 100% { box-shadow: 0 0 0 0 #818cf800; }
+    8% { box-shadow: 0 0 0 3px #818cf84d; }
+    16% { box-shadow: 0 0 0 1px #818cf820; }
+    25% { box-shadow: 0 0 0 4px #818cf83d; }
+    48% { box-shadow: 0 0 0 7px #818cf800; }
+}
+
+.result-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-height: 44px;
+    padding: .35rem .7rem;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    font-size: .78rem;
+    font-weight: 750;
+    cursor: pointer;
+}
+.progress-track { height: 3px; margin-top: .3rem; border-radius: 4px; background: var(--app-glass-hover); overflow: hidden; }
+.progress-track span { display: block; height: 100%; border-radius: inherit; background: #fb923c; }
+
+.dashboard-workspace { display: grid; align-items: start; gap: .9rem; min-width: 0; }
+
+.results-message { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .65rem; margin-top: .75rem; padding: .8rem; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-inset); }
+.results-message strong { color: var(--app-text); font-size: .9rem; }
+.results-message p { margin: .2rem 0 0; color: var(--app-muted); font-size: .82rem; }
+.results-message .result-action { grid-column: 2; justify-self: start; background: #818cf829; border-color: #a5b4fc55; color: #e0e7ff; }
+.result-action svg { width: 15px; height: 15px; }
+.activity-panel { min-width: 0; padding: .65rem 0; }
+.activity-panel h2 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 750; }
+.activity-list { position: relative; }
+.activity-list::before { content: ''; position: absolute; z-index: 0; left: 15px; top: 1.25rem; bottom: 1.75rem; width: 1px; background: #818cf848; }
+.activity-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .15rem .65rem; width: 100%; padding: .35rem 0 .7rem; border: 0; border-radius: 10px; background: transparent; color: var(--app-text); text-align: left; cursor: pointer; }
+.activity-icon { display: grid; place-items: center; grid-row: span 2; width: 31px; height: 31px; border: 1px solid #818cf84a; border-radius: 50%; background: var(--app-panel); color: var(--app-accent); }
+.activity-icon svg { width: 16px; height: 16px; }
+.activity-copy { display: grid; overflow-wrap: anywhere; }
+.activity-copy strong { font-size: .82rem; }
+.activity-copy small, .activity-row time { color: var(--app-muted); font-size: .75rem; }
+.activity-row time { grid-column: 2; }
+
+.dashboard-alert { display: flex; align-items: center; gap: .65rem; padding: .8rem; border: 1px solid #fb71854a; border-radius: 14px; color: #fecdd3; background: #be123c24; }
+.dashboard-alert svg { flex-shrink: 0; width: 22px; }
 .dashboard-alert div { flex: 1; }
-.dashboard-alert p { font-size: 0.68rem; margin: 0.1rem 0 0; }
-.dashboard-alert button { background: #be123c; border: 0; border-radius: 8px; color: #fff; padding: 0.45rem 0.65rem; }
+.dashboard-alert p { margin: 0; font-size: .8rem; }
+.dashboard-alert button { min-height: 44px; padding: .4rem .65rem; border: 0; border-radius: 8px; background: #be123c; color: white; cursor: pointer; }
+.profile-link:hover, .activity-row:hover, .result-action:hover { background: var(--app-glass-hover); }
+.dashboard-surface a:focus-visible, .dashboard-surface button:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
 
-@media (max-width: 1000px) {
-    .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) {
+    .quick-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .quick-grid.without-lesson { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .quick-card, .quick-papers { min-height: 118px; }
+    .quick-grid:has(.paper-disclosure[aria-expanded='true']) > .quick-card { align-self: start; }
 }
 
-@media (max-width: 760px) {
-    .dashboard-surface { min-height: calc(100vh - 118px); }
-    .profile-button { min-height: 40px; }
-    .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .stat-item { gap: .5rem; padding: .55rem .6rem; }
-    .stat-item + .stat-item { border-left: 0; }
-    .stat-item:nth-child(even) { border-left: 1px solid rgba(255, 255, 255, 0.08); }
-    .stat-item:nth-child(n + 3) { border-top: 1px solid rgba(255, 255, 255, 0.08); }
-    .section-heading { align-items: flex-start; }
-    .section-heading > span { display: none; }
-    .action-grid,
-    .course-grid { grid-template-columns: 1fr; }
-    .action-grid { grid-auto-rows: 1fr; }
-    .resume-card,
-    .start-card,
-    .test-card { min-height: 205px; padding: 1rem; }
-    .course-card { min-height: 84px; }
-    .resume-footer button { min-height: 42px; }
-}
-
-@media (max-width: 480px) {
-    .stat-icon { width: 30px; height: 30px; }
-    .stat-icon svg { width: 17px; height: 17px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .resume-card,
-    .course-card,
-    .profile-button { transition: none; }
-
-    .resume-card { animation: none; }
+@media (min-width: 960px) {
+    .dashboard-workspace:not(.without-activity) { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); }
 }
 </style>

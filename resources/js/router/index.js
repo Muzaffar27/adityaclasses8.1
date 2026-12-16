@@ -16,7 +16,8 @@ const routes = [
     { path: '/test-papers/demo', name: 'testPaperDemo', component: () => import('../components/TestPaperDemo.vue'), meta: { requiresAuth: true } },
     { path: '/test-papers/:paper', name: 'testPaper', component: () => import('../components/TestPapersPage.vue'), meta: { requiresAuth: true } },
     {
-        path: "/",
+        path: "/home",
+        alias: "/",
         name: "home",
         component: HomePage,
     },
@@ -173,6 +174,9 @@ router.beforeEach(async (to) => {
         return { name: auth.isStudent ? "dashboard" : "home" };
     }
 
+    if (to.path === "/" && auth.isStudent) {
+        return { name: "dashboard", replace: true };
+    }
 });
 
 export default router;

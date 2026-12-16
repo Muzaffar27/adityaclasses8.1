@@ -24,8 +24,19 @@
                 <div v-show="activeSubject === subject.name" :id="`subject-topics-${index}`" class="subject-topics">
                     <template v-if="activeSubject === subject.name">
                         <div class="chart-heading">
-                            <h4>Latest topic grades</h4>
-                            <p>Choose a topic to see its test history.</p>
+                            <div class="chart-heading-row">
+                                <h4>Latest topic grades</h4>
+                                <nav v-if="subject.topics.length > topicsPerPage" class="topic-pages" aria-label="Topic pages">
+                                    <button type="button" aria-label="Previous" :disabled="topicPage === 1" @click="changePage(-1)">
+                                        <ChevronLeftIcon aria-hidden="true" /><span>Previous</span>
+                                    </button>
+                                    <button type="button" aria-label="Next" :disabled="topicOffset + visibleTopics.length >= subject.topics.length" @click="changePage(1)">
+                                        <span>Next</span><ChevronRightIcon aria-hidden="true" />
+                                    </button>
+                                </nav>
+                            </div>
+                            <p v-if="subject.topics.length > topicsPerPage" aria-live="polite">Topics {{ topicOffset + 1 }}–{{ topicOffset + visibleTopics.length }} of {{ subject.topics.length }}</p>
+                            <p v-else>Choose a topic to see its test history.</p>
                         </div>
                         <div class="topic-chart">
                             <PerformanceChart v-if="desktop" class="topic-columns" :option="topicChart"
@@ -57,24 +68,19 @@
                             </ol>
                         </section>
 
-                        <nav v-if="subject.topics.length > topicsPerPage" class="topic-pages" aria-label="Topic pages">
-                            <span aria-live="polite">Topics {{ topicOffset + 1 }}–{{ topicOffset + visibleTopics.length }} of {{ subject.topics.length }}</span>
-                            <div>
-                                <button type="button" :disabled="topicPage === 1" @click="changePage(-1)">Previous</button>
-                                <button type="button" :disabled="topicOffset + visibleTopics.length >= subject.topics.length" @click="changePage(1)">Next</button>
-                            </div>
-                        </nav>
                     </template>
                 </div>
             </article>
         </div>
-        <p v-else>Your subject grades will appear here after a paper is marked.</p>
+        <slot v-else name="empty">
+            <p>Your subject grades will appear here after a paper is marked.</p>
+        </slot>
     </section>
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
-import { ChartBarIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ChartBarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 import gradeBands from '../../../config/topic-grade-bands.json'
 
 const props = defineProps({ courses: { type: Array, required: true } })
@@ -93,6 +99,7 @@ const gradeStyle = grade => ({ '--grade-color': gradeColors[grade] })
 const activeSubject = ref(null)
 const activeTopic = ref(null)
 const topicPage = ref(1)
+const pageSelections = new Map()
 const topicsPerPage = 6
 const topicOrder = new Intl.Collator('en', { numeric: true })
 const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Indian/Mauritius' })
@@ -150,6 +157,12 @@ const visibleTopics = computed(() => {
     return subject?.topics.slice(topicOffset.value, topicOffset.value + topicsPerPage) ?? []
 })
 const selectedTopic = computed(() => visibleTopics.value.find(topic => topic.id === activeTopic.value))
+
+watch(subjects, (items, previous) => {
+    if (!previous?.length || (activeSubject.value && !items.some(item => item.name === activeSubject.value))) {
+        openSubject(items[0])
+    }
+}, { immediate: true })
 
 const gridColor = 'rgba(152, 170, 211, .16)'
 const labelColor = '#acb8d1'
@@ -225,21 +238,27 @@ function selectTopic(topic) {
 }
 
 function toggleSubject(name) {
-    activeSubject.value = activeSubject.value === name ? null : name
-    activeTopic.value = null
+    openSubject(activeSubject.value === name ? null : subjects.value.find(subject => subject.name === name))
+}
+
+function openSubject(subject) {
+    pageSelections.clear()
+    activeSubject.value = subject?.name ?? null
+    activeTopic.value = subject?.topics[0]?.id ?? null
     topicPage.value = 1
 }
 
 function changePage(step) {
+    if (activeTopic.value) pageSelections.set(topicPage.value, activeTopic.value)
     topicPage.value += step
-    activeTopic.value = null
+    const previous = pageSelections.get(topicPage.value)
+    activeTopic.value = visibleTopics.value.find(topic => topic.id === previous)?.id ?? visibleTopics.value[0]?.id ?? null
 }
 </script>
 
 <style scoped>
 .performance {
     min-width: 0;
-    margin-top: .85rem;
     padding: clamp(.8rem, 2vw, 1.2rem);
     border: 1px solid var(--app-border);
     border-radius: 18px;
@@ -327,9 +346,15 @@ function changePage(step) {
     line-height: 1.24;
 }
 .topic-pages, .timeline-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .35rem; }
-.topic-pages { margin-top: .45rem; color: var(--app-muted); font-size: .75rem; }
-.topic-pages > div { display: flex; gap: .3rem; }
+.chart-heading-row { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.topic-pages { flex: none; font-size: .78rem; }
+.topic-pages svg { width: 1rem; height: 1rem; }
 .topic-pages button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .2rem;
+    min-width: 44px;
     min-height: 44px;
     padding: 0 .55rem;
     border: 1px solid var(--app-border);
@@ -337,6 +362,9 @@ function changePage(step) {
     background: var(--app-inset);
 }
 .topic-pages button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 520px) {
+    .topic-pages button span { display: none; }
+}
 .timeline {
     margin-top: .65rem;
     padding: .65rem;
@@ -349,6 +377,7 @@ function changePage(step) {
 .trend { padding: .2rem .55rem; border-radius: 999px; color: var(--app-muted); background: var(--app-glass); }
 .trend[data-trend="Improved"] { color: #9deab6; background: #82e6a018; }
 .trend[data-trend="Grade dropped"] { color: #ffadc0; background: #ff8eaa18; }
+.topic-columns, .timeline-chart { overflow: hidden; }
 .timeline-chart { width: 100%; height: 11rem; margin-top: .25rem; }
 @media (min-width: 768px) {
     .topic-labels {
