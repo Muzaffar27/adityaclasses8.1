@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 
 class LessonAccess extends Model
 {
+    public const STORE = 'store';
+    public const CLASSROOM = 'classroom';
+
     protected $table = 'lesson_access';
 
     protected $fillable = [
@@ -16,18 +20,38 @@ class LessonAccess extends Model
         'duration_months',
         'requested_price',
         'expires_at',
+        'source',
+        'submitted_source',
     ];
 
     protected $attributes = [
         'status' => 'pending',
         'duration_months' => 3,
         'requested_price' => 0,
+        'source' => self::STORE,
+        'submitted_source' => null,
     ];
 
     protected $casts = [
         'expires_at' => 'datetime',
         'requested_price' => 'decimal:2',
     ];
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status', 'accepted')
+            ->where(function ($query) {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            });
+    }
+
+    public function scopeLatestActiveForUser(Builder $query, int $userId): Builder
+    {
+        return $query->where('user_id', $userId)->active()
+            ->whereIn('id', self::query()->selectRaw('MAX(id)')
+                ->where('user_id', $userId)->active()
+                ->groupBy('subject_id', 'grade_id'));
+    }
 
     public function user()
     {

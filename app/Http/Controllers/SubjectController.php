@@ -50,6 +50,8 @@ class SubjectController extends Controller
                 'lesson_access' => 'student access records',
                 'packages' => 'packages',
                 'package_items' => 'package contents',
+                'assessment_batches' => 'saved assessments',
+                'student_assessment_enrolments' => 'assessment enrolments',
             ];
             $usedBy = [];
             foreach ($references as $table => $label) {

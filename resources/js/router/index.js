@@ -3,7 +3,6 @@ import { useAuthStore } from "../stores/auth";
 import SubjectPage from "../components/SubjectPage.vue";
 import RegisterPage from "../components/auth/RegisterPage.vue";
 import LoginPage from "../components/auth/LoginPage.vue";
-import Dashboard from "../components/Dashboard.vue";
 import HomePage from "../components/HomePage.vue";
 import GradePage from "../components/GradePage.vue";
 import LessonPage from "../components/LessonPage.vue";
@@ -13,8 +12,13 @@ import lessonList from "../components/Lesson/LessonList.vue";
 import LessonManagePage from "../components/Lesson/LessonManagePage.vue";
 
 const routes = [
+    { path: '/test-papers', name: 'testPapers', component: () => import('../components/TestPapersPage.vue'), meta: { requiresAuth: true } },
+    { path: '/test-papers/practice', name: 'topicPractice', component: () => import('../components/TopicPracticePage.vue'), meta: { requiresAuth: true } },
+    { path: '/test-papers/demo', name: 'testPaperDemo', component: () => import('../components/TestPaperDemo.vue'), meta: { requiresAuth: true } },
+    { path: '/test-papers/:paper', name: 'testPaper', component: () => import('../components/TestPapersPage.vue'), meta: { requiresAuth: true } },
     {
-        path: "/",
+        path: "/home",
+        alias: "/",
         name: "home",
         component: HomePage,
     },
@@ -33,7 +37,7 @@ const routes = [
     {
         path: "/dashboard",
         name: "dashboard",
-        component: Dashboard,
+        component: () => import("../components/Dashboard.vue"),
         meta: { requiresAuth: true },
     },
     {
@@ -84,16 +88,22 @@ const routes = [
         meta: { requiresAuth: true },
     },
     {
+        path: "/tutorSpace",
+        name: "tutorSpace",
+        component: () => import("../components/TutorSpace.vue"),
+        meta: { requiresAuth: true },
+    },
+    {
         path: "/registrations",
         name: "registrations",
         component: () => import("../components/tutor/RegistrationPage.vue"),
         meta: { requiresAuth: true, requiresStaff: true },
     },
     {
-        path: "/tutorSpace",
-        name: "tutorSpace",
-        component: () => import("../components/TutorSpace.vue"),
-        meta: { requiresAuth: true },
+        path: "/question-review",
+        name: "questionReview",
+        component: () => import("../components/tutor/QuestionReviewPage.vue"),
+        meta: { requiresAuth: true, requiresStaff: true },
     },
     {
         path: "/subject",
@@ -112,10 +122,16 @@ const routes = [
         meta: { requiresAuth: true },
     },
     {
+        path: "/student-access",
+        name: "studentAccess",
+        component: () => import("../components/StudentAccessPage.vue"),
+        meta: { requiresAuth: true },
+    },
+    {
         path: "/request-access",
         name: "request-access",
         component: AccessRequestPage,
-        meta: { requiresAuth: true },
+        meta: { requiresAuth: true, requiresStaff: true },
     },
     {
         path: "/:catchAll(.*)",
@@ -140,12 +156,27 @@ router.beforeEach(async (to) => {
     if (to.meta.requiresAuth && !auth.isLoggedIn) {
         return { name: "login" };
     }
+    if (to.meta.requiresStaff && !auth.isTutor && !auth.isAdmin) return { name: 'dashboard' };
 
-    if (to.meta.requiresStaff && !auth.isTutor && !auth.isAdmin) return { name: 'home' };
+    if (auth.requiresNameConfirmation && to.name !== 'profile') {
+        return { name: 'profile' };
+    }
 
     // 🚫 Prevent logged-in users from going to login/register
+    if (
+        auth.isStudent &&
+        auth.user?.student_profile?.must_change_password &&
+        to.name !== "profile"
+    ) {
+        return { name: "profile" };
+    }
+
     if (to.meta.guestOnly && auth.isLoggedIn) {
-        return { name: "home" };
+        return { name: auth.isStudent ? "dashboard" : "home" };
+    }
+
+    if (to.path === "/" && auth.isStudent) {
+        return { name: "dashboard", replace: true };
     }
 });
 

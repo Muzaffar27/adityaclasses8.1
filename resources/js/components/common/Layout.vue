@@ -1,14 +1,27 @@
 <template>
-  <section class="main-layout-wrapper">
+  <div v-if="embedded" :title="title" :loading="loading"><slot /></div>
+  <section v-else class="main-layout-wrapper" :class="{ 'learning-background': ['dashboard', 'profile'].includes(route.name) }">
     <header class="smooth-header">
       <div class="header-inner">
 
         <div class="header-side-left">
           <transition name="fade">
-            <div v-if="showBack" class="header-action-btn" @click="goBack">
+            <button v-if="showBack" class="header-action-btn" type="button" aria-label="Go back" title="Back"
+              @click="goBack">
               <ArrowLeftIcon class="h-icon" />
-            </div>
+            </button>
           </transition>
+
+          <nav v-if="auth.isLoggedIn" class="header-quick-nav" aria-label="Primary navigation">
+            <router-link v-if="!['home', 'dashboard'].includes(route.name)" :to="{ name: 'dashboard' }" class="header-nav-link"
+              active-class="is-active" aria-label="Dashboard" title="Dashboard">
+              <Squares2X2Icon class="h-icon" /><span>Dashboard</span>
+            </router-link>
+            <router-link :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
+              exact-active-class="is-active" aria-label="Student Access" title="Student Access">
+              <KeyIcon class="h-icon" /><span>Student Access</span>
+            </router-link>
+          </nav>
 
         </div>
 
@@ -28,11 +41,12 @@
             </button>
           </div>
 
-          <div v-if="auth.isLoggedIn" class="user-identity-chip">
+          <button v-if="auth.isLoggedIn" class="user-identity-chip" type="button" aria-label="Open my profile"
+            title="My profile" @click="goProfile">
 
             <span class="initials">{{ userInitials }}</span>
             <div class="online-indicator"></div>
-          </div>
+          </button>
           <slot name="actions" />
         </div>
 
@@ -40,6 +54,7 @@
     </header>
 
     <div class="content-body px-4 py-5">
+      <StudentTestPaperNotice />
       <div v-if="loading" class="loader-overlay">
         <Loader />
       </div>
@@ -53,24 +68,28 @@
 </template>
 
 <script setup>
-import { ArrowLeftIcon } from "@heroicons/vue/24/outline";
+import { ArrowLeftIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
 import Loader from "./Loader.vue";
 import PwaInstallButton from "./PwaInstallButton.vue";
-import { useRouter } from "vue-router";
+import StudentTestPaperNotice from "./StudentTestPaperNotice.vue";
+import { useRoute, useRouter } from "vue-router";
 import { computed } from "vue";
 import { useAuthStore } from "@/stores/auth";
 
 const auth = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 const logoUrl = '/menu_logo.png';
 
 const props = defineProps({
   title: String,
   loading: Boolean,
+  embedded: { type: Boolean, default: false },
   showBack: { type: Boolean, default: true }
 });
 
-const showPwaInstallButton = computed(() => props.title === 'Home');
+const homeRoute = computed(() => auth.isStudent ? 'dashboard' : 'home');
+const showPwaInstallButton = computed(() => props.title === 'Home' || route.name === 'dashboard');
 
 const userInitials = computed(() => {
   if (!auth.user?.name) return '?';
@@ -83,16 +102,18 @@ const userInitials = computed(() => {
 
 function goBack() {
   const canGoBack = window.history.state?.back;
-  canGoBack ? router.back() : router.replace({ name: 'home' });
+  canGoBack ? router.back() : router.replace({ name: homeRoute.value });
 }
 
 function goHome() {
-  router.push({ name: 'home' });
+  router.push({ name: homeRoute.value });
+}
+
+function goProfile() {
+  router.push({ name: 'profile' });
 }
 
 function enterAdmin() {
-  console.log("Tutor space");
-
   router.push({
     name: "tutorSpace"
   });
@@ -198,11 +219,12 @@ function enterAdmin() {
   height: 42px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--app-border);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  padding: 0;
   transition: all 0.2s ease;
 }
 
@@ -230,8 +252,57 @@ function enterAdmin() {
   justify-content: flex-start;
   /* Aligns content to the start */
   align-items: center;
+  gap: 8px;
   padding-left: 5px;
   /* Adjust this to 0 if you want it touching the edge */
+}
+
+.header-quick-nav {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.header-nav-link {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 12px;
+  color: rgba(226, 232, 240, 0.78);
+  display: flex;
+  font-size: 0.72rem;
+  font-weight: 750;
+  gap: 0.38rem;
+  min-height: 40px;
+  padding: 0 0.7rem;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.header-nav-link:hover,
+.header-nav-link:focus-visible,
+.header-nav-link.is-active {
+  background: rgba(79, 70, 229, 0.2);
+  border-color: rgba(129, 140, 248, 0.38);
+  color: #fff;
+  outline: none;
+}
+
+.student-access-link {
+  background: rgba(20, 184, 166, 0.16);
+  border-color: rgba(94, 234, 212, 0.3);
+  color: #ccfbf1;
+  white-space: nowrap;
+}
+
+.header-nav-link:hover,
+.header-nav-link:focus-visible {
+  transform: translateY(-1px);
+}
+
+.header-nav-link .h-icon {
+  flex: 0 0 auto;
+  height: 18px;
+  width: 18px;
 }
 
 .user-identity-chip {
@@ -244,7 +315,17 @@ function enterAdmin() {
   align-items: center;
   justify-content: center;
   position: relative;
-  border: 2px solid rgba(255, 255, 255, 0.1);
+  border: 2px solid var(--app-border);
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.user-identity-chip:hover,
+.user-identity-chip:focus-visible {
+  border-color: rgba(255, 255, 255, 0.42);
+  outline: none;
+  transform: translateY(-1px);
 }
 
 .initials {
@@ -267,12 +348,17 @@ function enterAdmin() {
 
 /* ── Content Area ── */
 .page-main-title {
-  font-size: 1.5rem;
+  background: var(--app-header);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius);
+  box-shadow: var(--app-shadow);
+  padding: clamp(1.15rem, 3vw, 2.25rem);
+  font-size: clamp(1.5rem, 4vw, 2.4rem);
   font-weight: 800;
-  color: #fff;
+  color: var(--app-text);
   margin-bottom: 1.5rem;
   text-align: left;
-  margin-left: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 /* Loader centering */
@@ -310,19 +396,29 @@ function enterAdmin() {
   }
 
   .header-side-left {
+    gap: 5px;
     padding-left: 2px;
   }
 
-  .tutor-space-btn {
-    padding: 0.5rem 0.75rem !important;
-    font-size: 0.75rem !important;
-    min-width: 70px;
-    white-space: nowrap;
-    background: #f59e0b !important;
-    border-radius: 40px !important;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-    color: #451a03;
-    font-weight: 700;
+  .header-action-btn,
+  .header-nav-link {
+    border-radius: 11px;
+    height: 36px;
+    min-height: 36px;
+    width: 36px;
+  }
+
+  .header-nav-link {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .header-nav-link span {
+    display: none;
+  }
+
+  .header-quick-nav {
+    gap: 5px;
   }
 
   /* Reduce gap between right side items */
@@ -360,5 +456,64 @@ function enterAdmin() {
   background: #d97706 !important;
   border-color: #d97706;
   color: #2f1202;
+}
+
+@media (max-width: 480px) {
+  .header-inner:has(.student-access-link) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+    row-gap: 8px;
+  }
+
+  .header-inner:has(.student-access-link) .header-center {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .header-inner:has(.student-access-link) .header-side-left,
+  .header-inner:has(.student-access-link) .header-side-right {
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  .header-inner:has(.admin-toggle-bar) .header-center {
+    grid-column: 1;
+    justify-self: start;
+    margin-inline-start: 1.25rem;
+  }
+
+  .header-inner:has(.admin-toggle-bar) .header-side-right { grid-row: 1; }
+  .header-inner:has(.admin-toggle-bar) .header-side-left { grid-column: 1 / -1; }
+
+  .student-access-link {
+    gap: 0.3rem;
+    padding: 0 0.45rem;
+    width: auto;
+  }
+
+  .student-access-link span { display: inline; }
+}
+
+@media (max-width: 360px) {
+  .student-access-link .h-icon { display: none; }
+
+  .header-inner {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+    row-gap: 8px;
+  }
+
+  .header-center {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .header-side-left,
+  .header-side-right {
+    grid-row: 2;
+    min-width: 0;
+  }
 }
 </style>

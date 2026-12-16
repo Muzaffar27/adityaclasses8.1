@@ -10,8 +10,8 @@
                 :disabled="Boolean(loadingType)" @click.stop="openPdf('lesson')">
                 <span class="resource-icon"><DocumentTextIcon /></span>
                 <span class="resource-copy">
-                    <strong>{{ loadingType === 'lesson' ? 'Loading lesson...' : 'Open PDF lesson' }}</strong>
-                    <small>Read the lesson material</small>
+                    <strong>{{ loadingType === 'lesson' ? 'Loading notes...' : 'Open notes' }}</strong>
+                    <small>Read the Notes PDF</small>
                 </span>
                 <ChevronRightIcon class="resource-arrow" />
             </button>
@@ -85,7 +85,7 @@
                     </div>
                 </header>
                 <main class="pdf-screen-body">
-                    <PdfDocumentViewer :url="viewerUrl" />
+                    <PdfDocumentViewer :url="viewerUrl" @ready="startQuestionActivity" />
                 </main>
                 <footer class="pdf-screen-footer">
                     <button type="button" class="pdf-return-button" @click.stop="closeViewer">
@@ -103,6 +103,7 @@ import { ArrowLeftIcon, ArrowsRightLeftIcon, ChevronRightIcon, DocumentTextIcon,
 import api from '../api';
 import { showAlert } from '../composables/dialog';
 import PdfDocumentViewer from './common/PdfDocumentViewer.vue';
+import { useAuthStore } from '../stores/auth';
 
 const props = defineProps({
     lesson: { type: Object, required: true },
@@ -112,6 +113,7 @@ const props = defineProps({
     returnLabel: { type: String, default: 'lesson video' },
 });
 const emit = defineEmits(['play-answer-video', 'play-lesson-video']);
+const auth = useAuthStore();
 const loadingType = ref('');
 const answersRevealed = ref(false);
 const viewerUrl = ref('');
@@ -122,9 +124,9 @@ const hasAnswerResources = computed(() => Boolean(
 ));
 const resourcesHelp = computed(() => {
     if (props.lesson.has_lesson_pdf && questionResources.value.length) {
-        return 'Read the lesson, then try the questions when you are ready.';
+        return 'Read the notes, then try the questions when you are ready.';
     }
-    if (props.lesson.has_lesson_pdf) return 'Open the PDF to start this lesson.';
+    if (props.lesson.has_lesson_pdf) return 'Open the notes to start this lesson.';
     return 'Try the questions first, then reveal the answers when you are ready.';
 });
 const questionResources = computed(() => {
@@ -143,7 +145,7 @@ const questionResources = computed(() => {
 });
 const backDestination = computed(() => props.showingAnswerVideo ? 'answer video' : props.returnLabel);
 const viewerTitle = computed(() => {
-    if (viewerType.value === 'lesson') return 'Lesson PDF';
+    if (viewerType.value === 'lesson') return 'Notes PDF';
     if (viewerType.value === 'answer') return 'Answer PDF';
     if (viewerType.value === 'question2') return 'Question PDF 2';
     return props.lesson.has_question_pdf_2 ? 'Question PDF 1' : 'Question PDF';
@@ -168,13 +170,49 @@ const nextResource = computed(() => {
         return { type: 'pdf', value: questionResources.value[0].type, label: 'Go to questions' };
     }
     if (viewerType.value === 'answer' && props.lesson.has_lesson_pdf) {
-        return { type: 'pdf', value: 'lesson', label: 'Go to lesson' };
+        return { type: 'pdf', value: 'lesson', label: 'Go to notes' };
     }
     return null;
 });
 let previousBodyOverflow = '';
 let returnFocusElement = null;
 let requestSerial = 0;
+let questionActivity = null;
+let questionHeartbeat = null;
+let questionSaveQueue = Promise.resolve();
+
+function sendQuestionActivity(session, active) {
+    const lessonId = props.lesson.id;
+    questionSaveQueue = questionSaveQueue.then(() => api.put(`/lessons/${lessonId}/pdf/${session.type}/activity`, {
+        activity_session_id: session.id, activity_active: active,
+    })).catch(error => {
+        if (![403, 404, 503].includes(error.response?.status)) console.warn('Could not save question viewing activity', error);
+    });
+    return questionSaveQueue;
+}
+
+function updateQuestionActivity() {
+    if (!questionActivity) return;
+    const active = document.visibilityState === 'visible' && document.hasFocus();
+    if (!active && !questionActivity.active) return;
+    questionActivity.active = active;
+    void sendQuestionActivity(questionActivity, active);
+}
+
+function startQuestionActivity(url) {
+    if (url !== viewerUrl.value || !auth.isStudent || !['question', 'question2'].includes(viewerType.value)) return;
+    stopQuestionActivity();
+    questionActivity = { id: crypto.randomUUID(), type: viewerType.value, active: false };
+    updateQuestionActivity();
+    questionHeartbeat = window.setInterval(updateQuestionActivity, 20000);
+}
+
+function stopQuestionActivity() {
+    window.clearInterval(questionHeartbeat);
+    questionHeartbeat = null;
+    if (questionActivity) void sendQuestionActivity(questionActivity, false);
+    questionActivity = null;
+}
 
 function toggleAnswerVideo() {
     emit(props.showingAnswerVideo ? 'play-lesson-video' : 'play-answer-video');
@@ -197,6 +235,7 @@ function hideAnswers() {
 }
 
 async function openPdf(type) {
+    stopQuestionActivity();
     const request = ++requestSerial;
     const isSwitching = Boolean(viewerUrl.value);
     loadingType.value = type;
@@ -230,6 +269,7 @@ async function openPdf(type) {
 defineExpose({ openPdf });
 
 async function closeViewer(restoreFocus = true) {
+    stopQuestionActivity();
     requestSerial++;
     loadingType.value = '';
     const url = viewerUrl.value;
@@ -248,8 +288,17 @@ function handleKeydown(event) {
     }
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown));
+onMounted(() => {
+    window.addEventListener('keydown', handleKeydown);
+    window.addEventListener('focus', updateQuestionActivity);
+    window.addEventListener('blur', updateQuestionActivity);
+    document.addEventListener('visibilitychange', updateQuestionActivity);
+});
 onBeforeUnmount(() => {
+    stopQuestionActivity();
+    window.removeEventListener('focus', updateQuestionActivity);
+    window.removeEventListener('blur', updateQuestionActivity);
+    document.removeEventListener('visibilitychange', updateQuestionActivity);
     window.removeEventListener('keydown', handleKeydown);
     closeViewer(false);
 });
@@ -289,8 +338,8 @@ onBeforeUnmount(() => {
 .is-compact .resource-copy strong { font-size: 0.7rem; white-space: nowrap; }
 .is-compact .resource-copy small, .is-compact .resource-arrow { display: none; }
 .is-compact .answer-hide-button { flex: 1 1 100%; justify-content: center; padding: 0.15rem; }
-.pdf-screen { background: #0b1120; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; inset: 0; position: fixed; z-index: 2147483000; }
-.pdf-screen-header { align-items: center; background: #111827; border-bottom: 1px solid rgba(255, 255, 255, 0.1); display: grid; gap: 0.75rem; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 64px; padding: max(0.65rem, env(safe-area-inset-top)) 0.8rem 0.65rem; }
+.pdf-screen { background: var(--app-panel); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; inset: 0; position: fixed; z-index: 2147483000; }
+.pdf-screen-header { align-items: center; background: var(--app-panel); border-bottom: 1px solid var(--app-border); display: grid; gap: 0.75rem; grid-template-columns: auto minmax(0, 1fr) auto; min-height: 64px; padding: max(0.65rem, env(safe-area-inset-top)) 0.8rem 0.65rem; }
 .pdf-back-button, .pdf-return-button { align-items: center; background: #4f46e5; border: 0; border-radius: 9px; color: #fff; cursor: pointer; display: inline-flex; font-size: 0.75rem; font-weight: 800; gap: 0.4rem; padding: 0.6rem 0.75rem; }
 .pdf-back-button svg, .pdf-return-button svg { height: 18px; width: 18px; }
 .pdf-back-button:focus-visible, .pdf-return-button:focus-visible { box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.55); outline: none; }
@@ -307,9 +356,9 @@ onBeforeUnmount(() => {
 .pdf-switch-button:disabled { cursor: wait; opacity: 0.6; }
 .pdf-switch-button svg { height: 16px; width: 16px; }
 .pdf-switch-button:focus-visible { box-shadow: 0 0 0 3px rgba(165, 180, 252, 0.55); outline: none; }
-.pdf-screen-body { background: #374151; min-height: 0; overflow: hidden; }
+.pdf-screen-body { background: var(--app-panel); min-height: 0; overflow: hidden; }
 .pdf-screen-body :deep(.pdf-document-viewer) { height: 100%; }
-.pdf-screen-footer { background: #111827; border-top: 1px solid rgba(255, 255, 255, 0.1); display: none; padding: 0.55rem 0.75rem max(0.55rem, env(safe-area-inset-bottom)); }
+.pdf-screen-footer { background: var(--app-panel); border-top: 1px solid var(--app-border); display: none; padding: 0.55rem 0.75rem max(0.55rem, env(safe-area-inset-bottom)); }
 @media (max-width: 600px) {
     .pdf-screen-header { grid-template-columns: auto minmax(0, 1fr) auto; }
     .pdf-back-button span { display: none; }

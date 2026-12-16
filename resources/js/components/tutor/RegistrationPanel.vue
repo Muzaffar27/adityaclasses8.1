@@ -331,9 +331,8 @@ button:disabled {opacity:.5; cursor:default;}
 .selection-label,.student-line {display:flex; align-items:center; gap:9px; line-height:1.5;}
 .selection-label {font-size:12px; color:#cbd5e1;}.student-line {font-size:13px; color:#f8fafc; font-weight:600;}
 .selection-label input,.student-line input {flex:0 0 auto;}
-.select {display:block; width:100%; height:auto; margin-top:6px; --bulma-arrow-color:var(--app-accent,#a5b4fc);}
-.select select {box-sizing:border-box; margin-top:0; width:100%; max-width:100%; height:auto; min-height:42px; line-height:20px; padding-right:2.8em;}
-.select:not(.is-multiple):not(.is-loading)::after {border-color:var(--app-accent,#a5b4fc);}
+.select {display:block; width:100%; height:auto; margin-top:6px;}
+.select select {box-sizing:border-box; margin-top:0; width:100%; max-width:100%; height:auto; min-height:42px; line-height:20px;}
 .delete-dialog {width:min(540px,calc(100vw - 28px)); max-width:calc(100vw - 28px); max-height:calc(100dvh - 28px); margin:auto; padding:24px; border:1px solid #713348; border-radius:14px; background:#141e30; color:#e2e8f0; overflow-y:auto; font-size:13px; line-height:1.7;}
 .delete-dialog::backdrop {background:rgba(2,6,23,.8);}.delete-dialog h2 {font-size:20px; font-weight:600; color:#fff; margin:0 0 14px;}
 .delete-dialog p {margin:10px 0;}.delete-buttons {display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:20px;}

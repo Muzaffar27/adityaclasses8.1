@@ -1,8 +1,9 @@
 <template>
     <transition name="fade">
-        <div v-if="modelValue" class="modal-overlay" @click.self="handleOverlay">
+        <div v-if="modelValue" ref="modalRoot" class="modal-overlay" :class="{ 'is-priority': priority }"
+            role="dialog" aria-modal="true" :aria-label="title" @click.self="handleOverlay" @keydown.esc.stop="handleOverlay">
 
-            <div class="glass-modal glass-card">
+            <div class="glass-modal glass-card" :class="{ 'is-wide': size === 'wide' }">
 
                 <!-- HEADER -->
                 <div v-if="title" class="modal-header">
@@ -50,8 +51,12 @@
 </template>
 
 <script setup>
+import { nextTick, watch } from 'vue';
+import { useModal } from '../../composables/modal';
+
 const props = defineProps({
     modelValue: Boolean,
+    priority: Boolean,
 
     // 🔥 reusable props
     title: String,
@@ -81,6 +86,11 @@ const props = defineProps({
     loading: {
         type: Boolean,
         default: false
+    },
+
+    size: {
+        type: String,
+        default: "default"
     }
 });
 
@@ -90,33 +100,40 @@ const emit = defineEmits([
     "cancel"
 ]);
 
-const close = () => {
-    emit("update:modelValue", false);
-    emit("cancel");
-};
+const { modalRoot, close, handleOverlay } = useModal(props, emit, { emitCancel: true });
+let previousFocus;
+watch(() => props.modelValue, async (visible) => {
+    if (!props.priority) return;
+    if (visible) {
+        previousFocus = document.activeElement;
+        await nextTick();
+        modalRoot.value?.querySelector('button')?.focus();
+    } else if (previousFocus?.isConnected) {
+        previousFocus.focus();
+    }
+});
 
 const onConfirmClick = () => {
     emit("confirm");
 };
 
-const handleOverlay = () => {
-    if (props.closeOnOverlay && !props.loading) {
-        close();
-    }
-};
 </script>
 
 <style scoped>
 .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--app-overlay);
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 999;
     opacity: 1;
     will-change: opacity;
+}
+
+.modal-overlay.is-priority {
+    z-index: 11000;
 }
 
 .glass-modal {
@@ -132,7 +149,7 @@ const handleOverlay = () => {
     padding: 14px;
     border-radius: 14px;
 
-    background: rgba(30, 41, 59, 0.96);
+    background: var(--app-modal);
     border: 1px solid rgba(255, 255, 255, 0.12);
 
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
@@ -145,9 +162,21 @@ const handleOverlay = () => {
 
 .glass-modal:hover {
     transform: scale(1);
-    background: rgba(30, 41, 59, 0.96);
+    background: var(--app-modal);
     border-color: rgba(255, 255, 255, 0.12);
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+}
+
+.glass-modal.is-wide {
+    max-height: min(90vh, 760px);
+    width: min(680px, calc(100% - 28px));
+}
+
+.glass-modal.is-wide .modal-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px;
+    text-align: left;
 }
 
 @keyframes pop {

@@ -16,9 +16,12 @@
     },
     "dependencies": {
         "@heroicons/vue": "^2.2.0",
+        "echarts": "^6.1.0",
+        "mathlive": "0.111.4",
         "pdfjs-dist": "5.4.394",
         "pinia": "^3.0.4",
         "vue": "^3.5.30",
+        "vue-echarts": "^8.4.0",
         "vue-router": "^4.6.4"
     }
 }

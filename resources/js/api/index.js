@@ -1,11 +1,13 @@
 import axios from "axios";
 import { useLoaderStore } from "@/stores/loader"; // Use the @ alias for safety
 import router from "../router";
+import { useAuthStore } from "../stores/auth";
 
 const api = axios.create({
     baseURL: window.location.origin + "/api",
     timeout: 12000,
 });
+let nameConfirmationRedirect;
 
 // ── REQUEST INTERCEPTOR ─────────────────────────
 api.interceptors.request.use(
@@ -14,7 +16,7 @@ api.interceptors.request.use(
         const loader = useLoaderStore();
 
         // 2. Trigger the loading animation
-        loader.start();
+        if (!config.background) loader.start();
 
         const token = localStorage.getItem("auth_token");
         if (token) {
@@ -25,7 +27,7 @@ api.interceptors.request.use(
     (error) => {
         // Stop loader if the request itself fails to even send
         const loader = useLoaderStore();
-        loader.stop();
+        if (!error.config?.background) loader.stop();
         return Promise.reject(error);
     }
 );
@@ -35,18 +37,26 @@ api.interceptors.response.use(
     (response) => {
         // 3. Stop the loading animation on success
         const loader = useLoaderStore();
-        loader.stop();
+        if (!response.config.background) loader.stop();
         return response;
     },
     (error) => {
         // 4. Stop the loading animation on error (404, 500, etc.)
         const loader = useLoaderStore();
-        loader.stop();
+        if (!error.config?.background) loader.stop();
 
         if (error.response?.status === 401) {
             localStorage.removeItem("auth_token");
             // Consider using router.push('/login') if you pass router to this file
             router.push("/login");
+        }
+        if (error.response?.data?.code === "account_name_required" && !nameConfirmationRedirect) {
+            const auth = useAuthStore();
+            nameConfirmationRedirect = auth.fetchUser().then(() => {
+                if (!auth.isLoggedIn) return;
+                auth.user.requires_name_confirmation = true;
+                return router.replace({ name: "profile" });
+            }).finally(() => { nameConfirmationRedirect = undefined; });
         }
 
         return Promise.reject(error);

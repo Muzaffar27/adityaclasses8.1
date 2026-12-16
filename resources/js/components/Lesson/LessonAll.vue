@@ -1,10 +1,7 @@
 <template>
     <!-- HEADER WITH FILTERS -->
     <div class="admin-header">
-        <div>
-            <p class="has-text-grey">Create, edit, and delete lessons</p>
-        </div>
-        <div class="subject-actions mb-4">
+        <div class="subject-actions">
             <button class="button" @click="openSubjectManager">Manage Subjects</button>
             <button class="button is-primary has-text-white" @click="showCreateSubject = true">
                 <span class="icon">
@@ -18,7 +15,7 @@
     <!-- FILTER SECTION -->
     <div class="filter-section mb-5">
         <div class="columns is-mobile is-multiline is-variable is-3">
-            <div class="column is-6-mobile is-3-tablet">
+            <div class="column is-6-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">Select Grade</label>
                 <div class="select is-fullwidth">
                     <select v-model="selectedGradeId" @change="onGradeChange">
@@ -30,10 +27,10 @@
                 </div>
             </div>
 
-            <div class="column is-6-mobile is-3-tablet">
+            <div class="column is-6-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">Select Subject</label>
                 <div class="select is-fullwidth">
-                    <select v-model="selectedSubjectId" @change="onSubjectChange"
+                    <select v-model="selectedSubjectId"
                         :disabled="!selectedGradeId && availableSubjects.length === 0">
                         <option :value="null">All Subjects</option>
                         <option v-for="subject in availableSubjects" :key="subject.id" :value="subject.id">
@@ -43,13 +40,13 @@
                 </div>
             </div>
 
-            <div class="column is-12-mobile is-3-tablet">
+            <div class="column is-12-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">Search Topic/Sub Topic</label>
                 <input class="input" v-model="searchDraft" placeholder="Topic or sub topic"
                     @keyup.enter="searchFilters" />
             </div>
 
-            <div class="column is-12-mobile is-3-tablet">
+            <div class="column is-12-mobile is-6-tablet is-3-widescreen">
                 <label class="label has-text-grey-light is-size-7">&nbsp;</label>
                 <div class="filter-actions">
                     <button class="button is-primary has-text-white" @click="searchFilters">
@@ -67,8 +64,8 @@
     </div>
 
     <!-- INFO SECTION WITH TOPIC COUNT -->
-    <div v-if="!loading && filteredLessons.length > 0" class="lesson-summary-row mb-3 has-text-grey is-size-7">
-        <div class="info-stats">
+    <div class="lesson-summary-row mb-3 has-text-grey is-size-7">
+        <div v-if="!loading && filteredLessons.length > 0" class="info-stats">
             <span>📚 <strong>{{ filteredLessons.length }}</strong> lessons</span>
             <span class="mx-2">•</span>
             <span>📑 <strong>{{ totalTopics }}</strong> topics</span>
@@ -80,17 +77,67 @@
                 <span v-if="!selectedGradeName && !selectedSubjectName">All grades & subjects</span>
             </span>
         </div>
-        <button class="button is-primary has-text-white is-small mr-5" @click="createTopic">
-            <span class="icon">
-                <PlusIcon />
-            </span>
-            <span>{{ creating && createMode === 'topic' ? 'Close Form' : 'New Topic' }}</span>
-        </button>
+        <p v-else-if="!loading" class="info-stats">No lessons found for this selection.</p>
+        <div class="lesson-topic-actions">
+            <button type="button" class="copy-topics-button" aria-haspopup="dialog" @click="openGradeCopy">
+                <span class="copy-topics-icon"><DocumentDuplicateIcon aria-hidden="true" /></span>
+                <span>Copy all topics</span>
+                <ChevronRightIcon class="copy-topics-chevron" aria-hidden="true" />
+            </button>
+            <button v-if="!loading && filteredLessons.length > 0" class="button is-primary has-text-white is-small"
+                @click="createTopic">
+                <span class="icon"><PlusIcon /></span>
+                <span>{{ creating && createMode === 'topic' ? 'Close Form' : 'New Topic' }}</span>
+            </button>
+        </div>
     </div>
 
-    <div v-else-if="!loading && filteredLessons.length === 0" class="mb-3 has-text-grey is-size-7">
-        No lessons found for this selection.
-    </div>
+    <createModal :model-value="showGradeCopy" title="Copy all topics"
+        subtitle="Copy a subject's topics from one grade to another."
+        @update:model-value="value => { if (!gradeCopying) showGradeCopy = value; }">
+        <div class="field copy-grade-field copy-grade-source">
+            <label class="label" for="copy-source-grade">Source grade</label>
+            <div class="select is-fullwidth">
+                <select id="copy-source-grade" v-model="sourceGradeId" :disabled="gradeCopying"
+                    @change="onCopySourceGradeChange">
+                    <option :value="null" disabled>Select a grade</option>
+                    <option v-for="grade in cacheStore.grades" :key="grade.id" :value="grade.id">{{ grade.name }}</option>
+                </select>
+            </div>
+        </div>
+        <div class="field">
+            <label class="label" for="copy-source-subject">Target subject</label>
+            <div class="select is-fullwidth">
+                <select id="copy-source-subject" v-model="sourceSubjectId"
+                    :disabled="gradeCopying || !sourceGradeId || !copySourceSubjects.length">
+                    <option :value="null" disabled>Select a subject</option>
+                    <option v-for="subject in copySourceSubjects" :key="subject.id" :value="subject.id">{{ subject.name }}</option>
+                </select>
+            </div>
+            <p v-if="sourceGradeId && !loading && !copySourceSubjects.length" class="help">This grade has no topics to copy.</p>
+        </div>
+        <div class="field copy-grade-field copy-grade-destination">
+            <label class="label" for="copy-destination-grade">Destination grade</label>
+            <div class="select is-fullwidth">
+                <select id="copy-destination-grade" v-model="destinationGradeId" :disabled="gradeCopying || !sourceGradeId">
+                    <option :value="null" disabled>Select a grade</option>
+                    <option v-for="grade in copyDestinationGrades" :key="grade.id" :value="grade.id">
+                        {{ grade.name }}
+                    </option>
+                </select>
+            </div>
+        </div>
+        <p v-if="gradeCopyError" class="help is-danger" role="alert">{{ gradeCopyError }}</p>
+        <template #actions>
+            <div class="copy-grade-actions">
+                <button type="button" class="button" :disabled="gradeCopying" @click="showGradeCopy = false">Cancel</button>
+                <button type="button" class="button is-primary has-text-white" :class="{ 'is-loading': gradeCopying }"
+                    :disabled="!canCopyGradeTopics || gradeCopying" @click="copyGradeTopics">
+                    Copy topics
+                </button>
+            </div>
+        </template>
+    </createModal>
 
     <!-- LOADING STATE -->
     <div v-if="loading" class="has-text-centered py-5">
@@ -99,6 +146,7 @@
 
     <!-- CONTENT - DESKTOP & MOBILE -->
     <template v-else>
+        <p v-if="hasMixedTopicGroups" class="topic-visibility-hint">Choose a grade and subject to set classroom visibility for shared topics.</p>
         <!-- DESKTOP TABLE VIEW -->
         <div class="table-wrapper is-hidden-mobile">
             <table class="table is-fullwidth is-hoverable">
@@ -178,11 +226,19 @@
                                             </div>
                                         </template>
                                         <template v-else>
-                                            <button class="topic-add-button" title="Add lesson to this topic"
-                                                @click.stop="createLessonForTopic(group)">
-                                                <PlusIcon />
+                                            <div class="topic-quick-actions">
+                                                <ClassroomVisibilityButton :topic="group.topic" :course="group.classroomCourse"
+                                                    :busy="classroomUpdating.has(classroomKey(group))" @change="updateClassroomVisibility(group)" />
+                                                <button type="button" class="topic-add-button" title="Add lesson to this topic"
+                                                    :aria-label="`Add lesson to ${group.topic}`" @click.stop="createLessonForTopic(group)">
+                                                    <PlusIcon aria-hidden="true" />
+                                                </button>
+                                            </div>
+                                            <button type="button" class="topic-name-button" :aria-expanded="isTopicOpen(group.topic)"
+                                                @click.stop="toggleTopic(group.topic)">
+                                                <strong>{{ group.topic }}</strong>
+                                                <ChevronRightIcon aria-hidden="true" />
                                             </button>
-                                            <strong class="has-text-white">{{ group.topic }}</strong>
                                         </template>
                                         <p class="is-size-7 has-text-grey">
                                             {{ group.lessons.length }} lessons
@@ -204,10 +260,6 @@
                                             :disabled="editingTopic === group.topic || copyingTopic === group.topic || deletingTopic === group.topic"
                                             @click="deleteTopic(group)">
                                             Delete
-                                        </button>
-                                        <button class="button is-small is-dark-accent topic-action-button"
-                                            @click="toggleTopic(group.topic)">
-                                            {{ isTopicOpen(group.topic) ? 'Hide' : 'Show' }}
                                         </button>
                                     </div>
                                 </div>
@@ -252,7 +304,7 @@
             </table>
         </div>
 
-        <!-- MOBILE CARD VIEW (unchanged – already safe) -->
+        <!-- MOBILE CARD VIEW -->
         <div class="is-hidden-tablet">
             <div v-for="group in groupedTopics" :key="group.topic">
                 <div class="topic-header" @click="toggleTopic(group.topic)">
@@ -302,25 +354,28 @@
                         </div>
                     </div>
                     <template v-else>
-                        <button class="topic-add-button" title="Add lesson to this topic"
-                            @click.stop="createLessonForTopic(group)">
-                            <PlusIcon />
-                        </button>
-                        <strong>{{ group.topic }}</strong>
-                        <span class="ml-2 has-text-grey">({{ group.lessons.length }})</span>
-                        <button class="button is-small is-primary has-text-white is-pulled-right"
-                            @click.stop="startTopicEdit(group)">
-                            Edit
-                        </button>
-                        <button class="button is-small is-pulled-right mr-2 is-amber-action"
-                            @click.stop="startTopicCopy(group)">
-                            Copy
-                        </button>
-                        <button class="button is-small is-danger is-pulled-right mr-2"
-                            :class="{ 'is-loading': deletingTopic === group.topic }"
-                            :disabled="deletingTopic === group.topic" @click.stop="deleteTopic(group)">
-                            Delete
-                        </button>
+                        <div class="mobile-topic-main">
+                            <div class="topic-quick-actions">
+                                <ClassroomVisibilityButton :topic="group.topic" :course="group.classroomCourse"
+                                    :busy="classroomUpdating.has(classroomKey(group))" @change="updateClassroomVisibility(group)" />
+                                <button type="button" class="topic-add-button" title="Add lesson to this topic"
+                                    :aria-label="`Add lesson to ${group.topic}`" @click.stop="createLessonForTopic(group)">
+                                    <PlusIcon aria-hidden="true" />
+                                </button>
+                            </div>
+                            <button type="button" class="topic-name-button" :aria-expanded="isTopicOpen(group.topic)"
+                                @click.stop="toggleTopic(group.topic)">
+                                <strong>{{ group.topic }}</strong>
+                                <span class="topic-count">({{ group.lessons.length }})</span>
+                                <ChevronRightIcon aria-hidden="true" />
+                            </button>
+                        </div>
+                        <div class="mobile-topic-actions" @click.stop>
+                            <button class="button is-small is-primary has-text-white" @click="startTopicEdit(group)">Edit</button>
+                            <button class="button is-small is-amber-action" @click="startTopicCopy(group)">Copy</button>
+                            <button class="button is-small is-danger" :class="{ 'is-loading': deletingTopic === group.topic }"
+                                :disabled="deletingTopic === group.topic" @click="deleteTopic(group)">Delete</button>
+                        </div>
                     </template>
                 </div>
 
@@ -433,12 +488,15 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue';
 import api from '../../api';
+import ClassroomVisibilityButton from './ClassroomVisibilityButton.vue';
 import LessonEditForm from './LessonEditForm.vue';
-import { MagnifyingGlassIcon, PlusIcon } from '@heroicons/vue/24/outline';
+import { ChevronRightIcon, DocumentDuplicateIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/vue/24/outline';
 import { useCacheStore } from '@/stores/cache';
 import Loader from '../common/Loader.vue';
 import createModal from '../common/CreateModal.vue';
 import { showAlert, showConfirm } from '../../composables/dialog';
+import { compareTopics, uniqueSorted } from '../../utils/lessonTopics';
+import { useLessonCollection } from '../../composables/lessonCollection';
 /* PROPS */
 const props = defineProps({
     grade_id: [String, Number],
@@ -449,9 +507,16 @@ const props = defineProps({
 const cacheStore = useCacheStore();
 
 /* STATE */
-const allLessons = ref([]);
-const loading = ref(false);
+const { lessons: allLessons, loading, loadLessons: fetchAllLessons } = useLessonCollection(
+    () => api.get('/lessons/all'),
+    {
+        transform: data => data || [],
+        clearOnError: true,
+        onError: error => console.error('Error fetching lessons:', error),
+    }
+);
 const openTopics = ref({});
+const classroomUpdating = ref(new Set());
 const editingId = ref(null);
 const editingTopic = ref(null);
 const topicDraft = ref('');
@@ -502,6 +567,22 @@ const selectedGradeId = ref(null);
 const selectedSubjectId = ref(null);
 const searchDraft = ref('');
 const appliedSearch = ref('');
+const showGradeCopy = ref(false);
+const sourceGradeId = ref(null);
+const sourceSubjectId = ref(null);
+const destinationGradeId = ref(null);
+const gradeCopying = ref(false);
+const gradeCopyError = ref('');
+const copySourceSubjects = computed(() => {
+    const ids = new Set(allLessons.value
+        .filter(lesson => lesson.grade_id === sourceGradeId.value && lesson.topic?.trim())
+        .map(lesson => lesson.subject_id));
+    return cacheStore.subjects.filter(subject => ids.has(subject.id));
+});
+const copyDestinationGrades = computed(() => cacheStore.grades.filter(grade => grade.id !== sourceGradeId.value));
+const canCopyGradeTopics = computed(() => sourceGradeId.value && destinationGradeId.value
+    && sourceGradeId.value !== destinationGradeId.value
+    && copySourceSubjects.value.some(subject => subject.id === sourceSubjectId.value));
 const pendingResourceUpdate = ref(null);
 const editingLesson = computed(() => allLessons.value.find(lesson => lesson.id === editingId.value) || null);
 const editModalOpen = computed({
@@ -554,27 +635,16 @@ const groupedTopics = computed(() => {
         grouped[lesson.topic].push(lesson);
     });
 
-    function extractTopicNumber(topic) {
-        const match = topic.match(/^(\d+)/);
-        return match ? parseInt(match[1], 10) : null;
-    }
+    const sortedGroups = Object.entries(grouped).sort((first, second) => compareTopics(first[0], second[0]));
 
-    const sortedGroups = Object.entries(grouped).sort((a, b) => {
-        const aNum = extractTopicNumber(a[0]);
-        const bNum = extractTopicNumber(b[0]);
-        if (aNum === null && bNum !== null) return -1;
-        if (aNum !== null && bNum === null) return 1;
-        if (aNum === null && bNum === null) return a[0].localeCompare(b[0]);
-        return aNum - bNum;
+    return sortedGroups.map(([topic, lessons]) => {
+        const course = lessons[0];
+        const classroomCourse = lessons.every(lesson => lesson.grade_id === course.grade_id && lesson.subject_id === course.subject_id)
+            ? course : null;
+        return { topic, classroomCourse, lessons: lessons.sort((a, b) => (a.part_number || 0) - (b.part_number || 0)) };
     });
-
-    return sortedGroups.map(([topic, lessons]) => ({
-        topic,
-        lessons: lessons
-            .filter(l => l && l.id) // extra safety
-            .sort((a, b) => (a.part_number || 0) - (b.part_number || 0))
-    }));
 });
+const hasMixedTopicGroups = computed(() => groupedTopics.value.some(group => !group.classroomCourse));
 
 /* COMPUTED: Filter names */
 const selectedGradeName = computed(() => {
@@ -611,14 +681,6 @@ function lessonsForOptionScope(lesson = null) {
     });
 }
 
-function uniqueSorted(values) {
-    return [...new Set(
-        values
-            .map(value => String(value || '').trim())
-            .filter(Boolean)
-    )].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-}
-
 function topicOptionsForLesson(lesson = null) {
     return uniqueSorted(lessonsForOptionScope(lesson).map(item => item.topic));
 }
@@ -638,6 +700,33 @@ function toggleTopic(topic) {
 }
 
 const isTopicOpen = (topic) => openTopics.value[topic] === true;
+
+function classroomKey({ topic, classroomCourse }) {
+    return classroomCourse ? `${classroomCourse.grade_id}:${classroomCourse.subject_id}:${topic}` : '';
+}
+
+async function updateClassroomVisibility(group) {
+    const course = group.classroomCourse;
+    const key = classroomKey(group);
+    if (!course?.classroom_topic || course.classroom_topic.first || classroomUpdating.value.has(key)) return;
+
+    classroomUpdating.value.add(key);
+    try {
+        const { data } = await api.put(`/classroom-access/courses/${course.grade_id}/${course.subject_id}/topics`, {
+            topic: group.topic,
+            visible: !course.classroom_topic.visible,
+        });
+        for (const lesson of allLessons.value) {
+            if (lesson.grade_id === course.grade_id && lesson.subject_id === course.subject_id && lesson.topic === group.topic) {
+                lesson.classroom_topic = data;
+            }
+        }
+    } catch (error) {
+        await showAlert({ title: 'Could not update classroom visibility', message: error.response?.data?.message || 'Try again.' });
+    } finally {
+        classroomUpdating.value.delete(key);
+    }
+}
 
 function startTopicEdit(group) {
     editingId.value = null;
@@ -718,6 +807,43 @@ async function saveTopicCopy(group) {
         alert('Failed to copy topic. Please try again.');
     } finally {
         topicCopying.value = false;
+    }
+}
+
+function openGradeCopy() {
+    sourceGradeId.value = selectedGradeId.value;
+    sourceSubjectId.value = copySourceSubjects.value.find(subject => subject.id === selectedSubjectId.value)?.id ?? null;
+    destinationGradeId.value = null;
+    gradeCopyError.value = '';
+    showGradeCopy.value = true;
+}
+
+function onCopySourceGradeChange() {
+    sourceSubjectId.value = null;
+    if (destinationGradeId.value === sourceGradeId.value) destinationGradeId.value = null;
+}
+
+async function copyGradeTopics() {
+    if (!canCopyGradeTopics.value || gradeCopying.value) return;
+
+    gradeCopying.value = true;
+    gradeCopyError.value = '';
+    try {
+        const { data } = await api.post('/admin/lessons/copy-grade-topics', {
+            source_grade_id: sourceGradeId.value,
+            subject_id: sourceSubjectId.value,
+            grade_id: destinationGradeId.value,
+        });
+        showGradeCopy.value = false;
+        await fetchAllLessons();
+        await showAlert({
+            title: 'Grade copy complete',
+            message: `Topics copied: ${data.copied}. Existing topics skipped: ${data.skipped}.`,
+        });
+    } catch (error) {
+        gradeCopyError.value = error.response?.data?.message || 'Could not copy topics. Please try again.';
+    } finally {
+        gradeCopying.value = false;
     }
 }
 
@@ -829,26 +955,10 @@ const onCreated = (createdLesson) => {
 };
 
 /* FETCH ALL LESSONS */
-async function fetchAllLessons() {
-    loading.value = true;
-    try {
-        const res = await api.get("/lessons/all");
-        console.log("All Lessons = ", res.data);
-        allLessons.value = res.data || [];
-    } catch (e) {
-        console.error("Error fetching lessons:", e);
-        allLessons.value = [];
-    } finally {
-        loading.value = false;
-    }
-}
-
 /* FILTER HANDLERS */
 function onGradeChange() {
     selectedSubjectId.value = null;
 }
-
-function onSubjectChange() { }
 
 function searchFilters() {
     appliedSearch.value = searchDraft.value.trim();
@@ -1022,7 +1132,7 @@ onMounted(async () => {
 <style scoped>
 .admin-header {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     margin-bottom: 20px;
     flex-wrap: wrap;
@@ -1033,6 +1143,71 @@ onMounted(async () => {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
+}
+
+.copy-topics-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 10px 6px 7px;
+    border: 1px solid #6874be;
+    border-radius: 12px;
+    background: linear-gradient(115deg, #323d73, #232b4a);
+    color: #f0f2ff;
+    font: inherit;
+    font-size: .8125rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+}
+
+.copy-topics-button:hover { background: #3c4886; border-color: #9da9fb; }
+.copy-topics-button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; }
+.copy-topics-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #46538e;
+}
+.copy-topics-icon svg, .copy-topics-chevron { width: 18px; height: 18px; flex-shrink: 0; }
+.copy-topics-chevron { margin-left: auto; color: #bdc7ff; }
+
+.copy-grade-source {
+    --copy-grade-accent: #b3c1ff;
+    --copy-grade-border: #6778be;
+    --copy-grade-surface: #252d4a;
+}
+
+.copy-grade-destination {
+    --copy-grade-accent: #f3cc91;
+    --copy-grade-border: #9e774b;
+    --copy-grade-surface: #342b26;
+}
+
+.copy-grade-field .label { color: var(--copy-grade-accent); }
+.copy-grade-field .select select {
+    background-color: var(--copy-grade-surface);
+    border-color: var(--copy-grade-border);
+}
+.copy-grade-field .select select:focus-visible {
+    outline: 2px solid var(--copy-grade-accent);
+    outline-offset: 2px;
+}
+
+.copy-grade-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: min(100%, 16rem);
+}
+
+.copy-grade-actions .button {
+    width: 100%;
+    min-height: 44px;
+    font-size: .875rem;
 }
 
 .filter-section {
@@ -1054,7 +1229,7 @@ onMounted(async () => {
 }
 
 .table-wrapper {
-    background: white;
+    background: var(--app-glass);
     border-radius: 12px;
     overflow-x: auto;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
@@ -1064,8 +1239,14 @@ onMounted(async () => {
     min-width: 800px;
 }
 
+@media (max-width: 1215px) {
+    .table { min-width: 560px; }
+    .topic-actions .topic-action-button { min-width: 68px; }
+}
+
 .mobile-card {
-    background: white;
+    background: var(--app-glass);
+    border: 1px solid var(--app-border);
     border-radius: 14px;
     padding: 14px;
     margin-bottom: 12px;
@@ -1087,16 +1268,12 @@ onMounted(async () => {
 
 .topic-header {
     padding: 12px;
-    background: #f5f5f5;
+    background: var(--app-glass);
     border-radius: 10px;
     margin-bottom: 10px;
     cursor: pointer;
     font-weight: bold;
     min-height: 48px;
-}
-
-.topic-header .topic-add-button {
-    margin-right: 8px;
 }
 
 .topic-title-area {
@@ -1109,23 +1286,23 @@ onMounted(async () => {
     align-self: stretch;
 }
 
-.topic-title-area:has(.topic-add-button) {
+.topic-title-area:has(.topic-quick-actions) {
     display: grid;
-    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto;
-    column-gap: 16px;
+    column-gap: 12px;
     row-gap: 2px;
     align-items: center;
 }
 
-.topic-title-area:has(.topic-add-button) .topic-add-button {
+.topic-title-area .topic-quick-actions {
     grid-column: 1;
     grid-row: 1 / 3;
     align-self: center;
 }
 
-.topic-title-area:has(.topic-add-button) strong,
-.topic-title-area:has(.topic-add-button) p {
+.topic-title-area .topic-name-button,
+.topic-title-area:has(.topic-quick-actions) p {
     grid-column: 2;
 }
 
@@ -1134,9 +1311,31 @@ onMounted(async () => {
     margin-left: 38px;
 }
 
-.topic-title-area:has(.topic-add-button) p {
+.topic-title-area:has(.topic-quick-actions) p {
     margin-left: 0;
 }
+
+.topic-quick-actions, .mobile-topic-main { display: flex; align-items: center; gap: 8px; }
+.topic-name-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #f8fafc;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.topic-name-button strong { min-width: 0; color: inherit; overflow-wrap: anywhere; }
+.topic-name-button svg { flex: 0 0 14px; height: 14px; color: #a5b4fc; }
+.topic-name-button[aria-expanded='true'] svg { transform: rotate(90deg); }
+.topic-name-button:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 3px; border-radius: 3px; }
+.topic-count { color: #aebbd0; font-size: .75rem; }
+.mobile-topic-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.topic-visibility-hint { margin-bottom: .8rem; color: #cbd5e1; font-size: .78rem; }
 
 .topic-add-button {
     align-self: center;
@@ -1168,6 +1367,11 @@ onMounted(async () => {
     width: 18px;
     height: 18px;
     stroke-width: 2.5;
+}
+
+@media (max-width: 767px) {
+    .topic-add-button { width: 40px; height: 40px; min-width: 40px; }
+    .topic-name-button { min-height: 40px; }
 }
 
 .topic-actions {
@@ -1253,6 +1457,16 @@ onMounted(async () => {
     flex-wrap: wrap;
 }
 
+.lesson-topic-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.lesson-topic-actions .button { min-height: 44px; }
+
 @media (max-width: 768px) {
     .admin-header {
         flex-direction: column;
@@ -1272,9 +1486,8 @@ onMounted(async () => {
         align-items: stretch;
     }
 
-    .lesson-summary-row .button {
-        width: 100%;
-    }
+    .lesson-summary-row .info-stats, .lesson-topic-actions { width: 100%; }
+    .lesson-topic-actions > * { flex: 1 0 auto; }
 
     .info-stats .mx-2 {
         margin: 0 4px;
@@ -1288,6 +1501,6 @@ onMounted(async () => {
 .glass-card {
     background: rgba(255, 255, 255, 0.03);
     backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--app-border);
 }
 </style>

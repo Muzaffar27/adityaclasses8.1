@@ -1,4 +1,4 @@
-const CACHE_VERSION = "aditya-classes-v9-20260920";
+const CACHE_VERSION = "aditya-classes-v14-20261204";
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -38,7 +38,7 @@ self.addEventListener("activate", (event) => {
                 const cache = await caches.open(RUNTIME_CACHE);
                 const requests = await cache.keys();
                 await Promise.all(requests
-                    .filter((request) => /^\/api\/admin\/registrations(?:\/|$)/.test(new URL(request.url).pathname))
+                    .filter((request) => isPrivateApiPath(new URL(request.url).pathname))
                     .map((request) => cache.delete(request)));
             })
             .then(() => self.clients.claim())
@@ -51,6 +51,21 @@ self.addEventListener("message", (event) => {
     }
 });
 
+function isPrivateApiPath(pathname) {
+    return pathname === "/api/me"
+        || /^\/api\/(?:admin\/)?announcement\/?$/.test(pathname)
+        || pathname === "/api/getStudents"
+        || /^\/api\/(?:lessons|myCourses|lesson-progress|lesson-access|package-access|classroom-access|admin\/lessons)(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/generation-report(?:\/|$)/.test(pathname)
+        || pathname === "/api/student/dashboard"
+        || /^\/api\/whatsapp\/weekly-preview(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/registrations(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/automatic-test-papers(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/question-answer-keys(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/question-(?:reviews|corrections)(?:\/|$)/.test(pathname)
+        || /^\/api\/(?:admin\/)?test-papers(?:\/|$)/.test(pathname);
+}
+
 self.addEventListener("fetch", (event) => {
     const { request } = event;
 
@@ -60,9 +75,9 @@ self.addEventListener("fetch", (event) => {
 
     const url = new URL(request.url);
 
-    // Registration records and CSV exports contain private staff-only data.
+    // Staff review, registrations and saved papers/diagrams contain private data.
     // Never fall back to a cached response, including after a user signs out.
-    if (url.origin === self.location.origin && /^\/api\/admin\/registrations(?:\/|$)/.test(url.pathname)) {
+    if (url.origin === self.location.origin && isPrivateApiPath(url.pathname)) {
         event.respondWith(fetch(request, { cache: "no-store" }));
         return;
     }
@@ -109,7 +124,9 @@ async function staleWhileRevalidate(request) {
     const cache = await caches.open(RUNTIME_CACHE);
     const cachedResponse = await cache.match(request);
 
-    const fetchPromise = fetch(request)
+    // Chrome can send cache-only requests when restoring/inspecting a page.
+    // A cold HTTP cache must not prevent the worker from fetching it online.
+    const fetchPromise = fetch(request, request.cache === "only-if-cached" ? { cache: "no-store" } : undefined)
         .then((networkResponse) => {
             if (networkResponse.ok) {
                 cache.put(request, networkResponse.clone());

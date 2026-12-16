@@ -121,11 +121,11 @@
                     <label class="label is-small">Vimeo URL / Embed Code <span class="has-text-grey-light">(optional)</span></label>
                     <textarea class="textarea is-small" v-model="localLesson.vimeo_url" rows="2"
                         placeholder="Paste the Vimeo player URL or full embed code"></textarea>
-                    <p class="help has-text-grey-light">Add the lesson video here, or use the Lesson upload beside it.</p>
+                    <p class="help has-text-grey-light">Add a Vimeo video, Notes PDF or question PDF.</p>
                 </div>
 
                 <div class="column is-6 lesson-upload-column">
-                    <label class="label is-small">Lesson <span class="has-text-grey-light">(optional)</span></label>
+                    <label class="label is-small">Notes <span class="has-text-grey-light">(optional)</span></label>
                     <LessonPdfManager ref="lessonPdfManager" mode="lesson"
                         :lesson="isEditMode ? lesson : null" @changed="$emit('resource-changed', $event)" />
                 </div>
@@ -190,6 +190,7 @@ import { storeToRefs } from 'pinia';
 import { showAlert } from '../../composables/dialog';
 import LessonPdfManager from './LessonPdfManager.vue';
 import { normalizeVimeoUrl } from '../../utils/vimeo';
+import { uniqueSorted } from '../../utils/lessonTopics';
 import { ClipboardDocumentCheckIcon, VideoCameraIcon } from '@heroicons/vue/24/outline';
 
 const router = useRouter();
@@ -306,10 +307,16 @@ const handleSave = async () => {
     localLesson.value.vimeo_url = normalizeVimeoUrl(localLesson.value.vimeo_url);
     localLesson.value.answer_vimeo_url = normalizeVimeoUrl(localLesson.value.answer_vimeo_url);
 
-    if (!localLesson.value.vimeo_url && !lessonPdfManager.value?.hasResource('lesson')) {
+    const pdfTypes = [
+        ['lesson', lessonPdfManager.value],
+        ['question', practicePdfManager.value],
+        ['question2', practicePdfManager.value],
+    ];
+    const material = pdfTypes.find(([type, manager]) => manager?.hasResource(type));
+    if (!localLesson.value.vimeo_url && !material) {
         await showAlert({
             title: 'Lesson Material Required',
-            message: 'Add either a Vimeo video or a Lesson file before saving.',
+            message: 'Add a Vimeo video, Notes PDF or question PDF before saving.',
         });
         return;
     }
@@ -328,11 +335,23 @@ const handleSave = async () => {
             const { data } = await api.put(`/admin/lessons/${localLesson.value.id}`, payload);
             savedLesson = data;
         } else {
-            const { data: createdLesson } = await api.post(`/admin/lessons`, payload);
+            let createPayload = payload;
+            let primaryPdfType;
+            if (!payload.vimeo_url && material) {
+                const [type, manager] = material;
+                primaryPdfType = type;
+                createPayload = new FormData();
+                for (const [key, value] of Object.entries(payload)) {
+                    if (value != null) createPayload.append(key, value);
+                }
+                createPayload.append('material_type', type);
+                createPayload.append('material_pdf', manager.pendingFile(type));
+            }
+            const { data: createdLesson } = await api.post('/admin/lessons', createPayload, { timeout: 60000 });
             savedLesson = createdLesson;
             try {
-                await lessonPdfManager.value?.uploadPending(createdLesson.id);
-                await practicePdfManager.value?.uploadPending(createdLesson.id);
+                await lessonPdfManager.value?.uploadPending(createdLesson.id, primaryPdfType);
+                await practicePdfManager.value?.uploadPending(createdLesson.id, primaryPdfType);
             } catch (error) {
                 console.error('New lesson PDF upload failed:', error);
                 await showAlert({
@@ -346,7 +365,8 @@ const handleSave = async () => {
         console.error("Update failed", error);
         await showAlert({
             title: 'Save Failed',
-            message: 'Failed to update lesson. Please check your internet connection.',
+            message: Object.values(error.response?.data?.errors ?? {})[0]?.[0]
+                || error.response?.data?.message || 'Could not save the lesson. Try again.',
         });
     } finally {
         loading.value = false;
@@ -480,14 +500,6 @@ function filterSuggestions(options, searchText) {
     return options.filter(option => option.toLowerCase().includes(needle));
 }
 
-function uniqueSorted(values) {
-    return [...new Set(
-        values
-            .map(value => String(value || '').trim())
-            .filter(Boolean)
-    )].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
-}
-
 </script>
 
 <style scoped>
@@ -496,8 +508,8 @@ function uniqueSorted(values) {
     animation: slideDown 0.2s ease-out;
     border-left: 4px solid #4f46e5;
     /* Matches primary color */
-    background-color: #fafafa;
-    border-bottom: 1px solid #dbdbdb;
+    background-color: var(--app-inset);
+    border-bottom: 1px solid var(--app-border);
 }
 
 @keyframes slideDown {
@@ -552,7 +564,7 @@ function uniqueSorted(values) {
     overflow-y: auto;
     border: 1px solid rgba(148, 163, 184, 0.32);
     border-radius: 8px;
-    background: #111827;
+    background: var(--app-panel);
     box-shadow: 0 14px 32px rgba(0, 0, 0, 0.34);
     padding: 0.25rem;
 }
@@ -643,8 +655,7 @@ input:checked+.slider:before {
 /* Base container style */
 .edit-form-container {
     animation: slideDown 0.2s ease-out;
-    background:
-        linear-gradient(145deg, #26324a 0%, #1d273b 100%) !important;
+    background: var(--app-panel) !important;
     border: 1px solid rgba(203, 213, 225, 0.22);
     border-radius: 14px;
     box-shadow:
@@ -655,8 +666,7 @@ input:checked+.slider:before {
 }
 
 .edit-form-container:hover {
-    background:
-        linear-gradient(145deg, #344866 0%, #273a56 100%) !important;
+    background: var(--app-raised) !important;
     border-color: rgba(147, 197, 253, 0.38);
     box-shadow:
         0 20px 46px rgba(0, 0, 0, 0.34),

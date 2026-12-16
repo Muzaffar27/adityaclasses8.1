@@ -1,0 +1,386 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Grade;
+use App\Models\Lesson;
+use App\Models\LessonAccess;
+use App\Models\Package;
+use App\Models\PackageAccessRequest;
+use App\Models\Subject;
+use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\UsesIsolatedLearningDatabase;
+use Tests\TestCase;
+
+class ClassroomAccessTest extends TestCase
+{
+    use UsesIsolatedLearningDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->prepareLearningDatabase(true);
+        $this->freezeTime();
+        (require database_path('migrations/2026_04_16_161656_create_package_table.php'))->up();
+        (require database_path('migrations/2026_04_16_161737_create_package_items_table.php'))->up();
+        (require database_path('migrations/2026_11_29_000002_add_whole_package_pricing.php'))->up();
+        (require database_path('migrations/2026_11_29_000003_add_my_courses_package_display.php'))->up();
+        (require database_path('migrations/2026_12_14_000002_add_classroom_package_requests.php'))->up();
+        (require database_path('migrations/2026_12_14_000004_add_package_request_origin.php'))->up();
+        Schema::table('packages', function (Blueprint $table) {
+            $table->decimal('three_month_price', 10, 2)->default(500);
+            $table->decimal('six_month_price', 10, 2)->default(850);
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        $this->closeLearningDatabase();
+        parent::tearDown();
+    }
+
+    public function test_staff_release_is_shared_for_one_course_and_store_grants_are_independent(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $classmate = User::factory()->create(['role' => 'student']);
+        $online = User::factory()->create(['role' => 'student']);
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Maths']);
+        $otherGrade = Grade::create(['name' => 'Grade 9']);
+        $course = ['grade_id' => $grade->id, 'subject_id' => $subject->id];
+        $first = Lesson::create($course + ['topic' => '1. Fractions', 'title' => 'Fractions', 'vimeo_url' => 'https://vimeo.com/1']);
+        $later = Lesson::create($course + ['topic' => '2. Decimals', 'title' => 'Decimals', 'vimeo_url' => 'https://vimeo.com/2']);
+        $last = Lesson::create($course + ['topic' => '10. Percentages', 'title' => 'Percentages', 'vimeo_url' => 'https://vimeo.com/10']);
+        Lesson::create(['grade_id' => $otherGrade->id, 'subject_id' => $subject->id, 'topic' => $first->topic, 'title' => 'Other grade first topic']);
+        Lesson::create(['grade_id' => $otherGrade->id, 'subject_id' => $subject->id, 'topic' => $later->topic, 'title' => 'Other grade second topic']);
+
+        $package = Package::create(['name' => 'Maths', 'grade_id' => $grade->id, 'subject_id' => $subject->id]);
+        $item = $package->items()->create($course + ['price' => 250, 'type' => 'subject']);
+        $otherPackage = Package::create(['name' => 'Maths for Grade 9', 'grade_id' => $otherGrade->id, 'subject_id' => $subject->id]);
+        $otherPackage->items()->create(['grade_id' => $otherGrade->id, 'subject_id' => $subject->id, 'type' => 'subject']);
+        $request = ['package_id' => $package->id, 'item_ids' => [$item->id], 'duration_months' => 6];
+        $release = "/api/classroom-access/courses/{$grade->id}/{$subject->id}/topics";
+        $lessons = '/api/lessons?'.http_build_query($course);
+
+        $this->postJson('/api/classroom-access/request', $request)->assertUnauthorized();
+        Sanctum::actingAs($student);
+        $this->getJson('/api/classroom-access/catalog')->assertOk()->assertJsonCount(2)
+            ->assertJsonPath('0.grade_name', 'Grade 8')->assertJsonPath('1.items.0.grade_name', 'Grade 9');
+        $this->getJson('/api/classroom-access/catalog?grade_id='.$grade->id)->assertOk()->assertJsonCount(1)->assertJsonPath('0.items.0.subject', 'Maths')
+            ->assertJsonMissingPath('0.base_price')->assertJsonMissingPath('0.items.0.price');
+        $this->getJson('/api/lesson-access/list_request')->assertForbidden();
+        $this->postJson($release, ['topic' => $later->topic])->assertForbidden();
+        $this->putJson($release, ['topic' => $later->topic, 'visible' => true])->assertForbidden();
+        $this->getJson('/api/lessons/all')->assertForbidden();
+        $this->getJson('/api/admin/lessons')->assertForbidden();
+        $this->postJson('/api/admin/lessons/rename-topic', [
+            'lesson_ids' => [$later->id], 'old_topic' => $later->topic, 'new_topic' => $first->topic,
+        ])->assertForbidden();
+        $this->postJson('/api/classroom-access/request', array_replace($request, ['item_ids' => [999]]))->assertUnprocessable();
+        $this->postJson('/api/classroom-access/request', $request + ['user_id' => $online->id, 'source' => 'store'])->assertOk();
+        $this->postJson('/api/classroom-access/request', $request)->assertOk();
+        $this->assertSame(1, LessonAccess::where('source', 'classroom')->count());
+        $this->getJson($lessons)->assertOk()->assertJsonPath('access.status', 'pending')->assertJsonPath('lessons.0.vimeo_url', null);
+
+        Sanctum::actingAs($classmate);
+        $this->postJson('/api/classroom-access/request', $request)->assertOk();
+        LessonAccess::create(['user_id' => $classmate->id, 'grade_id' => $otherGrade->id, 'subject_id' => $subject->id, 'source' => 'classroom', 'status' => 'accepted']);
+        LessonAccess::create($course + ['user_id' => $online->id, 'status' => 'accepted']);
+        LessonAccess::create($course + ['user_id' => $student->id, 'status' => 'pending']);
+
+        Sanctum::actingAs($tutor);
+        $this->getJson('/api/classroom-access/catalog?grade_id='.$grade->id)->assertOk()->assertJsonPath('0.items.0.subject', 'Maths');
+        $pending = $this->getJson('/api/lesson-access/list_request')->assertOk()->assertJsonCount(3)->json();
+        $classroom = collect($pending)->where('source', 'classroom');
+        $store = collect($pending)->firstWhere('source', 'store');
+        $this->postJson('/api/lesson-access/accept-multiple', ['ids' => $classroom->pluck('id')->all()])->assertOk();
+        $this->assertDatabaseHas('lesson_access', ['id' => $store['id'], 'status' => 'pending']);
+        $this->getJson($release)->assertOk()->assertJsonPath('0.visible', true)->assertJsonPath('1.visible', false);
+        $lessonRows = collect($this->getJson('/api/lessons/all')->assertOk()->json())->keyBy('id');
+        $this->assertSame(['name' => $first->topic, 'visible' => true, 'first' => true], $lessonRows[$first->id]['classroom_topic']);
+        $this->assertSame(['name' => $later->topic, 'visible' => false, 'first' => false], $lessonRows[$later->id]['classroom_topic']);
+        $this->putJson($release, ['topic' => $first->topic, 'visible' => false])->assertUnprocessable();
+
+        Sanctum::actingAs($student);
+        $this->getJson($lessons)->assertOk()->assertJsonCount(1, 'lessons')->assertJsonPath('lessons.0.id', $first->id);
+        $this->getJson('/api/student/dashboard')->assertOk()->assertJsonPath('courses.0.lesson_count', 1);
+        $this->getJson("/api/lessons/{$later->id}/pdf/lesson")->assertForbidden();
+        $this->getJson("/api/lesson-progress/{$later->id}")->assertForbidden();
+        Sanctum::actingAs($online);
+        $this->getJson($lessons)->assertOk()->assertJsonCount(3, 'lessons')->assertJsonPath('lessons.2.id', $last->id);
+
+        Sanctum::actingAs($tutor);
+        $this->postJson($release, ['topic' => 'Unknown'])->assertUnprocessable();
+        $this->postJson($release, ['topic' => $later->topic])->assertNoContent();
+        $this->postJson($release, ['topic' => $later->topic])->assertNoContent();
+        $this->getJson("/api/classroom-access/courses/{$otherGrade->id}/{$subject->id}/topics")->assertOk()
+            ->assertJsonPath('0.visible', true)->assertJsonPath('1.visible', false);
+
+        foreach ([$student, $classmate] as $member) {
+            Sanctum::actingAs($member);
+            $this->getJson($lessons)->assertOk()->assertJsonCount(2, 'lessons')->assertJsonPath('lessons.1.id', $later->id);
+            $this->getJson("/api/lesson-progress/{$later->id}")->assertOk();
+            $this->getJson("/api/lesson-progress/{$last->id}")->assertForbidden();
+        }
+
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/lesson-access/accept', ['id' => $store['id']])->assertOk();
+        Sanctum::actingAs($student);
+        $this->getJson($lessons)->assertOk()->assertJsonCount(3, 'lessons');
+        LessonAccess::whereKey($store['id'])->update(['expires_at' => now()]);
+        $this->getJson($lessons)->assertOk()->assertJsonCount(2, 'lessons');
+
+        Sanctum::actingAs($tutor);
+        $this->putJson($release, ['topic' => $later->topic, 'visible' => false])->assertOk()->assertJsonPath('visible', false);
+        Sanctum::actingAs($student);
+        $this->getJson($lessons)->assertOk()->assertJsonCount(1, 'lessons');
+        $this->getJson("/api/lesson-progress/{$later->id}")->assertForbidden();
+        Sanctum::actingAs($online);
+        $this->getJson($lessons)->assertOk()->assertJsonCount(3, 'lessons');
+        Sanctum::actingAs($tutor);
+        $this->putJson($release, ['topic' => $later->topic, 'visible' => true])->assertOk()->assertJsonPath('visible', true);
+        Sanctum::actingAs($classmate);
+        $this->getJson($lessons)->assertOk()->assertJsonCount(2, 'lessons');
+    }
+
+    public function test_whole_package_requests_keep_their_source_and_use_the_existing_package_approval(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Maths']);
+        $package = Package::create(['name' => 'Bundle', 'grade_id' => $grade->id, 'subject_id' => $subject->id, 'whole_package' => true]);
+        $package->items()->create(['subject_id' => $subject->id, 'type' => 'subject']);
+        $request = ['package_id' => $package->id, 'duration_months' => 3];
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/classroom-access/request', $request)->assertOk();
+        $this->postJson('/api/classroom-access/request', $request)->assertOk();
+        $this->postJson('/api/package-access/request', $request)->assertOk();
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/classroom-access/catalog?grade_id='.$grade->id)->assertOk()->assertJsonPath('0.whole_package', true);
+        $requests = collect($this->getJson('/api/package-access/requests')->assertOk()->assertJsonCount(2)->json())->keyBy('source');
+        $this->assertSame('0.00', $requests['classroom']['requested_price']);
+        $this->assertSame('500.00', $requests['store']['requested_price']);
+        $this->putJson('/api/package-access/requests/'.$requests['classroom']['id'], ['status' => 'accepted'])->assertOk();
+        $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'classroom', 'status' => 'accepted']);
+        $this->assertDatabaseHas('package_access_requests', ['id' => $requests['store']['id'], 'status' => 'pending']);
+        $this->putJson('/api/package-access/requests/'.$requests['store']['id'], ['status' => 'accepted'])->assertOk();
+        $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'store', 'status' => 'accepted']);
+    }
+
+    public function test_tutors_and_admins_can_submit_classroom_requests_for_their_own_accounts(): void
+    {
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = User::factory()->create(['role' => 'student']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Maths']);
+        $course = ['grade_id' => $grade->id, 'subject_id' => $subject->id];
+        $package = Package::create($course + ['name' => 'Maths']);
+        $item = $package->items()->create($course + ['type' => 'subject']);
+        $input = ['package_id' => $package->id, 'item_ids' => [$item->id], 'duration_months' => 3, 'user_id' => $student->id];
+
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/classroom-access/request', $input)->assertOk();
+        $this->getJson('/api/lesson-access/list_request')->assertOk()->assertJsonPath('0.student_id', $tutor->id)
+            ->assertJsonPath('0.source', 'classroom');
+
+        $package->update(['whole_package' => true]);
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/classroom-access/request', $input)->assertOk();
+        $this->getJson('/api/package-access/requests')->assertOk()->assertJsonPath('0.user_id', $admin->id)
+            ->assertJsonPath('0.source', 'classroom');
+
+        $this->assertDatabaseMissing('lesson_access', ['user_id' => $student->id]);
+        $this->assertDatabaseMissing('package_access_requests', ['user_id' => $student->id]);
+    }
+
+    public function test_one_request_accepts_subjects_from_multiple_packages_and_a_complete_bundle(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $maths = Subject::create(['name' => 'Maths']);
+        $english = Subject::create(['name' => 'English']);
+        $science = Subject::create(['name' => 'Science']);
+        $first = Package::create(['name' => 'Maths', 'grade_id' => $grade->id, 'subject_id' => $maths->id]);
+        $second = Package::create(['name' => 'English', 'grade_id' => $grade->id, 'subject_id' => $english->id]);
+        $bundle = Package::create(['name' => 'Science bundle', 'grade_id' => $grade->id, 'subject_id' => $science->id, 'whole_package' => true]);
+        $mathsItem = $first->items()->create(['subject_id' => $maths->id, 'type' => 'subject']);
+        $englishItem = $second->items()->create(['subject_id' => $english->id, 'type' => 'subject']);
+        $bundle->items()->create(['subject_id' => $science->id, 'type' => 'subject']);
+
+        Sanctum::actingAs($student);
+        $request = [
+            'duration_months' => 6,
+            'selections' => [
+                ['package_id' => $first->id, 'item_ids' => [$mathsItem->id]],
+                ['package_id' => $bundle->id],
+                ['package_id' => $second->id, 'item_ids' => [$englishItem->id]],
+            ],
+        ];
+        $invalid = $request;
+        $invalid['selections'][2]['item_ids'] = [99999];
+        $this->postJson('/api/classroom-access/request', $invalid)->assertUnprocessable();
+        $this->assertDatabaseCount('lesson_access', 0);
+        $this->assertDatabaseCount('package_access_requests', 0);
+
+        $this->postJson('/api/classroom-access/request', $request)->assertOk();
+        $this->postJson('/api/classroom-access/request', $request)->assertOk();
+        $this->assertDatabaseCount('lesson_access', 2);
+        $this->assertDatabaseCount('package_access_requests', 1);
+        foreach ([$maths, $english] as $subject) {
+            $this->assertDatabaseHas('lesson_access', [
+                'user_id' => $student->id, 'subject_id' => $subject->id, 'source' => 'classroom',
+                'status' => 'pending', 'duration_months' => 6, 'requested_price' => 0,
+            ]);
+        }
+        $this->assertDatabaseHas('package_access_requests', [
+            'user_id' => $student->id, 'package_id' => $bundle->id, 'source' => 'classroom',
+            'status' => 'pending', 'duration_months' => 6, 'requested_price' => 0,
+        ]);
+    }
+
+    public function test_each_selected_subject_keeps_its_own_duration_through_approval(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $maths = Subject::create(['name' => 'Maths']);
+        $english = Subject::create(['name' => 'English']);
+        $package = Package::create(['name' => 'Core subjects', 'grade_id' => $grade->id, 'subject_id' => $maths->id]);
+        $mathsItem = $package->items()->create(['subject_id' => $maths->id, 'type' => 'subject']);
+        $englishItem = $package->items()->create(['subject_id' => $english->id, 'type' => 'subject']);
+
+        Sanctum::actingAs($student);
+        $request = ['selections' => [
+            ['package_id' => $package->id, 'item_ids' => [$mathsItem->id], 'duration_months' => 3],
+            ['package_id' => $package->id, 'item_ids' => [$englishItem->id], 'duration_months' => 12],
+        ]];
+
+        $missingDuration = $request;
+        unset($missingDuration['selections'][1]['duration_months']);
+        $this->postJson('/api/classroom-access/request', $missingDuration)->assertUnprocessable()
+            ->assertJsonValidationErrors('selections.1.duration_months');
+
+        $this->postJson('/api/classroom-access/request', $request)->assertOk();
+        $pending = LessonAccess::where('user_id', $student->id)->get()->keyBy('subject_id');
+        $this->assertSame([3, 12], [(int) $pending[$maths->id]->duration_months, (int) $pending[$english->id]->duration_months]);
+
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/lesson-access/accept-multiple', ['ids' => $pending->pluck('id')->all()])->assertOk();
+        $this->assertSame(now()->addMonths(3)->toDateTimeString(), $pending[$maths->id]->fresh()->expires_at->toDateTimeString());
+        $this->assertSame(now()->addMonths(12)->toDateTimeString(), $pending[$english->id]->fresh()->expires_at->toDateTimeString());
+    }
+
+    public function test_staff_can_move_pending_subject_requests_without_changing_the_term_or_submitted_price(): void
+    {
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $student = User::factory()->create(['role' => 'student']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Maths']);
+        $scope = ['user_id' => $student->id, 'grade_id' => $grade->id, 'subject_id' => $subject->id];
+        $access = LessonAccess::create($scope + ['duration_months' => 6, 'requested_price' => 1000]);
+        $url = '/api/lesson-access/'.$access->id.'/source';
+
+        Sanctum::actingAs($student);
+        $this->patchJson($url, ['source' => 'classroom'])->assertForbidden();
+
+        Sanctum::actingAs($tutor);
+        $this->patchJson($url, ['source' => 'classroom'])->assertOk()->assertJsonPath('submitted_source', 'store');
+        $this->patchJson($url, ['source' => 'classroom'])->assertOk()->assertJsonPath('source', 'classroom');
+        $this->assertDatabaseHas('lesson_access', ['id' => $access->id, 'status' => 'pending', 'source' => 'classroom', 'duration_months' => 6, 'requested_price' => 1000]);
+        $this->postJson('/api/lesson-access/accept-multiple', ['ids' => [$access->id], 'source' => 'store'])->assertConflict();
+        $this->postJson('/api/lesson-access/refuse', ['id' => $access->id, 'source' => 'store'])->assertConflict();
+        $this->patchJson($url, ['source' => 'store'])->assertOk()->assertJsonPath('source', 'store');
+
+        $other = LessonAccess::create($scope + ['source' => 'classroom', 'status' => 'accepted']);
+        $this->patchJson($url, ['source' => 'classroom'])->assertConflict();
+        $this->patchJson('/api/lesson-access/'.$other->id.'/source', ['source' => 'store'])->assertConflict();
+        $this->assertDatabaseHas('lesson_access', ['id' => $access->id, 'source' => 'store', 'status' => 'pending']);
+    }
+
+    public function test_staff_can_move_a_package_request_without_creating_a_duplicate_or_a_store_price(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Science']);
+        $package = Package::create(['name' => 'Science bundle', 'grade_id' => $grade->id, 'subject_id' => $subject->id, 'whole_package' => true]);
+        $package->items()->create(['subject_id' => $subject->id, 'type' => 'subject']);
+        $input = ['package_id' => $package->id, 'duration_months' => 6];
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/classroom-access/request', $input)->assertOk();
+        $this->postJson('/api/package-access/request', $input)->assertOk();
+        $classroom = PackageAccessRequest::where('source', 'classroom')->firstOrFail();
+        $store = PackageAccessRequest::where('source', 'store')->firstOrFail();
+        $url = '/api/package-access/requests/'.$classroom->id;
+        $this->patchJson($url.'/source', ['source' => 'store'])->assertForbidden();
+
+        Sanctum::actingAs($admin);
+        $this->patchJson($url.'/source', ['source' => 'store'])->assertConflict();
+        $this->putJson('/api/package-access/requests/'.$store->id, ['status' => 'refused'])->assertOk();
+        $this->patchJson($url.'/source', ['source' => 'store'])->assertOk()->assertJsonPath('submitted_source', 'classroom');
+        $this->assertDatabaseHas('package_access_requests', ['id' => $classroom->id, 'status' => 'pending', 'source' => 'store', 'duration_months' => 6, 'requested_price' => 0]);
+        $this->assertDatabaseCount('lesson_access', 0);
+        $this->putJson($url, ['status' => 'accepted', 'source' => 'classroom'])->assertConflict();
+        $this->putJson($url, ['status' => 'accepted', 'source' => 'store'])->assertOk();
+        $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'store', 'status' => 'accepted']);
+    }
+
+    public function test_the_staff_directory_includes_all_roles_without_expanding_the_student_list_api_default(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $directory = '/api/getStudents?include_staff=1';
+
+        Sanctum::actingAs($student);
+        $this->getJson($directory)->assertForbidden();
+
+        foreach ([$tutor, $admin] as $staff) {
+            Sanctum::actingAs($staff);
+            $this->getJson('/api/getStudents')->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $student->id);
+            $response = $this->getJson($directory)->assertOk()->assertJsonCount(3);
+            $rows = collect($response->json())->keyBy('role');
+            $this->assertArrayHasKey('student_profile', $rows['student']);
+            $this->assertArrayNotHasKey('student_profile', $rows['tutor']);
+            $this->assertArrayNotHasKey('lesson_access', $rows['admin']);
+            $this->assertArrayNotHasKey('password', $rows['admin']);
+            $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        }
+
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/students/'.$admin->id.'/reset-password')->assertNotFound();
+        $this->putJson('/api/students/'.$admin->id.'/profile', [])->assertNotFound();
+    }
+
+    public function test_staff_opening_their_enrolled_course_follow_classroom_topic_visibility(): void
+    {
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Mathematics']);
+        $course = ['grade_id' => $grade->id, 'subject_id' => $subject->id];
+        $first = Lesson::create($course + ['topic' => '1. Fractions', 'title' => 'Adding fractions']);
+        $later = Lesson::create($course + ['topic' => '2. Decimals', 'title' => 'Adding decimals']);
+        $lessons = '/api/lessons?'.http_build_query($course);
+
+        foreach (['tutor', 'admin'] as $role) {
+            $staff = User::factory()->create(['role' => $role]);
+            $grant = $course + ['user_id' => $staff->id, 'status' => 'accepted'];
+            LessonAccess::create($grant + ['source' => LessonAccess::CLASSROOM]);
+
+            Sanctum::actingAs($staff);
+            $this->getJson($lessons)->assertOk()->assertJsonPath('access.has_access', true)
+                ->assertJsonCount(1, 'lessons')->assertJsonPath('lessons.0.id', $first->id);
+            $this->getJson('/api/lessons/all')->assertOk()->assertJsonCount(2);
+
+            LessonAccess::create($grant + ['source' => LessonAccess::STORE]);
+            $this->getJson($lessons)->assertOk()->assertJsonCount(2, 'lessons')->assertJsonPath('lessons.1.id', $later->id);
+        }
+    }
+}

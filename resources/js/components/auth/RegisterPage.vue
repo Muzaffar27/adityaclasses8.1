@@ -13,9 +13,16 @@
             <form @submit.prevent="submit">
 
                 <div class="field">
-                    <label>Name</label>
-                    <input v-model="form.name" type="text" placeholder="Your name" class="input-field" />
-                    <p v-if="errors.name" class="error-text">{{ errors.name }}</p>
+                    <label for="register-first-name">First name</label>
+                    <input id="register-first-name" v-model.trim="form.first_name" type="text"
+                        autocomplete="given-name" maxlength="127" required class="input-field" />
+                    <p v-if="errors.first_name" class="error-text">{{ errors.first_name }}</p>
+                </div>
+                <div class="field">
+                    <label for="register-last-name">Surname</label>
+                    <input id="register-last-name" v-model.trim="form.last_name" type="text"
+                        autocomplete="family-name" maxlength="127" required class="input-field" />
+                    <p v-if="errors.last_name" class="error-text">{{ errors.last_name }}</p>
                 </div>
 
                 <div class="field">
@@ -77,7 +84,8 @@ const auth = useAuthStore()
 const logoUrl = '/menu_logo.png';
 
 const form = reactive({
-    name: '',
+    first_name: '',
+    last_name: '',
     email: '',
     password: '',
     passwordConfirmation: '',
@@ -100,20 +108,18 @@ async function submit() {
 
     try {
         await auth.register({
-            name: form.name,
+            first_name: form.first_name,
+            last_name: form.last_name,
             email: form.email,
             password: form.password,
             password_confirmation: form.passwordConfirmation,
         })
-        router.push({ name: 'home' })
+        router.replace({ name: 'dashboard' })
     } catch (err) {
-        console.error('Full error:', err)
-        console.error('Response:', err.response)
-        console.error('Response data:', err.response?.data)
-        console.error('Validation errors:', err.validationErrors)
-
-        if (err.validationErrors) {
-            Object.assign(errors, err.validationErrors)
+        if (err.response?.data?.errors) {
+            for (const [field, messages] of Object.entries(err.response.data.errors)) {
+                errors[field] = messages[0]
+            }
         } else {
             generalError.value = err.response?.data?.message || 'Something went wrong. Please try again.'
         }
@@ -123,83 +129,14 @@ async function submit() {
 }
 </script>
 
-<style scoped>
-.login-wrapper {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    background:
-        radial-gradient(circle at top, rgba(79, 70, 229, 0.24), transparent 34%),
-        linear-gradient(135deg, #0f172a, #111827 52%, #020617);
-}
+<style scoped src="./auth.css"></style>
 
+<style scoped>
 .login-card {
-    width: 100%;
     max-width: 460px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 18px;
-    padding: 28px;
-    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
-    backdrop-filter: blur(18px);
 }
 
 .auth-brand {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
     margin-bottom: 20px;
-    text-align: center;
-}
-
-.auth-brand img {
-    width: 82px;
-    height: 82px;
-    object-fit: contain;
-    transform: scale(1.8);
-    transform-origin: center;
-    filter: drop-shadow(0 10px 22px rgba(99, 102, 241, 0.45));
-}
-
-.login-title {
-    color: #fff;
-    font-size: 1.35rem;
-    font-weight: 800;
-    margin: 0;
-}
-
-.auth-subtitle {
-    color: rgba(203, 213, 225, 0.8);
-    font-size: 0.78rem;
-    margin: 2px 0 0;
-}
-
-.field label {
-    color: rgba(203, 213, 225, 0.88);
-}
-
-.input-field {
-    background: rgba(15, 23, 42, 0.82);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #fff;
-}
-
-.login-btn {
-    background: linear-gradient(135deg, #4f46e5, #6366f1);
-    box-shadow: 0 10px 22px rgba(79, 70, 229, 0.28);
-}
-
-.register-link {
-    text-align: center;
-}
-
-.register-link a {
-    color: #a5b4fc;
-}
-
-.eye-icon {
-    color: rgba(203, 213, 225, 0.8);
 }
 </style>

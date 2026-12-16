@@ -64,7 +64,7 @@
                             {{ access.status }}
                         </span>
                         <span>
-                            {{ access.lessons?.length || 0 }} lesson{{ (access.lessons?.length || 0) === 1 ? '' : 's' }}
+                            {{ lessonCount(access) }} lesson{{ lessonCount(access) === 1 ? '' : 's' }}
                         </span>
                         <span class="expiry-chip" :class="{ 'is-expired': isExpired(access) }">
                             Exp: {{ formatExpiryDate(access.expires_at) }}
@@ -213,11 +213,15 @@ function isExpired(access) {
         && access?.expires_at
         && new Date(access.expires_at).getTime() < Date.now();
 }
+
+function lessonCount(access) {
+    return access?.lesson_count ?? access?.lessons?.length ?? 0;
+}
 </script>
 
 <style scoped>
 .student-access-editor {
-    background: hsl(221, 14%, 9%);
+    background: var(--app-glass);
     border-left: 4px solid #4f46e5;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     padding: 0.85rem;
@@ -276,7 +280,7 @@ function isExpired(access) {
 
 .access-card,
 .access-row {
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--app-glass);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
 }

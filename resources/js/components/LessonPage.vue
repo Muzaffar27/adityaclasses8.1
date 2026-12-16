@@ -22,19 +22,53 @@
                 </div>
             </div>
 
+            <div v-if="assessmentStatus?.enabled" class="next-paper-progress glass-card mb-4">
+                <span>Next paper</span>
+                <progress :value="assessmentStatus.counted" max="3" aria-label="Topics counted toward the next paper"></progress>
+                <span>{{ assessmentStatus.counted }} of 3 topics</span>
+            </div>
+
             <div v-if="filteredLessons.length === 0" class="empty-results glass-card p-4 has-text-centered">
                 <p class="has-text-white has-text-weight-semibold mb-1">No lessons found</p>
                 <p class="has-text-grey-light is-size-7">Try a different topic or subtopic.</p>
             </div>
 
+            <button v-if="practiceFailed" class="button is-small mb-2" @click="loadPractice">Retry loading practice tests</button>
             <div v-for="group in paginatedTopics" :key="group.topic">
 
-                <div class="glass-card topic-header p-4 mb-2 clickable-card" @click.stop="toggleTopic(group.topic)">
+                <div class="glass-card topic-header p-4 mb-2 clickable-card"
+                    :class="{ 'topic-completed': group.isCompleted }" @click.stop="toggleTopic(group.topic)">
                     <div class="topic-header-row">
                         <h2 class="title is-6 has-text-white mb-0 header-list-title">{{ group.topic }}</h2>
                         <span class="tag is-dark-accent lesson-count-tag">
                             {{ group.lessons.length }} lessons
                         </span>
+                        <div class="topic-badges">
+                            <span v-if="group.isCompleted" class="topic-complete-badge">
+                                <CheckCircleIcon /> Topic completed
+                            </span>
+                            <template v-if="group.paperStatus">
+                                <router-link v-if="group.paperStatus.paper_id" class="topic-paper-chip"
+                                    :to="{ name: 'testPaper', params: { paper: group.paperStatus.paper_id } }" @click.stop>
+                                    <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
+                                    <ArrowRightIcon aria-hidden="true" />
+                                </router-link>
+                                <span v-else class="topic-paper-chip" :data-status="group.paperStatus.status">
+                                    <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
+                                </span>
+                            </template>
+                            <router-link v-if="group.practice" class="topic-practice"
+                                :to="{ name: 'topicPractice', query: { pool: group.practice.id } }" @click.stop>
+                                <PencilSquareIcon aria-hidden="true" />
+                                {{ group.practice.resume ? 'Resume' : 'Start' }} practice test
+                                <span>{{ group.practice.size }} questions</span>
+                            </router-link>
+                            <button v-else type="button" class="topic-practice" disabled>
+                                <PencilSquareIcon aria-hidden="true" />
+                                Start practice test
+                                <span>{{ practiceUnavailable }}</span>
+                            </button>
+                        </div>
 
                         <div class="header-arrow">
                             <ChevronRightIcon class="hero-icon-sm arrow-icon"
@@ -101,6 +135,7 @@
                                                             <p class="mt-2">Buffering...</p>
                                                         </div>
                                                     </div>
+                                                    <LessonCompletionCheckbox v-if="hasAccess && (videoMode === 'answer' ? lesson.answer_vimeo_url : lesson.vimeo_url)" :lesson="lesson" :video-type="videoMode" @completed="applyLessonProgress(lesson.id, $event)" />
                                                     <LessonPdfResources :lesson="lesson"
                                                         :showing-answer-video="videoMode === 'answer'"
                                                         @play-answer-video="playAnswerVideo(lesson)"
@@ -133,7 +168,7 @@
                                                         <div class="lesson-meta">
                                                             <template v-if="isPdfOnlyLesson(lesson)">
                                                                 <DocumentTextIcon class="lesson-format-icon" />
-                                                                <span class="pdf-lesson-format">PDF lesson</span>
+                                                                <span class="pdf-lesson-format">{{ lesson.has_lesson_pdf ? 'Notes' : 'Questions' }}</span>
                                                             </template>
                                                             <template v-else>
                                                                 <span class="duration-label">Duration:</span>
@@ -154,11 +189,17 @@
 
                                                     </div>
 
+                                                    <LessonProgressStatus v-if="hasAccess && lesson.vimeo_url" :progress="lesson.progress" />
+
+                                                    <LessonCompletionCheckbox v-if="hasAccess && lesson.vimeo_url" :lesson="lesson" video-type="lesson" @completed="applyLessonProgress(lesson.id, $event)" />
+
+                                                    <LessonCompletionCheckbox v-if="hasAccess && lesson.answer_vimeo_url" :lesson="lesson" video-type="answer" @completed="applyLessonProgress(lesson.id, $event)" />
+
                                                     <div v-if="hasAccess" class="lesson-card-actions" @click.stop>
                                                         <button v-if="lesson.vimeo_url" type="button" class="lesson-play-action"
                                                             @click="openLesson(lesson)">
                                                             <PlayIcon />
-                                                            <span>Watch lesson</span>
+                                                            <span>{{ lessonAction(lesson) }}</span>
                                                         </button>
                                                         <LessonPdfResources :ref="el => setResourceRef(lesson.id, el)"
                                                             :lesson="lesson" compact return-label="lessons"
@@ -201,6 +242,7 @@
                                             <p class="mt-2">Buffering...</p>
                                         </div>
                                     </div>
+                                    <LessonCompletionCheckbox v-if="hasAccess && (videoMode === 'answer' ? lesson.answer_vimeo_url : lesson.vimeo_url)" :lesson="lesson" :video-type="videoMode" @completed="applyLessonProgress(lesson.id, $event)" />
                                     <LessonPdfResources :lesson="lesson"
                                         :showing-answer-video="videoMode === 'answer'"
                                         @play-answer-video="playAnswerVideo(lesson)"
@@ -232,7 +274,7 @@
                                         <div class="lesson-meta">
                                             <template v-if="isPdfOnlyLesson(lesson)">
                                                 <DocumentTextIcon class="lesson-format-icon" />
-                                                <span class="pdf-lesson-format">PDF lesson</span>
+                                                <span class="pdf-lesson-format">{{ lesson.has_lesson_pdf ? 'Notes' : 'Questions' }}</span>
                                             </template>
                                             <template v-else>
                                                 <span class="duration-label">Duration:</span>
@@ -252,11 +294,17 @@
 
                                     </div>
 
+                                    <LessonProgressStatus v-if="hasAccess && lesson.vimeo_url" :progress="lesson.progress" />
+
+                                    <LessonCompletionCheckbox v-if="hasAccess && lesson.vimeo_url" :lesson="lesson" video-type="lesson" @completed="applyLessonProgress(lesson.id, $event)" />
+
+                                    <LessonCompletionCheckbox v-if="hasAccess && lesson.answer_vimeo_url" :lesson="lesson" video-type="answer" @completed="applyLessonProgress(lesson.id, $event)" />
+
                                     <div v-if="hasAccess" class="lesson-card-actions" @click.stop>
                                         <button v-if="lesson.vimeo_url" type="button" class="lesson-play-action"
                                             @click="openLesson(lesson)">
                                             <PlayIcon />
-                                            <span>Watch lesson</span>
+                                            <span>{{ lessonAction(lesson) }}</span>
                                         </button>
                                         <LessonPdfResources :ref="el => setResourceRef(lesson.id, el)"
                                             :lesson="lesson" compact return-label="lessons"
@@ -280,16 +328,46 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import api from "../api";
 import { useRoute } from "vue-router";
+import { useAuthStore } from "../stores/auth";
+import { PencilSquareIcon, ArrowRightIcon } from '@heroicons/vue/24/outline';
 import Layout from "./common/Layout.vue";
 import LessonPdfResources from "./LessonPdfResources.vue";
+import LessonProgressStatus from "./Lesson/LessonProgressStatus.vue";
+import LessonCompletionCheckbox from "./Lesson/LessonCompletionCheckbox.vue";
+import { showAlert } from '../composables/dialog';
 import { getVimeoPlayerUrl } from "../utils/vimeo";
-import { PlayIcon, LockClosedIcon, ChevronRightIcon, XMarkIcon, MagnifyingGlassIcon, DocumentTextIcon } from '@heroicons/vue/24/outline';
+import { createPlaybackDiagnostics } from "../utils/playbackDiagnostics";
+import { PlayIcon, LockClosedIcon, ChevronRightIcon, CheckCircleIcon, XMarkIcon, MagnifyingGlassIcon, DocumentTextIcon } from '@heroicons/vue/24/outline';
 
 const route = useRoute();
 const subjectId = route.params.subjectId;
 const gradeId = route.params.gradeId;
+const auth = useAuthStore();
+const canPractise = computed(() => hasAccess.value || ['tutor', 'admin'].includes(auth.user?.role));
+const practiceTopics = ref(null);
+const practiceFailed = ref(false);
+const practiceUnavailable = computed(() => {
+    if (!canPractise.value) return 'Locked';
+    if (practiceFailed.value) return 'Unavailable';
+    return practiceTopics.value ? 'Not enough questions' : 'Checking…';
+});
+
+async function loadPractice() {
+    if (!canPractise.value) return;
+    practiceFailed.value = false;
+    try {
+        const { data } = await api.get('/test-papers/practice/topics', { timeout: 60000 });
+        practiceTopics.value = new Map(data.topics
+            .filter(item => String(item.grade_id) === gradeId && String(item.subject_id) === subjectId)
+            .map(item => [item.topic, item]));
+    } catch {
+        practiceFailed.value = true;
+    }
+}
 
 const lessons = ref([]);
+const assessmentStatus = ref(null);
+let assessmentRequest = 0;
 const loading = ref(false);
 const isVideoLoading = ref(false);
 const requestLoading = ref(false);
@@ -303,10 +381,46 @@ const openSubTopics = ref({});
 const isPlaying = ref(false);
 const videoHistoryEntryOpen = ref(false);
 const searchQuery = ref('');
+let videoDiagnostics = { record() {}, dispose() {} };
+let diagnosticTimer, playerReadySeen = false, playbackSeen = false;
+let activeVimeoFrame = null;
+let resumeApplied = false;
+let progressLoadPromise = Promise.resolve(0);
+let latestPlayback = { seconds: 0, duration: 0 };
+let lastSavedSecond = -30;
+let progressSaveInFlight = false;
+let pendingProgressSave = null;
+let activitySessionId = null;
+let activityHeartbeat = null;
+let assessmentHeartbeat = null;
 
 const paginatedTopics = computed(() => {
-    return groupLessons(filteredLessons.value);
+    const statuses = assessmentStatus.value?.topics ?? {};
+    return groupLessons(filteredLessons.value).map(group => ({
+        ...group,
+        paperStatus: Object.hasOwn(statuses, group.topic) ? statuses[group.topic] : null,
+        practice: practiceTopics.value?.get(group.topic),
+    }));
 });
+
+function paperStatusLabel({ status, sequence }) {
+    if (status === 'issued') return `Open Paper ${sequence}`;
+    if (status === 'done') return `Review Paper ${sequence}`;
+    return status === 'counted' ? 'Counted' : 'Testable';
+}
+
+async function refreshAssessmentStatus() {
+    if (!hasAccess.value) return;
+    const request = ++assessmentRequest;
+    try {
+        const { data } = await api.get('/test-papers/topic-status', {
+            params: { subject_id: subjectId, grade_id: gradeId },
+        });
+        if (request === assessmentRequest) assessmentStatus.value = data;
+    } catch {
+        // Lessons remain usable and the status can be refreshed on return.
+    }
+}
 
 const hasActiveFilters = computed(() => {
     return Boolean(searchQuery.value.trim());
@@ -336,16 +450,34 @@ watch(searchQuery, () => {
 
 onMounted(() => {
     fetchLessons();
+    activityHeartbeat = window.setInterval(() => {
+        if (isPlaying.value) void saveCurrentProgress(true);
+    }, 20000);
+    assessmentHeartbeat = window.setInterval(() => {
+        if (assessmentStatus.value?.counted === 3 && !document.hidden) void refreshAssessmentStatus();
+    }, 60000);
     window.addEventListener('popstate', handleHistoryBack);
+    window.addEventListener('message', handleVimeoMessage);
+    window.addEventListener('focus', refreshAssessmentStatus);
     document.addEventListener('fullscreenchange', handleVideoFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleVideoFullscreenChange);
 });
 
 onBeforeUnmount(() => {
+    isPlaying.value = false;
+    void saveCurrentProgress(true);
+    window.clearInterval(activityHeartbeat);
+    window.clearInterval(assessmentHeartbeat);
+    detachVimeoPlayer();
     window.removeEventListener('popstate', handleHistoryBack);
+    window.removeEventListener('message', handleVimeoMessage);
+    window.removeEventListener('focus', refreshAssessmentStatus);
+    assessmentRequest++;
     document.removeEventListener('fullscreenchange', handleVideoFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', handleVideoFullscreenChange);
     releaseVideoOrientation();
+    clearTimeout(diagnosticTimer);
+    videoDiagnostics.dispose();
 });
 
 async function fetchLessons() {
@@ -382,6 +514,42 @@ async function fetchLessons() {
 
         hasAccess.value = data.access?.has_access || false;
         requestStatus.value = data.access?.status || null;
+        assessmentRequest++;
+        assessmentStatus.value = { topics: data.paper_links ?? {} };
+        if (hasAccess.value) void refreshAssessmentStatus();
+        if (canPractise.value) void loadPractice();
+        else practiceTopics.value = null;
+
+        const resumeLessonId = Number(route.query.resume);
+        const resumeLesson = rawLessons.find(lesson => lesson.id === resumeLessonId);
+
+        if (route.query.resume) {
+            const pdfFields = { lesson: 'has_lesson_pdf', question: 'has_question_pdf', question2: 'has_question_pdf_2', answer: 'has_answer_pdf' };
+            const pdf = route.query.pdf;
+            const mode = route.query.video || 'lesson';
+            const available = hasAccess.value && resumeLesson && (pdf
+                ? pdfFields[pdf] && resumeLesson[pdfFields[pdf]]
+                : ['lesson', 'answer'].includes(mode) && resumeLesson[mode === 'answer' ? 'answer_vimeo_url' : 'vimeo_url']);
+            if (!available) {
+                loading.value = false;
+                await showAlert({ title: 'Resource unavailable', message: 'This resource is no longer available. You can choose another lesson from this course.' });
+                return;
+            }
+            openTopics.value[resumeLesson.topic || 'General'] = true;
+            openSubTopics.value[getSubTopicKey(
+                resumeLesson.topic || 'General',
+                getSubTopicLabel(resumeLesson)
+            )] = true;
+            loading.value = false;
+            await nextTick();
+            if (pdf) {
+                const resource = resourceRefs.get(resumeLesson.id);
+                if (resource) await resource.openPdf(pdf);
+                else await showAlert({ title: 'Resource unavailable', message: 'This resource could not be opened. Please select it from the lesson materials.' });
+            } else {
+                await openLesson(resumeLesson, mode);
+            }
+        }
 
     } catch (e) {
         console.error(e);
@@ -410,7 +578,81 @@ function toggleSubTopic(topic, subtopic) {
 const isTopicOpen = (topic) => openTopics.value[topic] === true;
 const isSubTopicOpen = (topic, subtopic) => openSubTopics.value[getSubTopicKey(topic, subtopic)] === true;
 
-function onVideoLoaded() { isVideoLoading.value = false; }
+function onVideoLoaded(event) {
+    detachVimeoPlayer();
+    isVideoLoading.value = false;
+
+    if (!event?.target || !selectedLesson.value) return;
+
+    videoDiagnostics.record('iframe-loaded');
+    activeVimeoFrame = event.target;
+    subscribeToVimeoEvents();
+}
+
+function postToVimeo(message) {
+    if (['ping', 'setCurrentTime', 'getCurrentTime', 'getPaused', 'getDuration'].includes(message.method)) videoDiagnostics.record('player-command', { method: message.method, value: message.value });
+    activeVimeoFrame?.contentWindow?.postMessage(message, 'https://player.vimeo.com');
+}
+
+function subscribeToVimeoEvents() {
+    ['play', 'timeupdate', 'pause', 'ended', 'error', 'bufferstart', 'bufferend'].forEach((eventName) => {
+        postToVimeo({ method: 'addEventListener', value: eventName });
+    });
+    postToVimeo({ method: 'ping' });
+}
+
+async function handleVimeoMessage(event) {
+    if (!activeVimeoFrame || event.source !== activeVimeoFrame.contentWindow) return;
+    if (event.origin !== 'https://player.vimeo.com') return;
+
+    let message = event.data;
+
+    if (typeof message === 'string') {
+        try {
+            message = JSON.parse(message);
+        } catch {
+            return;
+        }
+    }
+
+    if (!message || typeof message !== 'object') return;
+
+    if (message.event === 'error') videoDiagnostics.record('player-error', { name: message.data?.name, message: message.data?.message, method: message.data?.method });
+    if (['bufferstart', 'bufferend'].includes(message.event)) videoDiagnostics.record(message.event);
+    if (['setCurrentTime', 'getCurrentTime', 'getPaused', 'getDuration'].includes(message.method)) videoDiagnostics.record('player-reply', { method: message.method, value: message.value });
+    if (message.event === 'ready' || message.method === 'ping') {
+        if (!playerReadySeen) { playerReadySeen = true; videoDiagnostics.record('player-ready'); }
+        isVideoLoading.value = false;
+        ['play', 'timeupdate', 'pause', 'ended', 'error', 'bufferstart', 'bufferend'].forEach((eventName) => {
+            postToVimeo({ method: 'addEventListener', value: eventName });
+        });
+
+        if (!resumeApplied) {
+            resumeApplied = true;
+            const frame = activeVimeoFrame;
+            const resumeSeconds = await progressLoadPromise;
+            if (frame !== activeVimeoFrame) return;
+
+            if (resumeSeconds >= 5) {
+                postToVimeo({ method: 'setCurrentTime', value: resumeSeconds });
+            }
+        }
+    }
+
+    if (message.event === 'play') {
+        videoDiagnostics.record('player-play', { seconds: message.data?.seconds, duration: message.data?.duration });
+        isPlaying.value = true;
+        latestPlayback = { seconds: Number(message.data?.seconds) || latestPlayback.seconds, duration: Number(message.data?.duration) || latestPlayback.duration };
+        void saveCurrentProgress(true);
+    }
+    if (message.event === 'timeupdate') {
+        if (!playbackSeen) { playbackSeen = true; videoDiagnostics.record('first-playback', { seconds: message.data?.seconds, duration: message.data?.duration }); }
+        handlePlaybackUpdate(message.data || {});
+    }
+    if (['pause', 'ended'].includes(message.event)) videoDiagnostics.record(`player-${message.event}`, { seconds: message.data?.seconds, duration: message.data?.duration });
+    if (message.event === 'pause') handlePlaybackPause(message.data || latestPlayback);
+    if (message.event === 'ended') handlePlaybackEnded(message.data || latestPlayback);
+}
 
 function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
@@ -466,7 +708,7 @@ function setResourceRef(lessonId, component) {
 }
 
 function isPdfOnlyLesson(lesson) {
-    return Boolean(!lesson?.vimeo_url && lesson?.has_lesson_pdf);
+    return Boolean(!lesson?.vimeo_url && (lesson?.has_lesson_pdf || lesson?.has_question_pdf || lesson?.has_question_pdf_2));
 }
 
 function openPrimaryLesson(lesson) {
@@ -476,13 +718,26 @@ function openPrimaryLesson(lesson) {
     }
 
     if (lesson?.has_lesson_pdf) resourceRefs.get(lesson.id)?.openPdf('lesson');
+    else if (lesson?.has_question_pdf) resourceRefs.get(lesson.id)?.openPdf('question');
+    else if (lesson?.has_question_pdf_2) resourceRefs.get(lesson.id)?.openPdf('question2');
 }
 
 async function openLesson(lesson, mode = 'lesson') {
+    if (selectedLesson.value) {
+        isPlaying.value = false;
+        void saveCurrentProgress(true);
+        detachVimeoPlayer();
+    }
+
     isVideoLoading.value = true;
     videoMode.value = mode;
     selectedLesson.value = lesson;
     isPlaying.value = false;
+    activitySessionId = crypto.randomUUID();
+    latestPlayback = { seconds: 0, duration: 0 };
+    lastSavedSecond = -30;
+    progressLoadPromise = loadSavedProgress(lesson.id, mode);
+    void markVideoViewed(lesson.id, mode);
     void requestVideoOrientation('any');
 
     if (!videoHistoryEntryOpen.value) {
@@ -522,13 +777,181 @@ function getVideoUrl(lesson) {
 
 function playAnswerVideo(lesson) {
     if (!lesson?.answer_vimeo_url) return;
+    isPlaying.value = false;
+    void saveCurrentProgress(true);
+    activitySessionId = crypto.randomUUID();
+    detachVimeoPlayer();
     isVideoLoading.value = true;
     videoMode.value = 'answer';
+    latestPlayback = { seconds: 0, duration: 0 };
+    lastSavedSecond = -30;
+    progressLoadPromise = loadSavedProgress(lesson.id, 'answer');
+    void markVideoViewed(lesson.id, 'answer');
 }
 
 function playLessonVideo() {
+    isPlaying.value = false;
+    void saveCurrentProgress(true);
+    activitySessionId = crypto.randomUUID();
+    detachVimeoPlayer();
     isVideoLoading.value = true;
     videoMode.value = 'lesson';
+    latestPlayback = { seconds: 0, duration: 0 };
+    lastSavedSecond = -30;
+    progressLoadPromise = loadSavedProgress(selectedLesson.value?.id, 'lesson');
+    void markVideoViewed(selectedLesson.value?.id, 'lesson');
+}
+
+async function markVideoViewed(lessonId, mode) {
+    if (!lessonId) return;
+
+    try {
+        const { data } = await api.put(`/lesson-progress/${lessonId}`, {
+            video_type: mode,
+            viewed_only: true,
+        });
+        applyLessonProgress(lessonId, data.progress);
+    } catch (error) {
+        if (![403, 503].includes(error.response?.status)) {
+            console.warn('Could not mark video as viewed', error);
+        }
+    }
+}
+
+async function loadSavedProgress(lessonId, mode) {
+    if (!lessonId) return 0;
+    videoDiagnostics.dispose();
+    clearTimeout(diagnosticTimer);
+    videoDiagnostics = createPlaybackDiagnostics({ lessonId, videoType: mode });
+    const debug = videoDiagnostics;
+    playerReadySeen = false; playbackSeen = false;
+    debug.record('resume-start', { navigationType: performance.getEntriesByType('navigation')[0]?.type, online: navigator.onLine, controlled: Boolean(navigator.serviceWorker?.controller), visibility: document.visibilityState });
+    if (debug.enabled) diagnosticTimer = setTimeout(() => {
+        debug.record('checkpoint', { playbackSeen, readySeen: playerReadySeen, online: navigator.onLine, visibility: document.visibilityState });
+        if (activeVimeoFrame) ['getCurrentTime', 'getPaused', 'getDuration'].forEach(method => postToVimeo({ method }));
+    }, 15000);
+    debug.record('progress-load-start');
+
+    try {
+        const { data } = await api.get(`/lesson-progress/${lessonId}`, {
+            params: { video_type: mode },
+        });
+        applyLessonProgress(lessonId, data.progress);
+        debug.record('progress-loaded', { httpStatus: 200, seconds: Number(data.position_seconds) || 0, duration: data.duration_seconds, completed: Boolean(data.completed) });
+        return data.completed ? 0 : Number(data.position_seconds) || 0;
+    } catch (error) {
+        debug.record('progress-load-failed', { httpStatus: error.response?.status || 0, name: error.code, message: error.response?.data?.message || error.message });
+        if (![403, 503].includes(error.response?.status)) {
+            console.warn('Could not load video progress', error);
+        }
+        return 0;
+    }
+}
+
+function handlePlaybackUpdate(data) {
+    latestPlayback = {
+        seconds: Number(data.seconds) || 0,
+        duration: Number(data.duration) || 0,
+    };
+
+    const progress = selectedLesson.value?.progress?.[`${videoMode.value}_video`];
+    const reachedCompletion = latestPlayback.duration > 0
+        && latestPlayback.seconds / latestPlayback.duration >= 0.95
+        && progress?.status !== 'completed';
+    if (reachedCompletion || Math.abs(latestPlayback.seconds - lastSavedSecond) >= 30) {
+        void saveCurrentProgress(reachedCompletion);
+    }
+}
+
+function handlePlaybackPause(data) {
+    isPlaying.value = false;
+    handlePlaybackUpdate(data);
+    void saveCurrentProgress(true);
+}
+
+function handlePlaybackEnded(data) {
+    isPlaying.value = false;
+    latestPlayback = {
+        seconds: Number(data.seconds || data.duration) || 0,
+        duration: Number(data.duration) || 0,
+    };
+    void saveCurrentProgress(true);
+}
+
+async function saveCurrentProgress(force = false) {
+    const lessonId = selectedLesson.value?.id;
+    const { seconds, duration } = latestPlayback;
+
+    if (!lessonId || (!force && seconds < 1)) return;
+    if (!force && Math.abs(seconds - lastSavedSecond) < 30) return;
+
+    const snapshot = { lessonId, mode: videoMode.value, seconds, duration, session: activitySessionId, active: isPlaying.value };
+    if (progressSaveInFlight) {
+        if (force) pendingProgressSave = snapshot;
+        return;
+    }
+    return persistProgress(snapshot);
+}
+
+async function persistProgress({ lessonId, mode, seconds, duration, session, active }) {
+
+    const debug = videoDiagnostics;
+    progressSaveInFlight = true;
+    lastSavedSecond = seconds;
+
+    try {
+        const { data } = await api.put(`/lesson-progress/${lessonId}`, {
+            video_type: mode,
+            position_seconds: seconds,
+            duration_seconds: duration || null,
+            activity_session_id: session,
+            activity_active: active,
+        });
+        debug.record('progress-saved', { seconds, duration, completed: Boolean(data.completed), method: `${mode}:${lessonId}` });
+        applyLessonProgress(lessonId, data.progress);
+    } catch (error) {
+        debug.record('progress-save-failed', { httpStatus: error.response?.status || 0, seconds, duration, name: error.code, message: error.response?.data?.message || error.message, method: `${mode}:${lessonId}` });
+        if (![403, 503].includes(error.response?.status)) {
+            console.warn('Could not save video progress', error);
+        }
+    } finally {
+        progressSaveInFlight = false;
+        if (pendingProgressSave) {
+            const next = pendingProgressSave;
+            pendingProgressSave = null;
+            void persistProgress(next);
+        }
+    }
+}
+
+function applyLessonProgress(lessonId, progress) {
+    const lesson = lessons.value.find(item => item.id === lessonId);
+    if (!lesson || !progress) return;
+    const newlyCompleted = lesson.progress?.lesson_video?.status !== 'completed'
+        && progress.lesson_video?.status === 'completed';
+    // Ignore older responses that arrive after a completion response.
+    for (const key of ['lesson_video', 'answer_video']) {
+        if (lesson.progress?.[key]?.status === 'completed') progress[key] = lesson.progress[key];
+    }
+    progress.pdfs = { ...progress.pdfs };
+    for (const [type, status] of Object.entries(lesson.progress?.pdfs || {})) {
+        if (status === 'viewed') progress.pdfs[type] = status;
+    }
+    progress.status = lesson.vimeo_url ? progress.lesson_video.status : progress.pdfs.lesson;
+    progress.percent = lesson.vimeo_url ? progress.lesson_video.percent : null;
+    lesson.progress = progress;
+    if (newlyCompleted) void refreshAssessmentStatus();
+}
+
+function lessonAction(lesson) {
+    if (lesson.progress?.status === 'completed') return 'Watch again';
+    if (lesson.progress?.status === 'in_progress') return 'Resume';
+    return 'Watch lesson';
+}
+
+function detachVimeoPlayer() {
+    activeVimeoFrame = null;
+    resumeApplied = false;
 }
 
 function getSubTopic(lesson) {
@@ -567,6 +990,9 @@ function groupLessons(list) {
         return {
             topic,
             lessons: sortedLessons,
+            isCompleted: sortedLessons.some(lesson => Boolean(lesson.vimeo_url))
+                && sortedLessons.filter(lesson => lesson.vimeo_url)
+                    .every(lesson => lesson.progress?.status === 'completed'),
             hasSubTopics: sortedLessons.some(lesson => Boolean(getSubTopic(lesson)?.trim())),
             subtopics: Object.keys(map[topic].subtopics).map(subtopic => ({
                 key: getSubTopicKey(topic, subtopic),
@@ -622,6 +1048,12 @@ function closeLesson() {
 }
 
 function clearSelectedLesson() {
+    isPlaying.value = false;
+    void saveCurrentProgress(true);
+    detachVimeoPlayer();
+    videoDiagnostics.record('player-closed');
+    clearTimeout(diagnosticTimer);
+    videoDiagnostics.dispose();
     selectedLesson.value = null;
     videoMode.value = 'lesson';
     isVideoLoading.value = false;
@@ -700,7 +1132,7 @@ function getVimeoThumbnail(url) {
 <style scoped>
 /* ── MOBILE OPTIMIZED MODAL ── */
 .inline-video-card {
-    background: #0f172a !important;
+    background: var(--app-panel) !important;
     border-radius: 12px;
     overflow: hidden;
     box-shadow: 0 18px 38px rgba(0, 0, 0, 0.35);
@@ -712,7 +1144,7 @@ function getVimeoThumbnail(url) {
     width: 100%;
     /* This maintains the 16:9 shape strictly */
     aspect-ratio: 16 / 9;
-    background: #000;
+    background: var(--app-panel);
 }
 
 .video-frame {
@@ -747,7 +1179,7 @@ function getVimeoThumbnail(url) {
 }
 
 .close-btn {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--app-border);
     border: none;
     color: #fff;
     padding: 8px;
@@ -803,7 +1235,7 @@ function getVimeoThumbnail(url) {
 /* ── ANIMATIONS ── */
 /* ── ACCORDION ── */
 .lesson-finder {
-    background: rgba(255, 255, 255, 0.04) !important;
+    background: var(--app-glass) !important;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px;
     padding: 1rem;
@@ -838,7 +1270,7 @@ function getVimeoThumbnail(url) {
     top: 50%;
     width: 18px;
     height: 18px;
-    color: rgba(203, 213, 225, 0.72);
+    color: var(--app-muted);
     transform: translateY(-50%);
     pointer-events: none;
 }
@@ -875,8 +1307,14 @@ function getVimeoThumbnail(url) {
 }
 
 .topic-header {
-    background: rgba(255, 255, 255, 0.04) !important;
+    background: var(--app-glass) !important;
     border-radius: 12px;
+}
+
+.topic-header.topic-completed {
+    background: linear-gradient(125deg, rgba(6, 78, 59, 0.5), rgba(15, 23, 42, 0.82)) !important;
+    border-color: rgba(110, 231, 183, 0.52);
+    box-shadow: 0 0 0 1px rgba(110, 231, 183, 0.12), 0 12px 28px rgba(6, 78, 59, 0.2);
 }
 
 .topic-header-row,
@@ -888,7 +1326,95 @@ function getVimeoThumbnail(url) {
 
 .topic-header-row {
     grid-template-columns: minmax(0, 18rem) auto minmax(0, 1fr) auto;
+    row-gap: 0.35rem;
 }
+
+.next-paper-progress {
+    align-items: center;
+    color: #e2e8f0;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    gap: 0.6rem;
+    padding: 0.65rem 1rem;
+}
+
+.next-paper-progress progress {
+    accent-color: #a5b4fc;
+    flex: 1 1 3rem;
+    max-width: 16rem;
+    min-width: 0;
+}
+
+.topic-badges {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.65rem;
+}
+
+.topic-badges:empty { display: none; }
+.topic-header-row .header-arrow { grid-column: -2; grid-row: 1; }
+
+.topic-paper-chip {
+    align-items: center;
+    background: #312e81;
+    border-radius: 999px;
+    color: #eef2ff;
+    display: inline-flex;
+    font-size: 0.7rem;
+    font-weight: 700;
+    gap: 0.25rem;
+    padding: 0.15rem 0.5rem;
+}
+
+.topic-paper-chip[data-status="counted"] { background: #1e3a5f; }
+a.topic-paper-chip, .topic-practice {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-height: 2.6rem;
+    padding: .45rem .7rem;
+    border: 1px solid #a5b4fc66;
+    border-radius: .75rem;
+    background: #373578;
+    color: #f5f3ff;
+    text-decoration: none;
+    font-size: .78rem;
+    font-weight: 700;
+}
+.topic-practice {
+    margin-left: auto;
+    flex-wrap: wrap;
+    background: #99f6e4;
+    border-color: #ccfbf1;
+    color: #073c38;
+}
+.topic-practice span {
+    background: #0f766e22;
+    border-radius: .5rem;
+    padding: .15rem .4rem;
+    font-size: .7rem;
+}
+.topic-practice svg { width: 1.1rem; height: 1.1rem; }
+.topic-practice:disabled {
+    background: #263d41;
+    border-color: #54716f;
+    color: #c2d6d3;
+    cursor: not-allowed;
+    font-family: inherit;
+}
+.topic-practice:disabled > * { pointer-events: none; }
+.topic-practice:disabled span { background: #142b30; }
+a.topic-practice:hover, a.topic-practice:focus-visible { background: #ccfbf1; color: #073c38; }
+.topic-badges a:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+@media (max-width: 600px) {
+    .topic-practice { width: 100%; min-height: 44px; }
+    .topic-badges { margin-top: .4rem; }
+}
+a.topic-paper-chip:hover, a.topic-paper-chip:focus-visible { color: white; background: #4338ca; }
+.topic-paper-chip svg { width: 0.85rem; height: 0.85rem; }
 
 .subtopic-header-row {
     grid-template-columns: 3px minmax(0, 18rem) auto minmax(0, 1fr) auto;
@@ -904,6 +1430,19 @@ function getVimeoThumbnail(url) {
     margin: 0;
     white-space: nowrap;
 }
+
+.topic-complete-badge {
+    align-items: center;
+    color: #a7f3d0;
+    display: inline-flex;
+    font-size: 0.7rem;
+    font-weight: 800;
+    gap: 0.32rem;
+    justify-self: start;
+    white-space: nowrap;
+}
+
+.topic-complete-badge svg { height: 17px; width: 17px; }
 
 .header-arrow {
     display: flex;
@@ -1208,7 +1747,7 @@ function getVimeoThumbnail(url) {
 .locked-overlay {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.7);
+    background: var(--app-overlay);
     backdrop-filter: blur(2px);
     z-index: 10;
     display: flex;
@@ -1262,6 +1801,11 @@ function getVimeoThumbnail(url) {
 
     .topic-header-row {
         grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    .topic-header-row .topic-badges {
+        grid-column: 1 / -1;
+        grid-row: 2;
     }
 
     .subtopic-header-row {
@@ -1321,7 +1865,7 @@ function getVimeoThumbnail(url) {
     height: 100%;
 
     /* 2. Create the dark background */
-    background: #0f172a;
+    background: var(--app-panel);
     z-index: 10;
     /* Stay above the iframe while loading */
 
@@ -1341,7 +1885,7 @@ function getVimeoThumbnail(url) {
 .video-loading .loader {
     width: 40px;
     height: 40px;
-    border: 3px solid rgba(255, 255, 255, 0.1);
+    border: 3px solid var(--app-border);
     border-top-color: #4f46e5;
     /* Use your primary purple/blue */
     border-radius: 50%;
@@ -1379,7 +1923,7 @@ function getVimeoThumbnail(url) {
     font-size: 50px;
     color: white;
 
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--app-overlay);
     border-radius: 50%;
     padding: 10px 20px;
 

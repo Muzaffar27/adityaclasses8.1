@@ -2,59 +2,28 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Grade;
-use App\Models\LessonAccess;
 use App\Models\Package;
+use App\Models\LessonAccess;
 use App\Models\PackageAccessRequest;
-use App\Models\Subject;
 use App\Models\User;
+use App\Services\PackageEnrollmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Carbon;
 
 class PackageAccessController extends Controller
 {
-    public function store(Request $request)
+    public function store(Request $request, PackageEnrollmentService $enrollments)
     {
         $data = $request->validate([
             'package_id' => 'required|integer',
             'duration_months' => 'required|integer|in:3,6,12',
         ]);
 
-        DB::transaction(function () use ($request, $data) {
+        DB::transaction(function () use ($request, $data, $enrollments) {
             $userId = $request->user()->id;
+            $package = Package::with('items.subject', 'grade')->lockForUpdate()->findOrFail($data['package_id']);
             User::query()->lockForUpdate()->findOrFail($userId);
-            $package = Package::with('items.subject', 'grade')->findOrFail($data['package_id']);
-            abort_unless($package->whole_package && $package->items->isNotEmpty(), 422, 'This package is no longer available. Reload the store.');
-
-            $pending = PackageAccessRequest::where('user_id', $userId)
-                ->where('package_id', $package->id)->where('status', 'pending')->first();
-            if ($pending) {
-                abort_unless((int) $pending->duration_months === (int) $data['duration_months'], 409, 'A request for this package is already awaiting tutor approval.');
-                return;
-            }
-
-            $subjects = $package->items->map(function ($item) use ($package) {
-                abort_unless($item->subject, 409, 'A subject in this package is no longer available.');
-                return [
-                    'subject_id' => $item->subject_id,
-                    'grade_id' => $item->grade_id ?? $package->grade_id,
-                    'name' => $item->subject->name,
-                ];
-            })->values()->all();
-
-            PackageAccessRequest::create([
-                'user_id' => $userId,
-                'package_id' => $package->id,
-                'package_name' => $package->name,
-                'grade_name' => $package->grade->name,
-                'group_in_my_courses' => $package->group_in_my_courses,
-                'my_courses_group_name' => $package->my_courses_group_name,
-                'subjects' => $subjects,
-                'duration_months' => $data['duration_months'],
-                'requested_price' => $package->wholePriceForDuration((int) $data['duration_months']),
-                'status' => 'pending',
-            ]);
+            $enrollments->submitRequest($package, $userId, $data['duration_months'], LessonAccess::STORE);
         });
 
         return response()->json(['message' => 'Package request submitted']);
@@ -64,17 +33,24 @@ class PackageAccessController extends Controller
     {
         $this->authorizeStaff($request);
 
-        return PackageAccessRequest::with('user:id,name')->where('status', 'pending')->latest()->get();
+        $requests = PackageAccessRequest::with('user:id,name')->where('status', 'pending')->latest()->get();
+
+        return response()->json($requests, 200, ['Cache-Control' => 'private, no-store']);
     }
 
-    public function decide(Request $request, PackageAccessRequest $packageRequest)
+    public function decide(Request $request, PackageAccessRequest $packageRequest, PackageEnrollmentService $enrollments)
     {
         $this->authorizeStaff($request);
-        $data = $request->validate(['status' => 'required|in:accepted,refused']);
+        $data = $request->validate(['status' => 'required|in:accepted,refused', 'source' => 'sometimes|required|in:classroom,store']);
 
-        DB::transaction(function () use ($packageRequest, $data) {
+        DB::transaction(function () use ($packageRequest, $data, $enrollments) {
+            if ($packageRequest->package_id) {
+                Package::query()->lockForUpdate()->find($packageRequest->package_id);
+            }
             User::query()->lockForUpdate()->findOrFail($packageRequest->user_id);
             $packageRequest = PackageAccessRequest::query()->lockForUpdate()->findOrFail($packageRequest->id);
+            abort_if(isset($data['source']) && $data['source'] !== $packageRequest->source,
+                409, 'This request has moved. Refresh the queue.');
             if ($packageRequest->status === $data['status']) {
                 return;
             }
@@ -83,7 +59,7 @@ class PackageAccessController extends Controller
             $expiry = null;
             if ($data['status'] === 'accepted') {
                 $expiry = now()->addMonths((int) $packageRequest->duration_months);
-                $this->grantAccess($packageRequest, $expiry);
+                $enrollments->grantAccess($packageRequest, $packageRequest->subjects, $expiry);
             }
 
             $packageRequest->update(['status' => $data['status'], 'expires_at' => $expiry]);
@@ -92,28 +68,35 @@ class PackageAccessController extends Controller
         return response()->json(['message' => 'Package request updated']);
     }
 
-    private function grantAccess(PackageAccessRequest $packageRequest, Carbon $expiry): void
+    public function move(Request $request, PackageAccessRequest $packageRequest)
     {
-        foreach ($packageRequest->subjects as $item) {
-            abort_unless(Subject::find($item['subject_id']) && Grade::find($item['grade_id']), 409, 'An included subject or grade is no longer available.');
-            $scope = [
-                'user_id' => $packageRequest->user_id,
-                'subject_id' => $item['subject_id'],
-                'grade_id' => $item['grade_id'],
-            ];
-            $grants = LessonAccess::where($scope)->lockForUpdate()->get();
-            if ($grants->contains(fn ($grant) => $grant->status === 'accepted'
-                && ($grant->expires_at === null || $grant->expires_at->gte($expiry)))) {
-                continue;
+        $this->authorizeStaff($request);
+        $data = $request->validate(['source' => 'required|in:classroom,store']);
+
+        $updated = DB::transaction(function () use ($packageRequest, $data) {
+            User::query()->lockForUpdate()->findOrFail($packageRequest->user_id);
+            $packageRequest = PackageAccessRequest::query()->lockForUpdate()->findOrFail($packageRequest->id);
+            abort_unless($packageRequest->status === 'pending', 409, 'Only pending requests can be moved.');
+
+            if ($packageRequest->source !== $data['source']) {
+                $conflict = PackageAccessRequest::where('user_id', $packageRequest->user_id)
+                    ->where('source', $data['source'])->where('status', 'pending')
+                    ->where('package_id', $packageRequest->package_id)
+                    ->when(!$packageRequest->package_id, fn ($query) => $query
+                        ->where('package_name', $packageRequest->package_name)->where('grade_name', $packageRequest->grade_name))
+                    ->exists();
+                abort_if($conflict, 409, 'This account already has a pending request for this package in the destination queue.');
+
+                $packageRequest->update([
+                    'submitted_source' => $packageRequest->submitted_source ?? $packageRequest->source,
+                    'source' => $data['source'],
+                ]);
             }
-            $grant = $grants->firstWhere('status', 'accepted') ?? $grants->first() ?? new LessonAccess($scope);
-            $grant->fill([
-                'status' => 'accepted',
-                'duration_months' => $packageRequest->duration_months,
-                'expires_at' => $expiry,
-            ]);
-            $grant->save();
-        }
+
+            return $packageRequest->only('id', 'source', 'submitted_source');
+        }, 3);
+
+        return response()->json($updated);
     }
 
     private function authorizeStaff(Request $request): void

@@ -7,7 +7,7 @@ use App\Models\Lesson;
 use App\Models\LessonAccess;
 use App\Models\Subject;
 use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\UsesIsolatedLearningDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -15,7 +15,19 @@ use Tests\TestCase;
 
 class LessonPdfResourceTest extends TestCase
 {
-    use RefreshDatabase;
+    use UsesIsolatedLearningDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->prepareLearningDatabase();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->closeLearningDatabase();
+        parent::tearDown();
+    }
 
     public function test_tutor_can_manage_both_pdfs_and_student_with_course_access_can_view_them(): void
     {
@@ -120,5 +132,29 @@ class LessonPdfResourceTest extends TestCase
             'answer_vimeo_url' => 'https://player.vimeo.com/video/2',
             'answer_pdf_path' => null,
         ]);
+    }
+
+    public function test_question_pdf_alone_satisfies_the_lesson_material_requirement(): void
+    {
+        Storage::fake('local');
+        Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
+        $input = [
+            'grade_id' => Grade::create(['name' => 'Grade 12'])->id,
+            'subject_id' => Subject::create(['name' => 'Mathematics'])->id,
+            'topic' => 'Integration',
+            'title' => 'Practice',
+        ];
+        $this->postJson('/api/admin/lessons', $input + ['answer_vimeo_url' => 'https://player.vimeo.com/video/2'])
+            ->assertUnprocessable()->assertJsonValidationErrors('material');
+
+        $id = $this->post('/api/admin/lessons', $input + [
+            'material_type' => 'question2',
+            'material_pdf' => UploadedFile::fake()->createWithContent('questions.pdf', "%PDF-1.4\n%%EOF"),
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('has_question_pdf_2', true)->json('id');
+
+        $this->putJson("/api/admin/lessons/{$id}", ['title' => 'More practice', 'vimeo_url' => null])->assertOk();
+        $this->deleteJson("/api/admin/lessons/{$id}/pdf/question2")
+            ->assertUnprocessable()->assertJsonValidationErrors('material');
+        Storage::disk('local')->assertExists(Lesson::findOrFail($id)->question_pdf_2_path);
     }
 }
