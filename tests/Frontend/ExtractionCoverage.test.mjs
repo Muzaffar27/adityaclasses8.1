@@ -3,8 +3,37 @@ import assert from 'node:assert/strict';
 import { skippedPageEvidence } from '../../scripts/questions/structured-pdf-source.mjs';
 import { questionRegions, withoutPageFooter } from '../../scripts/questions/pdf-question-core.mjs';
 import { recoverMathWorksheet } from '../../scripts/questions/math-worksheet-recovery.mjs';
+import { recoverPracticeText } from '../../scripts/questions/practice-text-recovery.mjs';
 const item = (str, y=100) => ({str,width:str.length*6,height:12,transform:[12,0,0,12,50,840-y]});
 const placed = (text, x, y) => ({ ...item(text, y), transform: [12, 0, 0, 12, x, 840 - y] });
+
+test('worksheet recovery reads inequalities in two columns after the exercise heading', () => {
+    const recovered = recoverMathWorksheet([
+        placed('1) x > 4', 50, 85),
+        placed('Exercise 1', 50, 120),
+        placed('1) x ≤ 7', 50, 190), placed('4) 2y > 9', 315, 190),
+        placed('Solution', 50, 240), placed('2) x < 4', 50, 260),
+    ], 595, 840, 'Inequalities');
+    assert.deepEqual(recovered.map(question => question.text), ['x ≤ 7', '2y > 9']);
+});
+
+test('practice text keeps complete multiple-choice options and excludes the answer section', () => {
+    const rows = ['Question 1 – Multiple Choice Questions', '1. Where is the heart?',
+        'A. Chest', 'B. Hand', 'C. Arm', 'D. Knee', '2. Which is a blood cell?',
+        'A. Red blood cell', 'B. Nerve cell', 'Answers', '1. A'];
+    const recovered = recoverPracticeText(rows.map((text, i) => item(text, 70 + i * 24)), 840, 'Biology', 'Heart & Blood');
+    assert.deepEqual(recovered.map(question => question.text), ['Where is the heart?\nA. Chest\nB. Hand\nC. Arm\nD. Knee']);
+});
+
+test('percentage worksheet recovery keeps both columns and leaves printed answers out', () => {
+    const recovered = recoverMathWorksheet([
+        placed('Exercise 1', 50, 85),
+        placed('Express each of the following percentages as a fraction in its simplest form:', 50, 120),
+        placed('(a) 25%', 50, 150), placed('(b) 12.5%', 330, 150),
+        placed('Ans: 1/4', 50, 180), placed('Ans: 1/8', 330, 180),
+    ], 595, 840, 'Percentage');
+    assert.deepEqual(recovered.map(question => question.text), ['25%', '12.5%']);
+});
 
 test('math recovery reads independently answerable items in both columns', () => {
     const recovered = recoverMathWorksheet([

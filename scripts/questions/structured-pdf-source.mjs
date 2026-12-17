@@ -5,6 +5,7 @@ import { cleanInstructions, joinPdfText, questionRegions, textLines, withoutPage
 import { drawingBounds, diagramRegions, extractDiagramRegion, renderPdfCrops } from './diagram-extraction.mjs';
 import { questionFingerprint } from './lesson-question-bank.mjs';
 import { recoverMathWorksheet } from './math-worksheet-recovery.mjs';
+import { recoverPracticeText } from './practice-text-recovery.mjs';
 
 export const QUESTIONS_PER_PDF = 5;
 
@@ -70,8 +71,9 @@ export async function extractPdfSource(source, bytes, sha256, { root, maxQuestio
                     rejected.push({ id, lesson_id: source.lesson_id, page: pageNumber, label: region.label, reason: error.message, rect, raw_text: rawText.slice(0, 3000) });
                 }
             }
-            if (mathSubject && questions.length === before) {
-                const recovered = recoverMathWorksheet(pdfItems, viewport.width, viewport.height, source.topic);
+            if (questions.length === before) {
+                const recovered = (mathSubject ? recoverMathWorksheet(pdfItems, viewport.width, viewport.height, source.topic) : [])
+                    .concat(recoverPracticeText(pdfItems, viewport.height, source.subject, source.topic));
                 for (const [index, item] of recovered.entries()) {
                     try {
                         const { crop, ...content } = item;
