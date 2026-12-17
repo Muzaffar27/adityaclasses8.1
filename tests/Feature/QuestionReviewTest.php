@@ -60,6 +60,147 @@ class QuestionReviewTest extends TestCase
         ]]], JSON_THROW_ON_ERROR));
     }
 
+    public function test_extraction_quality_is_separate_from_answer_generation(): void
+    {
+        $policy = app(\App\Services\ExtractionQuality::class);
+        foreach ([
+            ['Factorise.', 'x² + 10x + 9'],
+            ['Solve the simultaneous equations', "2y − x = 1\ny + x = 2"],
+            ['Solve the inequality.', 'x − 6 ≥ −9'],
+            ['Expand and simplify.', '(x + 2)(x + 1)'],
+            ['', 'A worker earned Rs 1200 for 3 days. Calculate the daily pay.'],
+        ] as [$instructions, $text]) {
+            $this->assertTrue($policy->accepts(compact('instructions','text')), $text);
+        }
+        foreach ([
+            ['Factorise.', 'x² + 10x +'],
+            ['Factorise.', '3 2 ( b ) 2 x - 3 x'],
+            ['Solve.', 'x = '],
+            ['Solve.', '2(x + 3 = 9'],
+            ['Simplify.', '3/0'],
+            ['Find the area.', 'Use the figure below.'],
+            ['', 'A shop sold 5 bags. Find the'],
+            ['Solve.', '2x + 3'],
+        ] as [$instructions, $text]) {
+            $this->assertFalse($policy->accepts(compact('instructions','text')), $text);
+        }
+        $this->assertFalse($policy->accepts(['instructions'=>'Factorise.', 'text'=>'x² + 2x', 'diagrams'=>[['path'=>'a.png']]]));
+    }
+
+    public function test_only_the_verified_replacement_can_be_automatically_approved(): void
+    {
+        $this->flagQuestion(null);
+        $service = app(\App\Services\QuestionReviewService::class);
+        $replacement = app(\App\Services\QuestionCorrectionService::class)->correct($this->fingerprint, 2,
+            ['instructions'=>'Factorise.', 'text'=>'x² + 2x + 1'], auth()->id());
+        $ids = [$this->source->id];
+        $this->assertSame(1, $service->autoApproveSources($ids));
+        $this->assertSame('review_needed', QuestionCorrection::sole()->status);
+        $this->assertSame(1, $service->autoApproveSources($ids, true));
+        $this->assertSame('approved', $replacement->fresh()->status);
+        $this->assertSame('needs_correction', QuestionReview::findOrFail($this->fingerprint)->status);
+        $this->assertSame('resolved', QuestionCorrection::sole()->status);
+        $this->assertSame(0, $service->autoApproveSources($ids, true));
+    }
+
+    public function test_annotated_corrections_keep_their_manual_review(): void
+    {
+        $this->flagQuestion('Check the sign');
+        app(\App\Services\QuestionCorrectionService::class)->correct($this->fingerprint, 2,
+            ['instructions'=>'Factorise.', 'text'=>'x² + 2x + 1'], auth()->id());
+        $this->assertSame(0, app(\App\Services\QuestionReviewService::class)->autoApproveSources([$this->source->id], true));
+        $this->assertSame('review_needed', QuestionCorrection::sole()->status);
+    }
+
+    public function test_automatic_extraction_checks_are_source_bound_and_preserve_exceptions(): void
+    {
+        $disk = Storage::disk('local');
+        $example = json_decode($disk->get('structured/bank.json'), true)['questions'][$this->fingerprint];
+        $questions = [];
+        foreach (['clean','bad','flagged','missing','diagram','correction'] as $i => $kind) {
+            $q = $example;
+            $q['id'] = hash('sha256', $kind);
+            $q['origins'][0]['label'] = (string) ($i + 1);
+            $q['math'] = ['type' => 'expression', 'children' => [
+                ['type'=>'number','value'=>(string) (20 + $i)], ['type'=>'operator','value'=>'/'],
+                ['type'=>'number','value'=>$kind === 'bad' ? '0' : '2'],
+            ]];
+            if ($kind === 'missing') $q['instructions'] = '';
+            if ($kind === 'diagram') {
+                $hash = hash('sha256', 'image');
+                $disk->put("structured/diagrams/$hash.png", 'image');
+                $q['diagrams'] = [['sha256'=>$hash,'path'=>"structured/diagrams/$hash.png"]];
+            }
+            $questions[$q['id']] = $q;
+        }
+        $this->processed(array_keys($questions));
+        $disk->put('structured/bank.json', json_encode(compact('questions')));
+        $service = app(\App\Services\QuestionReviewService::class);
+        $service->synchronize();
+        QuestionReview::whereKey(hash('sha256','flagged'))->update(['review_note'=>'Needs a check']);
+        QuestionReview::whereKey(hash('sha256','correction'))->update(['revision'=>2]);
+        $sources = [$this->source->id];
+        $this->assertSame(1, $service->autoApproveSources($sources));
+        $this->assertSame(0, QuestionReview::where('status','approved')->count());
+        $this->assertSame(1, $service->autoApproveSources($sources, true));
+        $this->assertSame(0, $service->autoApproveSources($sources, true));
+        $this->assertSame(hash('sha256','clean'), QuestionReview::where('status','approved')->sole()->id);
+        $this->assertSame(5, QuestionReview::where('status','pending')->count());
+        $this->artisan('question-bank:check', ['--reopen'=>hash('sha256','clean'), '--apply'=>true])->assertSuccessful();
+        $this->assertSame('review_again', QuestionReview::findOrFail(hash('sha256','clean'))->status);
+        $this->assertSame(0, $service->autoApproveSources($sources, true));
+        QuestionReview::whereKey(hash('sha256','clean'))->update(['status'=>'approved']);
+        QuestionReview::whereKey(hash('sha256','flagged'))->update(['review_note'=>null]);
+        $disk->put($this->source->pdf_path, 'replaced');
+        $this->assertSame(0, $service->autoApproveSources($sources, true));
+    }
+
+    public function test_sample_excludes_images_invalid_maths_and_retry_items(): void
+    {
+        $policy = app(\App\Services\PdfSamplePolicy::class);
+        $content = ['instructions' => 'Find the HCF of', 'text' => '12 and 16'];
+        $item = ['status' => 'pending', 'origin' => ['page' => 1], 'content' => $content];
+        $items = [['id'=>'a'] + $item, ['id'=>'b'] + $item,
+            ['id'=>'c','content'=>$content + ['diagrams'=>[['path'=>'diagram.png']]]] + $item,
+            ['id'=>'d','status'=>'review_again'] + $item,
+            ['id'=>'e','content'=>['instructions'=>'Simplify', 'math'=>['type'=>'expression','children'=>[]]]] + $item,
+        ];
+        $this->assertSame(['a','b'], $policy->group($items)['ids']);
+    }
+
+    public function test_pdf_sample_only_approves_matching_current_questions(): void
+    {
+        $disk = Storage::disk('local');
+        $original = json_decode($disk->get('structured/bank.json'), true)['questions'][$this->fingerprint];
+        $questions = [];
+        foreach (['+', '+', '-', '+'] as $i => $op) {
+            $q = $original;
+            $q['id'] = hash('sha256', "sample-$i");
+            $q['origins'][0]['label'] = (string) ($i + 1);
+            $q['math'] = ['type' => 'expression', 'children' => [
+                ['type' => 'number', 'value' => (string) (5 + $i)],
+                ['type' => 'operator', 'value' => $op], ['type' => 'number', 'value' => '2'],
+            ]];
+            if ($i === 3) $q['text'] = 'See the figure below';
+            $questions[$q['id']] = $q;
+        }
+        $this->processed(array_keys($questions));
+        $this->source->update(['status' => 'processed_with_issues', 'skipped_count' => 1]);
+        $disk->put('structured/bank.json', json_encode(compact('questions')));
+        $url = '/api/admin/question-reviews/pdfs/'.$this->source->id;
+        $batch = $this->getJson($url)->assertOk()->assertJsonCount(2, 'sample.ids')->json();
+        $body = ['snapshot' => $batch['snapshot'], 'flagged' => [], 'sample_id' => $batch['sample']['id']];
+        $this->postJson("$url/approve", $body + ['question_ids' => array_keys($questions)])->assertUnprocessable();
+        $this->postJson("$url/approve", array_replace($body, ['sample_id' => array_keys($questions)[2]]))->assertUnprocessable();
+        $this->postJson("$url/approve", $body)->assertOk()->assertJsonPath('approved_count', 2);
+        $this->postJson("$url/approve", $body)->assertConflict();
+        $this->assertSame(2, QuestionReview::where('status', 'pending')->count());
+        $this->assertSame(1, QuestionReview::where('review_note','like','Auto-approved%')->count());
+        $this->assertSame(2, QuestionReview::where('status','approved')->count());
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->postJson("$url/approve", $body)->assertForbidden();
+    }
+
     private function queue(): void { $this->getJson('/api/admin/question-reviews')->assertOk(); }
 
     public function test_verified_listing_is_read_only_and_checks_the_current_source(): void
@@ -237,11 +378,35 @@ class QuestionReviewTest extends TestCase
         foreach (array_slice($questions, 1) as $item) {
             $this->putJson('/api/admin/question-reviews/' . $item['id'], ['approved' => true, 'revision' => $item['revision']])->assertOk();
         }
-        $this->getJson($badge)->assertOk()->assertJsonPath('notification_counts.pending_lessons', 0);
+        // Meeting the five-question target still leaves three exceptions to review.
+        $this->getJson($badge)->assertOk()->assertJsonPath('notification_counts.pending_lessons', 1);
         $approvedTiles = collect($this->getJson($endpoint . 'overview')->assertOk()
-            ->assertJsonPath('notification_counts.pending_lessons', 0)->json('lessons'))->keyBy('id');
+            ->assertJsonPath('notification_counts.pending_lessons', 1)->json('lessons'))->keyBy('id');
+        $this->assertSame(3, $approvedTiles[$this->lesson->id]['pending_total']);
+        $this->getJson($url.'&full_lesson=1')->assertOk()->assertJsonCount(3, 'data');
         $this->assertSame(5, $approvedTiles[$this->lesson->id]['starter_approved']);
         $this->getJson($endpoint . 'lesson&lesson_id=' . $emptyLesson->id)->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_approved_card_pages_through_the_entire_lesson_even_with_pending_exceptions(): void
+    {
+        $batch = $this->pdfBatch(25);
+        $ids = array_slice(array_column($batch['questions'], 'id'), 0, 23);
+        $this->postJson('/api/admin/question-reviews/pdfs/'.$this->source->id.'/approve', [
+            'snapshot'=>$batch['snapshot'], 'flagged'=>[], 'question_ids'=>$ids,
+        ])->assertOk();
+        $root = '/api/admin/question-reviews?starter_view=';
+        $tile = collect($this->getJson($root.'overview')->assertOk()->json('lessons'))->firstWhere('id', $this->lesson->id);
+        $this->assertSame(23, $tile['approved_total']);
+        $this->assertSame(2, $tile['pending_total']);
+        $lesson = $root.'lesson&full_lesson=1&lesson_id='.$this->lesson->id;
+        $approved = $lesson.'&review_scope=all&status=approved';
+        $one = $this->getJson($approved)->assertOk()->assertJsonPath('total',23)->assertJsonCount(20,'data');
+        $two = $this->getJson($approved.'&page=2')->assertOk()->assertJsonCount(3,'data');
+        $this->assertEqualsCanonicalizing($ids, array_column(array_merge($one->json('data'), $two->json('data')), 'id'));
+        $this->getJson($lesson.'&review_scope=starter&status=pending')->assertOk()->assertJsonCount(2,'data');
+        Sanctum::actingAs(User::factory()->create(['role'=>'student']));
+        $this->getJson($approved)->assertForbidden();
     }
 
     public function test_staff_can_save_a_source_linked_question_without_an_extraction_issue(): void

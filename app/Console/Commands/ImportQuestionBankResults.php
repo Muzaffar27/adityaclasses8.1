@@ -24,7 +24,9 @@ class ImportQuestionBankResults extends Command
         foreach ($payload['results'] ?? [] as $result) $results[] = ['id' => $result['id'], 'status' => $service->complete($result)];
         $current = app(\App\Services\QuestionReviewService::class)->synchronize();
         app(\App\Services\QuestionCorrectionService::class)->reconcile($current);
-        $this->line(json_encode(['results' => $results], JSON_THROW_ON_ERROR));
+        $processed = collect($results)->whereIn('status', ['processed', 'processed_with_issues'])->pluck('id')->all();
+        $approved = app(\App\Services\QuestionReviewService::class)->autoApproveSources($processed, true);
+        $this->line(json_encode(['results' => $results, 'auto_approved' => $approved], JSON_THROW_ON_ERROR));
         return self::SUCCESS;
     }
 }

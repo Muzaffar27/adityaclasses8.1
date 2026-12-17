@@ -11,7 +11,7 @@
                 <button type="button" :disabled="saving || index + 1 === rows.length" @click="index++">Next</button>
             </nav>
             <article :key="row.id">
-                <strong>Generated · {{ row.status === 'approved' ? 'Approved' : 'Pending' }}</strong>
+                <strong>Generated · {{ row.snapshot.auto_approved ? 'Auto-approved' : row.status === 'approved' ? 'Approved' : 'Pending' }}</strong>
                 <p>Lesson · {{ topic.lessons[row.snapshot.lesson] }}</p>
                 <StructuredQuestion :content="row.snapshot.content" />
                 <h4>Answer · {{ row.snapshot.answer }}</h4>

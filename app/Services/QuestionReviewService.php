@@ -47,11 +47,15 @@ class QuestionReviewService
         }
         $corrections = app(QuestionCorrectionService::class);
         $superseded = [];
-        if ($corrections->available()) foreach (QuestionCorrection::whereNotNull('corrected_content')->whereNotNull('replacement_id')
+        $issues = $corrections->available() ? QuestionCorrection::whereNotNull('corrected_content')->whereNotNull('replacement_id')
             ->when($targetIds !== null, fn ($query) => $query->where(fn ($ids) => $ids->whereIn('question_id', $questionIds)->orWhereIn('replacement_id', $questionIds)))
-            ->orderBy('flagged_at')->get() as $issue) {
+            ->orderBy('flagged_at')->get() : collect();
+        $sourceKeys = $issues->flatMap(fn ($issue) => array_column($issue->sources, 'id'))->unique();
+        $sources = LessonQuestionSource::whereIn('id', $sourceKeys)->get()->keyBy('id');
+        $lookup = ['sources' => $sources, 'lessons' => Lesson::whereIn('id', $sources->pluck('lesson_id'))->get()->keyBy('id')];
+        foreach ($issues as $issue) {
             if ($sourceIds !== null && !array_intersect($sourceIds, array_column($issue->sources, 'id'))) continue;
-            $origins = $corrections->validOrigins($issue, verifyFiles: $verifyFiles, fileHash: $fileHash);
+            $origins = $corrections->validOrigins($issue, verifyFiles: $verifyFiles, fileHash: $fileHash, lookup: $lookup);
             if (!$origins || !$this->diagramsAvailable($issue->corrected_content['diagrams'] ?? [], $verifyFiles)) continue;
             $original = $issue->original;
             $current[$issue->replacement_id] = ['id' => $issue->replacement_id, 'grade_id' => $original['grade_id'],
@@ -165,15 +169,82 @@ class QuestionReviewService
         return [$current, $withIssues ? $this->currentExtractionIssues($sources) : [], $this->sourcesById($sources)];
     }
 
-    public function lessonReviewQueue(int $lessonId): array
+    public function lessonReviewQueue(int $lessonId, bool $readOnly = false): array
     {
         $ids = LessonQuestionSource::where('lesson_id', $lessonId)->pluck('id')->all();
         $sources = $this->currentSources($ids);
         $current = $this->currentQuestions($ids, $sources);
-        foreach ($current as $id => $question) {
+        if ($readOnly) return [$current, [], $this->sourcesById($sources)];
+        $this->ensureReviews($current);
+        return [$current, $this->currentExtractionIssues($sources), $this->sourcesById($sources)];
+    }
+
+    public const LEGACY_AUTO_NOTE = 'Auto-approved: validated extraction and exact calculation v1';
+    public const AUTO_NOTE = 'Auto-approved: extraction quality checks v2';
+
+    public function autoApproveSources(array $sourceIds, bool $apply = false): int
+    {
+        if (!$sourceIds || !Schema::hasTable('question_reviews')) return 0;
+        return DB::transaction(function () use ($sourceIds, $apply) {
+            $sources = LessonQuestionSource::whereIn('id', $sourceIds)->orderBy('id')
+                ->when($apply, fn ($query) => $query->lockForUpdate())->get()->keyBy('id');
+            $current = $this->currentQuestions($sourceIds);
+            $rows = QuestionReview::whereIn('id', array_keys($current))->orderBy('id')
+                ->when($apply, fn ($query) => $query->lockForUpdate())->get()->keyBy('id');
+            $blocked = [];
+            foreach ($current as $id => $question) {
+                $review = $rows->get($id);
+                if ($review && in_array($review->status, ['needs_correction','review_again','reprocessing'], true)) {
+                    foreach ($question['origins'] as $origin) $blocked[$origin['source_id']] = true;
+                }
+            }
+            $policy = app(PdfSamplePolicy::class);
+            $quality = app(ExtractionQuality::class);
+            $corrections = collect();
+            if (Schema::hasTable('question_corrections')) {
+                $corrections = QuestionCorrection::whereIn('question_id', array_column($current, 'correction_of'))
+                    ->where('status', 'review_needed')->where('outcome', 'manual_correction')
+                    ->whereNull('reason')->whereNotNull('corrected_by')->orderBy('question_id')
+                    ->when($apply, fn ($query) => $query->lockForUpdate())->get()->keyBy('question_id');
+            }
+            $eligible = $resolved = [];
+            foreach ($rows as $id => $row) {
+                $question = $current[$id];
+                if ($row->status !== 'pending' || $row->reviewer_id || $row->review_cycles || $row->review_note
+                    || $row->rejected_at || $row->revision !== 1
+                    || $row->content != $question['content'] || $row->grade_id != $question['grade_id']
+                    || $row->subject_id != $question['subject_id']) continue;
+                $correction = isset($question['correction_of']);
+                if ($correction) {
+                    $issue = $corrections->get($question['correction_of']);
+                    if (!$issue || $issue->replacement_id !== $id || $issue->corrected_content != $row->content
+                        || !empty($issue->original['content']['diagrams'])) continue;
+                }
+                if (!$policy->automatic($row->content) && !$quality->accepts($row->content)) continue;
+                foreach ($question['origins'] as $origin) {
+                    $source = $sources->get($origin['source_id']);
+                    if (!$source || isset($blocked[$source->id]) || !$origin['page'] || trim((string) $origin['label']) === ''
+                        || (!$correction && !in_array($id, $source->question_ids ?? [], true))) continue 2;
+                }
+                $eligible[] = $id;
+                if ($correction) $resolved[] = $id;
+            }
+            if (!$apply || !$eligible) return count($eligible);
+            $count = QuestionReview::whereIn('id', $eligible)->where('status', 'pending')->where('revision', 1)
+                ->update(['status' => 'approved', 'approved_at' => now(), 'revision' => 2,
+                    'review_note' => self::AUTO_NOTE]);
+            if ($resolved) QuestionCorrection::whereIn('replacement_id', $resolved)
+                ->where('status', 'review_needed')->update(['status' => 'resolved']);
+            return $count;
+        }, 3);
+    }
+
+    private function ensureReviews(array $current): void
+    {
+        $known = QuestionReview::whereIn('id', array_keys($current))->pluck('id')->flip()->all();
+        foreach (array_diff_key($current, $known) as $id => $question) {
             QuestionReview::firstOrCreate(['id' => $id], $question + ['status' => 'pending']);
         }
-        return [$current, $this->currentExtractionIssues($sources), $this->sourcesById($sources)];
     }
 
     public function reviewCountSnapshot(): array
@@ -193,8 +264,9 @@ class QuestionReviewService
     {
         if (!Schema::hasTable('question_reviews')) return [];
         $current = $this->currentQuestions(validatedSources: $validatedSources);
+        $existing = QuestionReview::whereIn('id', array_keys($current))->get(['id','origins'])->keyBy('id');
         foreach ($current as $id => $question) {
-            $review = QuestionReview::firstOrCreate(['id' => $id], $question + ['status' => 'pending']);
+            $review = $existing->get($id) ?? QuestionReview::firstOrCreate(['id' => $id], $question + ['status' => 'pending']);
             if ($review->origins !== $question['origins']) $review->update(['origins' => $question['origins']]);
         }
         foreach (QuestionReview::where('status', 'reprocessing')->get() as $review) {
@@ -252,34 +324,47 @@ class QuestionReviewService
 
     public function pdfReview(int $sourceId): array
     {
-        $current = $this->synchronize();
-        $entry = collect($this->currentSources())->first(fn ($entry) => $entry['source']->id === $sourceId);
+        $sources = $this->currentSources([$sourceId]);
+        $entry = reset($sources);
         abort_unless($entry, 409, 'This PDF changed or is being processed. Refresh the PDF list.');
         $source = $entry['source'];
+        $current = $this->currentQuestions([$sourceId], $sources);
+        $this->ensureReviews($current);
         $questions = QuestionReview::whereIn('id', array_keys($current))->orderBy('id')->get()
             ->filter(fn ($review) => in_array($sourceId, array_column($current[$review->id]['origins'], 'source_id'), true))
             ->map(fn ($review) => ['id' => $review->id, 'revision' => $review->revision, 'status' => $review->status,
-                'content' => $current[$review->id]['content'],
+                'content' => $current[$review->id]['content'], 'review_note' => $review->review_note,
                 'origin' => collect($current[$review->id]['origins'])->firstWhere('source_id', $sourceId)])->values();
-        $snapshot = hash('sha256', json_encode([$source->id, $source->revision, $source->source_sha256,
-            $questions->map(fn ($q) => [$q['id'], $q['revision'], $q['status']])->all()], JSON_THROW_ON_ERROR));
+        $questions = $questions->sortBy(fn ($q) => sprintf('%06d:%s', $q['origin']['page'], $q['origin']['label']), SORT_NATURAL)->values();
+        $sample = $questions->contains('status', 'needs_correction')
+            ? null : app(PdfSamplePolicy::class)->group($questions);
+        $snapshot = hash('sha256', json_encode([$sample, $source->id, $source->revision, $source->source_sha256,
+            $questions->map(fn ($q) => [$q['id'], $q['revision'], $q['status'], $q['content']])->all()], JSON_THROW_ON_ERROR));
         return ['source' => ['id' => $source->id, 'lesson_id' => $source->lesson_id, 'lesson_title' => $entry['lesson']->title,
             'slot' => $source->slot, 'topic' => $source->topic, 'rejected_count' => $source->rejected_count, 'skipped_count' => $source->skipped_count],
-            'snapshot' => $snapshot, 'questions' => $questions->sortBy(fn ($q) => sprintf('%06d:%s', $q['origin']['page'], $q['origin']['label']), SORT_NATURAL)->values()];
+            'snapshot' => $snapshot, 'questions' => $questions, 'sample' => $sample];
     }
 
-    public function approvePdf(int $sourceId, string $snapshot, array $flagged, int $reviewer, ?array $questionIds = null): int
+    public function approvePdf(int $sourceId, string $snapshot, array $flagged, int $reviewer, ?array $questionIds = null, ?string $sampleId = null): int
     {
-        return DB::transaction(function () use ($sourceId, $snapshot, $flagged, $reviewer, $questionIds) {
+        return DB::transaction(function () use ($sourceId, $snapshot, $flagged, $reviewer, $questionIds, $sampleId) {
             $source = LessonQuestionSource::whereKey($sourceId)->lockForUpdate()->firstOrFail();
             // Lock in a stable order, including canonical questions shared by multiple PDFs.
             QuestionReview::whereIn('id', $source->question_ids ?? [])->orderBy('id')->lockForUpdate()->get();
             $batch = $this->pdfReview($sourceId);
-            QuestionReview::whereIn('id', $batch['questions']->pluck('id'))->orderBy('id')->lockForUpdate()->get();
-            $batch = $this->pdfReview($sourceId);
+            $locked = QuestionReview::whereIn('id', $batch['questions']->pluck('id'))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            foreach ($batch['questions'] as $item) {
+                $row = $locked->get($item['id']);
+                abort_unless($row && $row->revision === $item['revision'] && $row->status === $item['status'], 409);
+            }
             abort_unless(hash_equals($batch['snapshot'], $snapshot), 409, 'This PDF or its reviews changed. Reload it before approving.');
             $eligible = $batch['questions']->whereIn('status', ['pending', 'review_again'])->pluck('id')->all();
             abort_if(array_diff($flagged, $eligible), 422, 'Flagged questions must belong to this PDF and still need review.');
+            if ($sampleId !== null) {
+                abort_unless(!$flagged && $questionIds === null && ($batch['sample']['id'] ?? null) === $sampleId,
+                    422, 'Select the current sample and leave exceptions for manual review.');
+                $questionIds = $batch['sample']['ids'];
+            }
             $requested = $questionIds ?? $eligible;
             abort_if(array_diff($requested, $eligible), 422, 'Only current questions displayed for this PDF can be approved.');
             $ids = array_values(array_diff($requested, $flagged));
@@ -287,9 +372,10 @@ class QuestionReviewService
             foreach ($flagged as $id) app(QuestionCorrectionService::class)->flag($id,
                 $batch['questions']->firstWhere('id', $id)['revision'], $reviewer, null, $current);
             foreach ($ids as $id) {
-                $review = QuestionReview::findOrFail($id);
+                $review = $locked->get($id);
                 $review->update(['status' => 'approved', 'reviewer_id' => $reviewer, 'approved_at' => now(),
-                    'revision' => $review->revision + 1, 'review_note' => null]);
+                    'revision' => $review->revision + 1,
+                    'review_note' => $sampleId && $sampleId !== $id ? "Auto-approved from PDF $sourceId sample $sampleId" : null]);
                 $this->resolveCorrection($id);
             }
             return count($ids);

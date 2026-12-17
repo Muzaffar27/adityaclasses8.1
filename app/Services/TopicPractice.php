@@ -80,6 +80,46 @@ class TopicPractice
         return $lessons;
     }
 
+    // A reviewed source and its approved answer are prerequisites for generated practice.
+    public function publishFor(string $questionId): int
+    {
+        if (!DB::getSchemaBuilder()->hasTable('practice_variations')) return 0;
+        $parent = $this->reviews->currentQuestions(questionIds: [$questionId])[$questionId] ?? null;
+        if (!$parent || !empty($parent['content']['diagrams'])) return 0;
+        $pools = [];
+        foreach ($parent['origins'] as $origin) {
+            if ($origin['topic']) $pools[self::pool($parent['grade_id'], $parent['subject_id'], $origin['topic'])] = true;
+        }
+        $count = 0;
+        foreach (array_keys($pools) as $pool) $count += $this->publishPool($pool);
+        return $count;
+    }
+
+    public function publishPool(string $pool): int
+    {
+        return DB::transaction(function () use ($pool) {
+            // Serialize concurrent approvals for the same topic and recheck the current key versions.
+            $ids = array_keys($this->groups($pool)[$pool] ?? []);
+            QuestionReview::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+            $added = 0;
+            $rows = $this->drafts($pool);
+            $reviewers = \App\Models\QuestionAnswerKey::whereIn('id', array_column($rows, 'key'))
+                ->where('status', 'approved')->pluck('approved_by', 'id');
+            foreach ($rows as $row) {
+                $reviewer = $reviewers[$row['key']] ?? null;
+                if (!$reviewer) continue;
+                if ($row['status'] !== 'pending' || !empty($row['snapshot']['content']['diagrams'])) continue;
+                $snapshot = $row['snapshot'] + ['auto_approved' => true];
+                $added += DB::table('practice_variations')->insertOrIgnore([
+                    'id' => $row['id'], 'pool' => $pool, 'parent' => $row['parent'], 'key_version' => $row['key'],
+                    'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR), 'status' => 'approved',
+                    'reviewer' => $reviewer, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+            return $added;
+        }, 3);
+    }
+
     public function drafts(string $pool): array
     {
         $group = $this->groups($pool)[$pool] ?? [];

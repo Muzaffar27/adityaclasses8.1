@@ -1,8 +1,10 @@
 <template>
     <section class="pdf-review" aria-label="Review by PDF">
         <p v-if="error" class="error" role="alert">{{ error }} <button :disabled="loading" @click="reload">Reload PDF list</button></p>
+        <p v-if="notice" role="status">{{ notice }}</p>
+        <p v-if="!loading && hasSources" class="exception-note">Only unresolved questions appear here. Imports automatically approve clear calculations. Check images, unclear instructions and unsupported formats against the PDF.</p>
         <label class="pdf-picker">PDF to review
-            <select v-model="selected" :disabled="loading" @change="loadPdf">
+            <select v-model="selected" :disabled="loading" @change="notice = ''; loadPdf()">
                 <option value="">Choose a PDF</option>
                 <option v-for="source in availableSources" :key="source.source_id" :value="source.source_id">{{ source.lesson_title }} · {{ source.pending_count }} to review</option>
             </select>
@@ -10,11 +12,24 @@
         <p v-if="loading" role="status">Loading PDF review…</p>
         <p v-else-if="!hasSources && !error && !queue.pending.value.length && !queue.failures.value.length">{{ scope === 'starter' && selection?.flagged_for_goal ? 'Open Needs correction to work on editable questions.' : 'No more questions in this selection.' }}</p>
         <template v-if="batch && !loading">
+            <p v-if="batch.source.skipped_count || batch.source.rejected_count" role="status">
+                {{ batch.source.skipped_count || 0 }} skipped pages ? {{ batch.source.rejected_count || 0 }} rejected regions.
+                These still need inspection and are excluded from sample approval.
+            </p>
+            <section v-if="sample" class="sample-review" aria-label="PDF sample">
+                <strong>Check one sample ? {{ batch.sample.ids.length }} matching questions</strong>
+                <p>Compare the highlighted question with page {{ sample.origin.page }}. Approval covers this format only. Images and other formats stay pending.</p>
+                <div>
+                    <button type="button" @click="comparePage(sample.origin.page)">Compare sample</button>
+                    <button type="button" class="approve" :disabled="!pdfReady || !originalExpanded || pdfPage !== sample.origin.page || !!error" @click="approveSample">Approve sample &amp; process matches</button>
+                    <button type="button" @click="rejectSample">Reject sample &amp; review extraction</button>
+                </div>
+            </section>
             <div class="batch-workspace">
                 <div ref="questionList" class="question-list">
-                    <article v-for="question in visibleQuestions" :key="question.id" class="batch-question" :data-question-id="question.id"
+                    <article v-for="question in visibleQuestions" :key="question.id" class="batch-question" :class="{ highlighted: sample?.id === question.id }" :data-question-id="question.id"
                         @focusin="showPage(question.origin.page)" @click="showPage(question.origin.page)">
-                        <header><h3 :id="`pdf-question-${question.id}`" tabindex="-1">Page {{ question.origin.page }} · {{ question.origin.label }}</h3><span v-if="question.status !== 'pending'">{{ question.status === 'approved' ? 'Verified' : 'Review again' }}</span></header>
+                        <header><h3 :id="`pdf-question-${question.id}`" tabindex="-1">{{ sample?.id === question.id ? 'Sample ? ' : '' }}Page {{ question.origin.page }} · {{ question.origin.label }}</h3><span v-if="question.status !== 'pending'">{{ question.status === 'approved' ? 'Verified' : 'Review again' }}</span></header>
                         <ReviewQuestionContent>
                             <StructuredQuestion :content="question.content" />
                             <QuestionDiagrams v-if="question.content.diagrams?.length" :question-id="question.id" :diagrams="question.content.diagrams" @ready="ready[question.id] = $event" />
@@ -37,7 +52,7 @@
                     </div>
                 </aside>
             </div>
-            <div class="approval-bar">
+            <div v-if="!sample && !loading" class="approval-bar">
                 <p role="status">{{ approvalQuestions.length }} ready · {{ displayedFlagCount }} flagged</p>
                 <p v-if="!allDiagramsReady && approvalQuestions.length">Waiting for question diagrams to load. Flag a question to leave it pending if its diagram cannot load.</p>
                 <button class="approve" :disabled="!!error || hasFailedSource || !approvalQuestions.length || !allDiagramsReady || !pdfReady" @click="approve">Approve {{ approvalQuestions.length }}</button>
@@ -106,6 +121,35 @@ const eligible = question => ['pending', 'review_again'].includes(question.statu
 const scopeQuestions = computed(() => (batch.value?.questions || []).filter(q => props.scope !== 'starter' || selection.value?.ids.includes(q.id)));
 const visibleQuestions = computed(() => scopeQuestions.value.filter(q => eligible(q) && !queue.hiddenIds.value.has(q.id)));
 const approvalQuestions = computed(() => visibleQuestions.value.filter(q => !queue.flaggedIds.value.has(q.id)));
+const notice = ref('');
+const sample = computed(() => {
+    const group = batch.value?.sample;
+    if (!group || props.scope !== 'all' || queue.pending.value.length || hasFailedSource.value) return null;
+    return approvalQuestions.value.find(q => q.id === group.id);
+});
+async function approveSample() {
+    if (!sample.value || loading.value || !pdfReady.value || pdfPage.value !== sample.value.origin.page) return;
+    const request = ++serial;
+    loading.value = true; notice.value = '';
+    try {
+        const { data } = await api.post('/admin/question-reviews/pdfs/' + selected.value + '/approve', {
+            snapshot: batch.value.snapshot, sample_id: sample.value.id, flagged: [],
+        });
+        if (request !== serial) return;
+        notice.value = 'Approved 1 sample and ' + (data.approved_count - 1) + ' matching questions.';
+        await reload(selected.value);
+    } catch (e) {
+        if (request === serial) error.value = e.response?.data?.message || 'Could not approve this sample. Reload and try again.';
+    } finally { if (request === serial) loading.value = false; }
+}
+function rejectSample() {
+    const q = sample.value;
+    if (!q) return;
+    reasons.value[q.id] ||= 'PDF sample rejected. Check the extraction before approving this batch.';
+    batch.value.sample = null;
+    flagQuestion(q);
+    notice.value = 'Sample flagged for correction. No matching questions were approved.';
+}
 const hasFailedSource = computed(() => queue.failures.value.some(job => job.sourceId === selected.value));
 const displayedFlagCount = computed(() => new Set([...flagged.value, ...queue.jobs.value.filter(job => job.kind === 'flag' && job.sourceId === selected.value && job.status !== 'failed').map(job => job.questionId)]).size);
 const sourceAvailable = source => source.pending_count > 0 && !depleted.has(source.source_id) && !queue.pending.value.some(job => job.kind === 'approve' && job.sourceId === source.source_id);
@@ -148,7 +192,12 @@ async function loadPdf() {
         if (listedSource) void loadOriginal(listedSource);
         const { data } = await api.get(`/admin/question-reviews/pdfs/${selected.value}`);
         if (request !== serial) return;
-        batch.value = data; pdfPage.value = visibleQuestions.value[0]?.origin.page || 1;
+        batch.value = data;
+        if (data.sample) {
+            data.questions.sort((a, b) => Number(b.id === data.sample.id) - Number(a.id === data.sample.id));
+            originalExpanded.value = true;
+        }
+        pdfPage.value = visibleQuestions.value[0]?.origin.page || 1;
         const legacy = savedFlags().filter(id => data.questions.some(q => q.id === id && eligible(q)));
         flagged.value = data.questions.filter(q => q.status === 'needs_correction').map(q => q.id);
         for (const id of legacy) { if (request !== serial) return; flagQuestion(batch.value.questions.find(q => q.id === id)); }
@@ -207,6 +256,13 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.sample-review { padding: 1rem; margin-block: .8rem; border: 1px solid #2dd4bf; border-radius: .8rem; background: #102c38; color: #f0fdfa; }
+.sample-review p { margin: .4rem 0 .75rem; }
+.sample-review div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sample-review button { white-space: normal; height: auto; min-height: 44px; max-width: 100%; }
+.sample-review button.approve { background: #99f6e4; color: #103334; }
+.batch-question.highlighted { box-shadow: inset 0 0 0 2px #2dd4bf; }
+@media (max-width: 600px) { .sample-review button { width: 100%; } }
 .pdf-review { min-width:0; }
 .pdf-picker { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; margin:8px 0 12px; font-size:.8rem; color:var(--app-muted); }
 button,select,textarea { font:inherit; }select,textarea { width:100%; min-width:0; padding:9px; background:var(--app-panel); color:var(--app-text); border:1px solid var(--app-border); border-radius:8px; }

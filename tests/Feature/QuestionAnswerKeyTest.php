@@ -94,10 +94,40 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson('/api/admin/question-answer-keys/'.$key['id'].'/approve', ['question_content_hash' => $key['question_content_hash']])->assertOk()->assertJsonPath('status', 'approved');
     }
 
-    public function test_private_variations_and_student_topic_practice_are_separate_from_assigned_tests(): void
+    public function test_answer_approval_publishes_verified_practice_once(): void
     {
         (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $key = $this->draft();
+        $this->approve($key);
+        $this->approve($key);
+        $rows = \Illuminate\Support\Facades\DB::table('practice_variations')->get();
+        $this->assertCount(30, $rows);
+        $this->assertCount(30, $rows->map(fn ($r) => json_decode($r->snapshot, true)['content'])->unique());
+        foreach ($rows as $row) {
+            $this->assertSame('approved', $row->status);
+            $this->assertTrue(json_decode($row->snapshot, true)['auto_approved']);
+        }
+        Sanctum::actingAs($this->student);
+        $this->getJson('/api/test-papers/practice/topics')->assertOk()->assertJsonPath('topics.0.size', 10);
+    }
+
+    public function test_practice_backfill_is_explicit_and_repeatable(): void
+    {
         $this->approve($this->draft());
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $this->artisan('assessments:publish-practice')->assertSuccessful();
+        $this->assertDatabaseCount('practice_variations', 0);
+        for ($i = 0; $i < 2; $i++) {
+            $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+            $this->assertDatabaseCount('practice_variations', 30);
+        }
+    }
+
+    public function test_private_variations_and_student_topic_practice_are_separate_from_assigned_tests(): void
+    {
+        // Existing keys approved before practice was installed still support manual review.
+        $this->approve($this->draft());
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
         $pool = collect($this->getJson('/api/admin/generation-report')->json('rows'))->firstWhere('rule', 'fractions')['pools'][0];
         $review = '/api/admin/generation-report/'.$pool;
         $practice = '/api/test-papers/practice';

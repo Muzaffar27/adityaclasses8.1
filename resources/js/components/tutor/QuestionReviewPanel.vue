@@ -2,7 +2,6 @@
     <section class="review-panel" aria-labelledby="review-title">
         <header class="review-header">
             <h2 id="review-title">{{ answerMode ? 'Answer Approval' : 'Question Review' }}</h2>
-            <button v-if="status !== 'approved'" type="button" :disabled="saving" @click="openVerified">Verified questions and answers</button>
         </header>
         <QuestionReviewSaveStatus v-if="!answerMode" @review="reviewFailedSave" />
         <div v-if="answerMode && answerJobs.length" class="feedback answer-save-status" aria-live="polite">
@@ -45,31 +44,31 @@
                     </select>
                 </label>
             </div>
-            <p v-if="generated && generatedError" role="alert">Could not load generated questions. <button @click="loadGenerated">Retry</button></p>
-            <p v-else-if="generated && generatedLoading && !generatedCounts" role="status">Loading generated topics…</p>
-            <p v-else-if="loading && !starterLessons.length" role="status">Loading lessons…</p>
+            <p v-if="includeGenerated && generatedError" role="alert">Could not load generated questions. <button @click="loadGenerated">Retry</button></p>
+            <p v-else-if="includeGenerated && generatedLoading && !generatedCounts" role="status">Loading generated topics…</p>
+            <p v-if="loading && !starterLessons.length" role="status">Loading lessons…</p>
             <div v-else-if="starterLessons.length" class="lesson-tiles">
                 <button v-for="item in starterLessons" :key="item.id" type="button" class="card glass-card lesson-tile"
                     :class="{
-                        'generated-tile': generated,
+                        'generated-tile': item.isGenerated && item.pending > 0,
                         'target-met': tileColour(item) === 'green',
                         'needs-validation': tileColour(item) === 'amber',
                         'no-upload': tileColour(item) === 'black',
                     }"
-                    :data-lesson-id="generated ? undefined : item.id" :data-pool="generated ? item.id : undefined" :disabled="loading || (!generated && !hasQuestionUpload(item))"
+                    :data-lesson-id="item.isGenerated ? undefined : item.id" :data-pool="item.isGenerated ? item.id : undefined" :disabled="loading || (!item.isGenerated && !hasQuestionUpload(item))"
                     :aria-label="`${item.title}, ${tileDescription(item)}`"
-                    @click="generated ? openGenerated(item) : openStarterLesson(item)">
-                    <strong>{{ item.title }}</strong>
+                    @click="item.isGenerated ? openGenerated(item) : tileColour(item) === 'green' ? openApproved(item) : openStarterLesson(item)">
+                    <strong><small v-if="item.isGenerated" class="practice-kind">{{ item.pending ? 'Generated · Pending' : 'Generated · Approved' }}</small>{{ item.title }}</strong>
                     <span class="tag" aria-hidden="true">{{ tileCount(item) }}</span>
                 </button>
             </div>
-            <p v-else-if="!error" class="empty">{{ generated ? 'No generated topics match these filters.' : 'No lessons match these filters.' }}</p>
+            <p v-else-if="!error && !(includeGenerated && (generatedError || generatedLoading))" class="empty">{{ generated ? 'No generated questions are waiting for review. Completed sets are under Approved.' : 'No lessons match these filters.' }}</p>
         </section>
         <section v-if="showStarterLesson && selectedLesson" class="notice" aria-label="Starter lesson progress">
-            <strong>{{ selectedLesson.title }} · {{ lessonFull ? selectedLesson.starter_approved : selectedLesson.starter_available }} / {{ starterTarget }} {{ lessonFull ? 'questions approved' : 'questions available' }}</strong>
+            <strong>{{ selectedLesson.title }} · {{ selectedLesson.pending_total }} pending · {{ selectedLesson.approved_total }} approved</strong>
             <p v-if="!selectedLesson.has_question_pdf && !selectedLesson.has_question_pdf_2">No question PDF is attached to this lesson.</p>
             <p v-else-if="!loading && !lessonSources.length">This PDF needs to finish processing before questions can be saved.</p>
-            <div v-if="!lessonEditor && !loading && !lessonComplete" class="coverage-actions">
+            <div v-if="!lessonEditor && !loading" class="coverage-actions">
                 <button v-if="lessonSources.length && selectedLesson.starter_available < starterTarget" type="button" :disabled="saving" @click="openLessonEditor()">Create question from PDF</button>
                 <button v-if="lessonSources.length && recoveryCandidates.some(item => item.kind === 'rejected')" type="button" :disabled="saving" @click="openLessonEditor(null, 'rejected')">Inspect rejected regions ({{ counts.rejected }})</button>
                 <button v-if="lessonSources.length && recoveryCandidates.some(item => item.kind === 'skipped')" type="button" :disabled="saving" @click="openLessonEditor(null, 'skipped')">Inspect skipped pages ({{ counts.skipped }})</button>
@@ -78,7 +77,7 @@
         <div v-if="!showStarterTiles" class="selection-toolbar" :class="{ 'answer-toolbar': answerMode }">
             <button v-if="!answerMode" type="button" :disabled="saving" @click="backToStarterLessons">Back to lessons</button>
             <span v-if="reviewScope === 'all'">{{ selectionSummary }}</span>
-            <button v-if="status !== 'corrections' && !showStarterLesson" type="button" :disabled="saving" @click="openFilters">Filter</button>
+            <button v-if="status !== 'corrections' && !showStarterLesson && !approvedLesson" type="button" :disabled="saving" @click="openFilters">Filter</button>
             <div v-if="answerMode && !loading && (question || page > 1 || page < lastPage)" class="question-navigation">
                 <button type="button" :disabled="index === 0 && page === 1" @click="previous">Previous</button>
                 <button type="button" :disabled="index >= activeItems.length - 1 && page >= lastPage" @click="next">Next</button>
@@ -99,34 +98,9 @@
             <footer><button type="button" :disabled="saving" @click="resetFilters">Reset filters</button><button type="button" class="filter-done" @click="filterDialog.close()">Done</button></footer>
         </dialog>
         <p v-if="isCoverage" class="coverage-intro">{{ status === 'rejected' ? 'Rejected regions' : 'Skipped pages' }} · {{ total }} to inspect</p>
-        <section v-if="showStarterLesson && reviewApproved && lessonComplete" aria-labelledby="lesson-review-title">
-            <h3 id="lesson-review-title" role="status">All {{ starterTarget }} questions are approved</h3>
-            <div class="review-workspace" :class="{ 'has-source': comparisonOpen }">
-                <div class="lesson-preview-grid">
-                    <article v-for="(item, position) in reviewQuestions" :key="item.id" class="question-card">
-                        <div class="card-heading">
-                            <h4>Question {{ position + 1 }}</h4>
-                            <span v-if="item.status === 'saving_approval'" class="status-label" role="status">Saving approval…</span>
-                        </div>
-                        <ReviewQuestionContent>
-                            <StructuredQuestion :content="item.content" />
-                            <QuestionDiagrams v-if="item.content.diagrams?.length" :question-id="item.id" :diagrams="item.content.diagrams" />
-                        </ReviewQuestionContent>
-                        <button v-if="item.origins.length" type="button" @click="showReviewedSource(position)">Compare original PDF</button>
-                        <QuestionAnswerKeyEditor v-if="item.status === 'approved'" :question-id="item.id" />
-                    </article>
-                </div>
-                <aside v-if="comparisonOpen" class="source-card reviewed-source" aria-label="Original PDF">
-                    <div class="card-heading"><h3>Original PDF · page {{ origin?.page }}</h3><button type="button" @click="closeSource">Close PDF</button></div>
-                    <p v-if="sourceLoading" role="status">Loading PDF…</p>
-                    <p v-if="sourceError" role="alert">{{ sourceError }} <button type="button" @click="openSource">Retry PDF</button></p>
-                    <PdfDocumentViewer v-if="sourceUrl" :url="sourceUrl" :page-number="origin?.page" />
-                </aside>
-            </div>
-        </section>
-        <section v-else-if="showStarterLesson && !loading && lessonComplete" class="empty lesson-complete" aria-labelledby="lesson-complete-title">
-            <h3 id="lesson-complete-title" role="status">All {{ starterTarget }} questions are approved</h3>
-            <button v-if="reviewQuestions.length" type="button" @click="reviewApproved = true; index = 0">Review approved questions</button>
+        <section v-if="showStarterLesson && !loading && !lessonEditor && lessonComplete" class="empty lesson-complete" aria-labelledby="lesson-complete-title">
+            <h3 id="lesson-complete-title" role="status">No more pending questions in this lesson</h3>
+            <button v-if="selectedLesson?.approved_total" type="button" @click="openApproved(selectedLesson)">Review approved questions</button>
         </section>
         <p v-else-if="showStarterLesson && !loading && !question && pendingLessonApprovals" class="notice" role="status">Finishing the queued approvals…</p>
         <p v-else-if="showStarterLesson && !loading && !error && !question && !lessonEditor" class="empty">
@@ -136,7 +110,7 @@
             :origin="lessonEditor ? lessonEditor.origin : questionOrigins.find(item => Number(item.lesson_id) === Number(lesson))"
             :question="lessonEditor ? lessonEditor.question : question"
             :recovery-candidates="lessonEditor && !lessonEditor.question ? recoveryCandidates.filter(item => !lessonEditor.kind || item.kind === lessonEditor.kind) : []"
-            :review-mode="useLessonReview && !lessonEditor" :review-position="index + 1" :review-total="activeItems.length"
+            :review-mode="useLessonReview && !lessonEditor" :review-position="(page - 1) * 20 + index + 1" :review-total="total"
             :sync-lesson="lessonQuestionSaved" :queue-approval="queueLessonApproval"
             :question-number="(selectedLesson?.starter_available ?? 0) + 1"
             @busy="saving = $event" @close="lessonEditor = null" @previous="previous" @next="next" />
@@ -196,7 +170,7 @@
                         </div>
                     </template>
                     <template v-else-if="question.status === 'approved' && !answerMode">
-                        <p class="verified">Verified. This exact question will not be asked again.</p>
+                        <p class="verified">{{ question.review_note?.startsWith('Auto-approved') ? 'Auto-approved' : 'Tutor-approved' }}</p>
                         <QuestionAnswerKeyEditor :key="question.id" :question-id="question.id" />
                     </template>
                     <p v-else-if="question.status === 'saving_approval'" role="status">Saving approval…</p>
@@ -271,6 +245,7 @@ const items = ref([]), counts = ref({}), grades = ref([]), subjects = ref([]), l
 const grade = ref(''), subject = ref(''), lesson = ref(''), status = ref(props.answerMode ? 'approved' : 'pending');
 const tileFilter = ref('amber');
 const generated = computed(() => tileFilter.value === 'generated');
+const includeGenerated = computed(() => generated.value || tileFilter.value === 'green' || !tileFilter.value);
 const generatedCounts = ref(null), generatedTopic = ref(null);
 const generatedError = ref(false), generatedLoading = ref(false);
 async function loadGenerated() {
@@ -283,10 +258,10 @@ async function loadGenerated() {
     } catch { generatedError.value = true; }
     finally { generatedLoading.value = false; }
 }
-watch(generated, async enabled => {
-    if (!enabled) return;
+watch(tileFilter, async () => {
+    if (!includeGenerated.value) return;
     if (!generatedCounts.value && !generatedLoading.value) await loadGenerated();
-    if (generatedCounts.value && topic.value && !generatedTopics.value.some(group => group.topic === topic.value)) topic.value = '';
+    if (generated.value && generatedCounts.value && topic.value && !generatedTopics.value.some(group => group.pending && group.topic === topic.value)) topic.value = '';
 });
 function openGenerated(item) {
     generatedTopic.value = item;
@@ -295,34 +270,40 @@ async function closeGenerated() {
     const id = generatedTopic.value.id;
     generatedTopic.value = null;
     await nextTick();
-    document.querySelector('.generated-tile[data-pool="' + id + '"]')?.focus();
+    document.querySelector('.lesson-tile[data-pool="' + id + '"]')?.focus();
 }
 const reviewScope = ref(props.answerMode ? 'all' : 'starter'), reviewSelection = ref(null), topic = ref('');
 const starterLessonOpen = ref(false);
 const lessonEditor = ref(null), lessonSources = ref([]), suggestedPage = ref(null), recoveryCandidates = ref([]);
-const reviewApproved = ref(false);
+const approvedLesson = computed(() => !props.answerMode && status.value === 'approved' && starterLessonOpen.value);
 const showStarterTiles = computed(() => status.value === 'pending' && reviewScope.value === 'starter' && !starterLessonOpen.value);
 const showStarterLesson = computed(() => status.value === 'pending' && reviewScope.value === 'starter' && starterLessonOpen.value);
 const starterTarget = computed(() => reviewSelection.value?.target_per_topic || 5);
 const hasQuestionUpload = item => item.has_question_pdf || item.has_question_pdf_2;
 function tileColour(item) {
-    if (generated.value) return 'generated';
+    if (item.isGenerated) return item.pending ? 'generated' : 'green';
     if (!hasQuestionUpload(item)) return 'black';
+    if (tileFilter.value === 'green' && item.approved_total > 0) return 'green';
+    if (tileFilter.value === 'red' && item.extraction_issues > 0) return 'red';
     if (item.starter_available < starterTarget.value) return 'red';
+    if (item.pending_total > 0) return 'amber';
     return item.starter_approved >= starterTarget.value ? 'green' : 'amber';
 }
 function tileCount(item) {
-    if (generated.value) return item.pending;
+    if (item.isGenerated) return item.pending || item.approved;
     const colour = tileColour(item);
     if (colour === 'black') return '×';
-    return colour === 'amber' ? starterTarget.value - item.starter_approved : item.starter_available;
+    if (colour === 'green') return item.approved_total ?? item.starter_approved;
+    if (colour === 'amber') return item.pending_total ?? (starterTarget.value - item.starter_approved);
+    return item.extraction_issues || item.starter_available;
 }
 function tileDescription(item) {
-    if (generated.value) return tileCount(item) + ' generated questions pending';
+    if (item.isGenerated) return tileCount(item) + ' generated questions ' + (item.pending ? 'pending' : 'approved');
     const colour = tileColour(item);
     if (colour === 'black') return 'no question PDF uploaded';
-    if (colour === 'amber') return `${tileCount(item)} left to approve`;
-    return `${item.starter_available} of ${starterTarget.value} Starter bank questions, ${item.starter_approved} approved`;
+    if (colour === 'amber') return tileCount(item) + ' pending questions';
+    if (colour === 'green') return tileCount(item) + ' approved questions';
+    return item.extraction_issues ? item.extraction_issues + ' extraction issues' : item.starter_available + ' questions available';
 }
 function selectTopic(item) {
     topic.value = item?.topic || '';
@@ -330,21 +311,30 @@ function selectTopic(item) {
     lesson.value = ''; starterLessonOpen.value = false; page.value = 1; load();
 }
 function changeLesson() { starterLessonOpen.value = false; if (!props.answerMode) topic.value = ''; page.value = 1; load(); }
+function openApproved(item) {
+    closeSource();
+    generatedTopic.value = null;
+    lessonEditor.value = null;
+    lesson.value = item.id;
+    starterLessonOpen.value = true;
+    reviewScope.value = 'all';
+    selectStatus('approved');
+}
 async function openStarterLesson(item) {
     if (!hasQuestionUpload(item)) return;
     closeSource();
     lessonEditor.value = null; lessonSources.value = []; items.value = [];
-    reviewApproved.value = false;
+    reviewScope.value = 'starter'; status.value = 'pending';
     lesson.value = item.id; starterLessonOpen.value = true; page.value = 1;
     await load();
-    if (showStarterLesson.value && !question.value && selectedLesson.value?.starter_available < starterTarget.value) openLessonEditor();
+    if (showStarterLesson.value && !question.value && !recoveryCandidates.value.length && selectedLesson.value?.starter_available < starterTarget.value) openLessonEditor();
     await nextTick();
     document.getElementById('question-heading')?.focus();
 }
 async function backToStarterLessons() {
     const lessonId = lesson.value;
     closeSource();
-    lessonEditor.value = null; reviewApproved.value = false;
+    lessonEditor.value = null;
     lesson.value = ''; starterLessonOpen.value = false; reviewScope.value = 'starter'; status.value = 'pending'; page.value = 1;
     await load();
     await nextTick();
@@ -370,23 +360,12 @@ function selectStatus(value) {
     items.value = []; index.value = 0;
     status.value = value; page.value = 1; filterDialog.value?.close(); load();
 }
-function openVerified() {
-    generatedTopic.value = null;
-    reviewScope.value = 'all';
-    starterLessonOpen.value = false;
-    lessonEditor.value = null;
-    reviewApproved.value = false;
-    selectStatus('approved');
-}
 let loadSerial = 0, sourceSerial = 0, poll;
 const extractionTabs = [{ key: 'reprocessing', label: 'Reprocessing' }, { key: 'rejected', label: 'Rejected regions' }, { key: 'skipped', label: 'Skipped pages' }];
 const isCoverage = computed(() => ['rejected', 'skipped'].includes(status.value));
-const reviewQuestions = computed(() => items.value.filter(item => ['approved', 'saving_approval'].includes(item.status)));
-const activeItems = computed(() => {
-    if (!showStarterLesson.value) return items.value;
-    return reviewApproved.value ? reviewQuestions.value
-        : items.value.filter(item => ['pending', 'review_again', 'needs_correction'].includes(item.status));
-});
+const activeItems = computed(() => showStarterLesson.value
+    ? items.value.filter(item => ['pending', 'review_again', 'needs_correction'].includes(item.status))
+    : items.value);
 const question = computed(() => activeItems.value[index.value]);
 const activeApproval = computed(() => answerJobs.value.find(job => job.questionId === question.value?.id));
 const pendingLessonApprovals = computed(() => items.value.some(item => item.status === 'saving_approval'));
@@ -419,7 +398,7 @@ const generatedTopics = computed(() => {
                 subjects.value.find(s => Number(s.id) === Number(item.subject_id))?.name].filter(Boolean).join(' · ');
             const name = item.topic.replace(/^\d+\.\s*/, '');
             groups.set(counts.pool, {
-                id: counts.pool, course, topic: item.topic, pending: 0, lessons: {},
+                id: counts.pool, isGenerated: true, course, topic: item.topic, pending: 0, approved: 0, lessons: {},
                 grade_id: Number(item.grade_id), subject_id: Number(item.subject_id),
                 title: grade.value && subject.value ? name : [course, name].filter(Boolean).join(' · '),
             });
@@ -427,21 +406,26 @@ const generatedTopics = computed(() => {
         const group = groups.get(counts.pool);
         group.lessons[item.id] = item.title;
         group.pending += counts.pending;
+        group.approved += counts.approved;
     }
     return [...groups.values()].sort((a,b) => a.topic.localeCompare(b.topic, undefined, { numeric: true }));
 });
-const starterLessons = computed(() => generated.value
-    ? generatedTopics.value.filter(item => !topic.value || item.topic === topic.value)
-    : visibleLessons.value.filter(item => (!topic.value || item.topic === topic.value)
-        && Number.isInteger(item.starter_available) && (!tileFilter.value || tileColour(item) === tileFilter.value))
-    .sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true })));
+const starterLessons = computed(() => {
+    const matches = item => !topic.value || item.topic === topic.value;
+    const pools = includeGenerated.value ? generatedTopics.value.filter(matches) : [];
+    if (generated.value) return pools.filter(item => item.pending > 0);
+    const regular = visibleLessons.value.filter(item => matches(item) && Number.isInteger(item.starter_available)
+        && (!tileFilter.value || tileColour(item) === tileFilter.value))
+        .sort((a,b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
+    return [...pools.filter(item => item.approved + item.pending > 0 && (!tileFilter.value || !item.pending)), ...regular];
+});
 const selectedLesson = computed(() => lessons.value.find(item => Number(item.id) === Number(lesson.value)));
 const lessonFull = computed(() => selectedLesson.value?.starter_available >= starterTarget.value);
-const lessonComplete = computed(() => selectedLesson.value?.starter_approved >= starterTarget.value);
-const useLessonReview = computed(() => Boolean(question.value) && (lessonFull.value || question.value.status === 'needs_correction'));
+const lessonComplete = computed(() => lessonFull.value && !total.value && !error.value);
+const useLessonReview = computed(() => Boolean(question.value));
 const visibleTopics = computed(() => (reviewSelection.value?.topics || []).filter(item =>
     (!generated.value || !showStarterTiles.value || generatedTopics.value.some(group =>
-        group.grade_id === Number(item.grade_id) && group.subject_id === Number(item.subject_id) && group.topic === item.topic)) && (!grade.value || item.grade_id === Number(grade.value))
+        group.pending > 0 && group.grade_id === Number(item.grade_id) && group.subject_id === Number(item.subject_id) && group.topic === item.topic)) && (!grade.value || item.grade_id === Number(grade.value))
     && (!subject.value || item.subject_id === Number(subject.value)) && (!props.answerMode || item.topic.trim() !== '')));
 const activeTopicKey = computed(() => topic.value ? visibleTopics.value.find(item => item.topic === topic.value)?.key || '' : '');
 const selectionSummary = computed(() => [grades.value.find(g => Number(g.id) === Number(grade.value))?.name, subjects.value.find(s => Number(s.id) === Number(subject.value))?.name, topic.value?.replace(/^\d+\.\s*/, '') || 'All topics', lessons.value.find(l => Number(l.id) === Number(lesson.value))?.title].filter(Boolean).join(' / '));
@@ -455,7 +439,8 @@ function reviewParams(pageNumber) {
         status: status.value === 'corrections' ? 'pending' : status.value, page: pageNumber, review_scope: reviewScope.value,
         topic: topic.value || undefined,
         answer_review: props.answerMode ? 1 : undefined,
-        starter_view: showStarterTiles.value ? 'overview' : starterLessonOpen.value && reviewScope.value === 'starter' ? 'lesson' : undefined,
+        starter_view: showStarterTiles.value ? 'overview' : starterLessonOpen.value ? 'lesson' : undefined,
+        full_lesson: starterLessonOpen.value ? 1 : undefined,
     };
 }
 
@@ -511,16 +496,12 @@ async function load(silent = false, correctionChanged = false, direction = 1) {
         applyFilterOptions(data);
         items.value = props.answerMode ? data.data.filter(item => !reviewedAnswers.has(item.id)) : showQueuedApprovals(data.data);
         counts.value = data.counts;
-        if (showStarterLesson.value && !lessonComplete.value) {
-            if (reviewApproved.value) closeSource();
-            reviewApproved.value = false;
-        }
         total.value = data.total; lastPage.value = data.last_page;
         const acknowledgement = reviewSaves.result.value;
         const selectedId = acknowledgement && acknowledgement.job.questionId === previousId
             ? acknowledgement.data.id || previousId : previousId;
         const previousIndex = activeItems.value.findIndex(q => q.id === selectedId);
-        index.value = silent && previousIndex >= 0 ? previousIndex : 0;
+        index.value = silent && previousIndex >= 0 ? previousIndex : direction < 0 ? Math.max(0, activeItems.value.length - 1) : 0;
         if (page.value > lastPage.value) { page.value = lastPage.value; return load(); }
         const nextPage = page.value + direction;
         if (props.answerMode && !items.value.length && total.value && nextPage >= 1 && nextPage <= lastPage.value) {
@@ -541,11 +522,6 @@ function resetSource() {
     sourceUrl.value = ''; sourceLoading.value = false; sourceError.value = ''; openedSourceKey = '';
 }
 function closeSource() { comparisonOpen.value = false; resetSource(); }
-function showReviewedSource(position) {
-    index.value = position;
-    originIndex.value = Math.max(0, questionOrigins.value.findIndex(item => Number(item.lesson_id) === Number(lesson.value)));
-    openSource();
-}
 function openLessonEditor(question = null, kind = '') {
     if (!lessonSources.value.length) return;
     closeSource();
@@ -774,6 +750,7 @@ onBeforeUnmount(() => { loadSerial++; clearInterval(poll); closeSource(); });
     --lesson-tone:var(--app-muted);
     background:#050608; border-color:var(--app-border); opacity:1; cursor:default;
 }
+.practice-kind { display:block; color:var(--lesson-tone); font-size:.72rem; margin-bottom:.25rem; }
 .lesson-tile.no-upload strong { color:var(--app-muted); }
 .lesson-tile strong { color:var(--app-text); font-size:.86rem; line-height:1.25; overflow-wrap:anywhere; }
 .lesson-tile .tag {

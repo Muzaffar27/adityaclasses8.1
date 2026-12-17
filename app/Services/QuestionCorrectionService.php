@@ -157,12 +157,12 @@ class QuestionCorrectionService
     }
 
     // Only validate the PDFs attached to this correction, never the entire bank.
-    public function validOrigins(QuestionCorrection $issue, bool $processed = true, bool $verifyFiles = true, ?callable $fileHash = null): array
+    public function validOrigins(QuestionCorrection $issue, bool $processed = true, bool $verifyFiles = true, ?callable $fileHash = null, ?array $lookup = null): array
     {
         $valid = [];
         foreach ($issue->sources as $snapshot) {
-            $source = LessonQuestionSource::find($snapshot['id']);
-            $lesson = $source ? Lesson::find($source->lesson_id) : null;
+            $source = $lookup === null ? LessonQuestionSource::find($snapshot['id']) : $lookup['sources']->get($snapshot['id']);
+            $lesson = !$source ? null : ($lookup === null ? Lesson::find($source->lesson_id) : $lookup['lessons']->get($source->lesson_id));
             $ready = $source && (in_array($source->status, ['processed', 'processed_with_issues'], true) || ($source->status === 'failed' && !$source->next_attempt_at));
             if (!$source || !$lesson || !$lesson->is_active || ($processed && !$ready)) continue;
             foreach (['lesson_id', 'slot', 'pdf_path', 'grade_id', 'subject_id', 'topic'] as $field) if ($source->{$field} != $snapshot[$field]) continue 2;
