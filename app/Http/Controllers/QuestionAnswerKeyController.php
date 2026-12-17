@@ -70,6 +70,13 @@ class QuestionAnswerKeyController extends Controller
         } catch (\Throwable $exception) {
             report($exception);
         }
+        try {
+            $approved->setAttribute('practice_published', app(\App\Services\TopicPractice::class)
+                ->publishFor($approved->question_id));
+        } catch (\Throwable $exception) {
+            report($exception);
+            $approved->setAttribute('practice_published', null);
+        }
         return response()->json($approved, 200, self::HEADERS);
     }
 
