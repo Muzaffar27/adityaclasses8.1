@@ -31,13 +31,23 @@ class GenerateAnswerDrafts extends Command
             return self::SUCCESS;
         }
 
-        $approved = QuestionReview::where('status', 'approved')->whereNotNull('reviewer_id')
+        $approved = QuestionReview::where('status', 'approved')
+            ->where(function ($query) {
+                $query->whereNotNull('reviewer_id')->orWhereIn('review_note', [
+                    QuestionReviewService::AUTO_NOTE, QuestionReviewService::LEGACY_AUTO_NOTE,
+                ]);
+            })
             ->orderBy('approved_at')->orderBy('id')->get(['id', 'grade_id', 'subject_id', 'reviewer_id']);
         $actors = User::whereIn('id', $approved->pluck('reviewer_id'))->whereIn('role', ['tutor', 'admin'])->get()->keyBy('id');
+        // The answer key requires a staff owner. Its generator records how the draft was created.
+        $automationOwner = $approved->contains(fn ($review) => $review->reviewer_id === null)
+            ? (User::where('role', 'tutor')->orderBy('id')->first()
+                ?? User::where('role', 'admin')->orderBy('id')->first())
+            : null;
         $current = $reviews->currentQuestions(questionIds: $approved->pluck('id')->all());
         $local = $remote = [];
         foreach ($approved as $review) {
-            $actor = $actors->get($review->reviewer_id);
+            $actor = $review->reviewer_id === null ? $automationOwner : $actors->get($review->reviewer_id);
             $question = $current[$review->id] ?? null;
             if (!$actor || !$question || (int) $question['grade_id'] !== (int) $review->grade_id
                 || (int) $question['subject_id'] !== (int) $review->subject_id) continue;

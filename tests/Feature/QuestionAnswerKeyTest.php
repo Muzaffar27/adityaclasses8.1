@@ -14,6 +14,7 @@ use App\Models\TestPaper;
 use App\Models\User;
 use App\Services\ExactMathAnswerService;
 use App\Services\QuestionAnswerKeyService;
+use App\Services\QuestionReviewService;
 use App\Services\TestPaperReadinessService;
 use App\Services\WorkersAiAnswerService;
 use Illuminate\Support\Facades\DB;
@@ -397,6 +398,28 @@ class QuestionAnswerKeyTest extends TestCase
         $this->artisan($command)->assertSuccessful();
         Http::assertSentCount(3);
         $this->travelBack();
+    }
+
+    public function test_automatic_drafting_accepts_system_approved_questions(): void
+    {
+        config(['answer_ai.automatic' => true]);
+        QuestionReview::query()->update(['status' => 'pending', 'reviewer_id' => null]);
+        QuestionReview::whereKey($this->question)->update([
+            'status' => 'approved',
+            'review_note' => QuestionReviewService::AUTO_NOTE,
+        ]);
+
+        $this->artisan('assessments:generate-answer-drafts', ['--dry-run' => true])
+            ->expectsOutput('Local candidates: 1. AI candidates: 0.')->assertSuccessful();
+        $this->assertSame(0, QuestionAnswerKey::count());
+
+        $this->artisan('assessments:generate-answer-drafts')->assertSuccessful();
+        $this->artisan('assessments:generate-answer-drafts')->assertSuccessful();
+        $key = QuestionAnswerKey::sole();
+        $this->assertSame($this->question, $key->question_id);
+        $this->assertSame('draft', $key->status);
+        $this->assertSame($this->tutor->id, $key->created_by);
+        $this->assertNull($key->approved_by);
     }
 
     public function test_answer_review_only_lists_questions_without_a_current_approved_key(): void
