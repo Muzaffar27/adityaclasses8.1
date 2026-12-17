@@ -46,6 +46,9 @@ class StarterQuestionReviewService
             $selected = array_slice($questions, 0, self::TARGET, true);
             $shortlists[$lessonId] = [
                 'available' => count($selected),
+                'approved_total' => count(array_filter($questions, fn ($priority) => $priority === 0)),
+                'pending_total' => count(array_filter($questions)),
+                'all_draft_ids' => array_keys(array_diff_key($questions, $current)),
                 'approved' => count(array_filter($selected, fn ($priority) => $priority === 0)),
                 'ids' => array_values(array_filter(array_keys($selected), fn ($id) => isset($current[$id]))),
                 'draft_ids' => array_values(array_filter(array_keys($selected), fn ($id) => !isset($current[$id]))),

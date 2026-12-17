@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
 
 class QuestionReviewController extends Controller
 {
-    private const COUNTS_CACHE_KEY = 'question-review.badge-counts.v3';
+    private const COUNTS_CACHE_KEY = 'question-review.badge-counts.v4';
     private const COUNTS_TTL_SECONDS = 30;
 
     private function authorizeStaff(Request $request): void
@@ -48,10 +48,11 @@ class QuestionReviewController extends Controller
         $this->authorizeStaff($request);
         $filters = $request->validate(['grade_id' => 'nullable|integer', 'subject_id' => 'nullable|integer', 'lesson_id' => 'nullable|integer',
             'status' => 'nullable|in:pending,approved,reprocessing,all,rejected,skipped', 'page' => 'nullable|integer|min:1', 'review_scope' => 'nullable|in:all,starter',
-            'topic' => 'nullable|string|max:255', 'starter_view' => 'nullable|in:overview,lesson', 'answer_review' => 'sometimes|boolean']);
+            'topic' => 'nullable|string|max:255', 'starter_view' => 'nullable|in:overview,lesson', 'answer_review' => 'sometimes|boolean', 'full_lesson' => 'sometimes|boolean']);
         $starterView = $filters['starter_view'] ?? null;
         $overview = $starterView === 'overview';
         $lessonView = $starterView === 'lesson';
+        $fullLesson = $lessonView && $request->boolean('full_lesson');
         $verified = ($filters['status'] ?? null) === 'approved';
         $answerReview = $verified && !$starterView && $request->boolean('answer_review');
         if ($starterView === 'lesson') $request->validate(['lesson_id' => 'required|integer|min:1']);
@@ -64,7 +65,7 @@ class QuestionReviewController extends Controller
                 if (!$existingIds->has($id)) $reviews->push(new QuestionReview(['id' => $id, 'status' => 'pending']));
             }
         } elseif ($lessonView) {
-            [$current, $extractionIssues, $currentSources] = $service->lessonReviewQueue((int) $filters['lesson_id']);
+            [$current, $extractionIssues, $currentSources] = $service->lessonReviewQueue((int) $filters['lesson_id'], $verified);
             $reviews = QuestionReview::whereIn('id', array_keys($current))->orderBy('created_at')->orderBy('id')->get();
             foreach ($reviews as $review) $review->origins = $current[$review->id]['origins'];
         } elseif ($answerReview) {
@@ -119,17 +120,22 @@ class QuestionReviewController extends Controller
         $selection = $starter->select($optionQuestions, $reviews, $lessons, $allIssues, $corrections, $currentSources);
         $shortlists = $answerReview ? [] : $starter->lessonShortlists($current, $reviews, $corrections, $currentSources);
         $lessonShortlist = $lessonView ? ($shortlists[$filters['lesson_id']] ?? []) : [];
-        $draftIds = $lessonShortlist['draft_ids'] ?? [];
+        $draftIds = $lessonShortlist[$fullLesson ? 'all_draft_ids' : 'draft_ids'] ?? [];
         if ($draftIds) {
             $drafts = QuestionReview::whereIn('id', $draftIds)->where('status', 'needs_correction')->get();
             $reviews = $reviews->concat($drafts);
         }
-        $needsRecovery = $lessonView && ($shortlists[$filters['lesson_id']]['available'] ?? 0) < StarterQuestionReviewService::TARGET;
+        $needsRecovery = $lessonView && !$verified && ($fullLesson || ($shortlists[$filters['lesson_id']]['available'] ?? 0) < StarterQuestionReviewService::TARGET);
         $recovery = $needsRecovery ? $issues->map(fn ($issue) => [
             'id' => $issue['id'], 'kind' => $issue['status'], ...$issue['origins'][0], 'rect' => $issue['coverage']['rect'],
         ])->values() : [];
         if ($starterView) {
+            $issuesByLesson = collect($currentSources)->groupBy('lesson_id')
+                ->map(fn ($sources) => $sources->sum('rejected_count') + $sources->sum('skipped_count'));
             foreach ($lessons as $lesson) {
+                $lesson->setAttribute('approved_total', $shortlists[$lesson->id]['approved_total'] ?? 0);
+                $lesson->setAttribute('pending_total', $shortlists[$lesson->id]['pending_total'] ?? 0);
+                $lesson->setAttribute('extraction_issues', $issuesByLesson->get($lesson->id, 0));
                 $lesson->setAttribute('starter_available', $shortlists[$lesson->id]['available'] ?? 0);
                 $lesson->setAttribute('starter_approved', $shortlists[$lesson->id]['approved'] ?? 0);
                 $lesson->title = html_entity_decode($lesson->title, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -162,7 +168,10 @@ class QuestionReviewController extends Controller
         $coverage = in_array($status, ['rejected', 'skipped'], true);
         if ($coverage) $rows = $issues->where('status', $status);
         elseif ($starterView === 'lesson' && $status === 'pending') {
-            $rows = $rows->whereIn('id', array_merge($lessonShortlist['ids'] ?? [], $draftIds))->sortBy(fn ($row) => match ($row->status) {
+            $rows = $fullLesson
+                ? $rows->whereIn('status', ['pending', 'review_again', 'needs_correction'])
+                : $rows->whereIn('id', array_merge($lessonShortlist['ids'] ?? [], $draftIds));
+            $rows = $rows->sortBy(fn ($row) => match ($row->status) {
                 'pending', 'review_again' => 0,
                 'needs_correction' => 1,
                 default => 2,
@@ -196,14 +205,22 @@ class QuestionReviewController extends Controller
     {
         $this->authorizeStaff($request);
         $filters = $request->validate(['grade_id' => 'nullable|integer', 'subject_id' => 'nullable|integer', 'lesson_id' => 'nullable|integer', 'review_scope' => 'nullable|in:all,starter', 'topic' => 'nullable|string|max:255']);
-        [$current, , $currentSources] = $service->reviewQueue(withIssues: false);
-        $reviews = QuestionReview::whereIn('id', array_keys($current))->get();
-        $selection = app(StarterQuestionReviewService::class)->select($current, $reviews,
-            corrections: $this->openCorrections(), currentSources: $currentSources);
-        $pending = ($filters['review_scope'] ?? 'all') === 'starter' ? $selection['ids'] : $reviews->whereIn('status', ['pending', 'review_again'])->pluck('id')->all();
+        $starter = ($filters['review_scope'] ?? 'all') === 'starter';
+        if ($starter) {
+            [$current, , $currentSources] = $service->reviewQueue(withIssues: false);
+            $reviews = QuestionReview::whereIn('id', array_keys($current))->get();
+            $selection = app(StarterQuestionReviewService::class)->select($current, $reviews,
+                corrections: $this->openCorrections(), currentSources: $currentSources);
+            $pending = array_fill_keys($selection['ids'], true);
+        } else {
+            // A fast index only. Opening and approving a PDF both verify the actual file.
+            [$current] = $service->reviewCountSnapshot();
+            $selection = null;
+            $pending = array_diff_key($current, QuestionReview::whereNotIn('status', ['pending','review_again'])->pluck('id')->flip()->all());
+        }
         $sources = [];
         foreach ($current as $question) {
-            if (!in_array($question['id'], $pending, true)) continue;
+            if (!isset($pending[$question['id']])) continue;
             if (!empty($filters['grade_id']) && (int) $filters['grade_id'] !== (int) $question['grade_id']) continue;
             if (!empty($filters['subject_id']) && (int) $filters['subject_id'] !== (int) $question['subject_id']) continue;
             foreach ($question['origins'] as $origin) {
@@ -247,7 +264,7 @@ class QuestionReviewController extends Controller
                 $shortlist = $shortlists[$lesson->id] ?? null;
                 return ($lesson->has_question_pdf || $lesson->has_question_pdf_2) && $shortlist
                     && $shortlist['available'] >= StarterQuestionReviewService::TARGET
-                    && $shortlist['approved'] < StarterQuestionReviewService::TARGET;
+                    && $shortlist['pending_total'] > 0;
             })->count(),
         ];
     }
@@ -255,9 +272,9 @@ class QuestionReviewController extends Controller
     public function approvePdf(Request $request, int $source, QuestionReviewService $service)
     {
         $this->authorizeStaff($request);
-        $input = $request->validate(['snapshot' => 'required|string|size:64', 'flagged' => 'present|array',
+        $input = $request->validate(['snapshot' => 'required|string|size:64', 'flagged' => 'present|array', 'sample_id' => 'sometimes|string|size:64',
             'flagged.*' => 'required|string|size:64|distinct', 'question_ids' => 'sometimes|array|max:5000', 'question_ids.*' => 'required|string|size:64|distinct']);
-        return response()->json(['approved_count' => $service->approvePdf($source, $input['snapshot'], $input['flagged'], $request->user()->id, $input['question_ids'] ?? null)]);
+        return response()->json(['approved_count' => $service->approvePdf($source, $input['snapshot'], $input['flagged'], $request->user()->id, $input['question_ids'] ?? null, $input['sample_id'] ?? null)]);
     }
 
     public function diagram(Request $request, string $id, string $index, QuestionReviewService $service)
