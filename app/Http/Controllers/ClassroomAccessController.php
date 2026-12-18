@@ -97,7 +97,8 @@ class ClassroomAccessController extends Controller
             ];
 
             $requests = LessonAccess::where($scope);
-            if ((clone $requests)->active()->exists() || $requests->where('status', 'pending')->exists()) {
+            if (LessonAccess::forCourse($userId, $scope['grade_id'], $scope['subject_id'])->active()->exists()
+                || $requests->where('status', 'pending')->exists()) {
                 continue;
             }
 

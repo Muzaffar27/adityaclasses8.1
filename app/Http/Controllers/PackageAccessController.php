@@ -74,12 +74,18 @@ class PackageAccessController extends Controller
     public function move(Request $request, PackageAccessRequest $packageRequest)
     {
         $this->authorizeStaff($request);
-        $data = $request->validate(['source' => 'required|in:classroom,store']);
+        $data = $request->validate(['source' => 'required|in:classroom,store', 'duration_months' => 'sometimes|required|integer|min:1|max:12']);
 
         $updated = DB::transaction(function () use ($packageRequest, $data) {
             User::query()->lockForUpdate()->findOrFail($packageRequest->user_id);
             $packageRequest = PackageAccessRequest::query()->lockForUpdate()->findOrFail($packageRequest->id);
             abort_unless($packageRequest->status === 'pending', 409, 'Only pending requests can be moved.');
+
+            if (isset($data['duration_months'])) {
+                abort_unless($data['source'] === LessonAccess::STORE && $packageRequest->source === LessonAccess::STORE,
+                    409, 'Access length can only be changed for pending online store requests. Refresh the queue.');
+                $packageRequest->update(['duration_months' => $data['duration_months'], 'expires_at' => null]);
+            }
 
             if ($packageRequest->source !== $data['source']) {
                 $conflict = PackageAccessRequest::where('user_id', $packageRequest->user_id)
@@ -96,7 +102,7 @@ class PackageAccessController extends Controller
                 ]);
             }
 
-            return $packageRequest->only('id', 'source', 'submitted_source');
+            return $packageRequest->only('id', 'source', 'submitted_source', 'duration_months', 'expires_at');
         }, 3);
 
         return response()->json($updated);

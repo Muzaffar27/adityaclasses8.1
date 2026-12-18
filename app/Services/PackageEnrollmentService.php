@@ -99,12 +99,20 @@ class PackageEnrollmentService
                 'grade_id' => $item['grade_id'],
                 'source' => $request->source,
             ];
+            if ($request->source === LessonAccess::CLASSROOM && LessonAccess::forCourse(
+                $request->user_id, $item['grade_id'], $item['subject_id']
+            )->where('source', LessonAccess::STORE)->active()->exists()) {
+                continue;
+            }
             $grants = LessonAccess::where($scope)->lockForUpdate()->get();
+            $grant = $grants->firstWhere('status', 'accepted') ?? $grants->first() ?? new LessonAccess($scope);
+            if ($request->source === LessonAccess::STORE) {
+                $grant->expireClassroomAccess();
+            }
             if ($grants->contains(fn ($grant) => $grant->status === 'accepted'
                 && ($grant->expires_at === null || $grant->expires_at->gte($expiry)))) {
                 continue;
             }
-            $grant = $grants->firstWhere('status', 'accepted') ?? $grants->first() ?? new LessonAccess($scope);
             $grant->fill([
                 'status' => 'accepted',
                 'duration_months' => $request->duration_months,

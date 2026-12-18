@@ -45,6 +45,17 @@ class LessonAccess extends Model
             });
     }
 
+    public function scopeForCourse(Builder $query, int $userId, int $gradeId, int $subjectId): Builder
+    {
+        return $query->where('user_id', $userId)->where('grade_id', $gradeId)->where('subject_id', $subjectId);
+    }
+
+    public function expireClassroomAccess(): void
+    {
+        self::forCourse($this->user_id, $this->grade_id, $this->subject_id)
+            ->where('source', self::CLASSROOM)->active()->update(['expires_at' => now()]);
+    }
+
     public function scopeLatestActiveForUser(Builder $query, int $userId): Builder
     {
         return $query->where('user_id', $userId)->active()

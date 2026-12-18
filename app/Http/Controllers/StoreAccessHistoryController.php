@@ -22,6 +22,10 @@ class StoreAccessHistoryController extends Controller
 
         $subjects = DB::table('store_subject_requests as requests')
             ->join('users', 'users.id', '=', 'requests.user_id')
+            ->where(function ($query) {
+                $query->where('requests.status', '!=', 'refused')
+                    ->orWhere('requests.grade_name', '!=', 'Grade not assigned');
+            })
             ->select('requests.id', 'users.name as student_name', 'requests.title', 'requests.grade_name',
                 'requests.duration_months', 'requests.requested_price', 'requests.status', 'requests.source', 'requests.created_at')
             ->selectRaw("'subject' as kind");

@@ -32,7 +32,7 @@
                         </button>
                     </h3>
                     <div v-if="student.subjectIds.length > 1" class="subject-bulk-actions">
-                        <button type="button" class="button is-success is-small" :disabled="studentBusy(student)"
+                        <button type="button" class="button is-success is-small" :disabled="studentBusy(student) || student.rows.some(needsGrade)"
                             aria-label="Accept all subjects" @click="decideSubjects(student, 'accepted')">Accept subjects</button>
                         <button type="button" class="button is-danger is-small" :disabled="studentBusy(student)"
                             aria-label="Refuse all subjects" @click="decideSubjects(student, 'refused')">Refuse subjects</button>
@@ -46,21 +46,38 @@
                                 <h4>{{ row.title }} <span v-if="row.kind === 'package'" class="package-label">Package</span></h4>
                                 <p v-if="row.kind === 'package'" class="included-subjects">{{ row.subjects.map(subject => subject.name).join(', ') }}</p>
                                 <dl class="request-meta">
-                                    <div><dt class="is-sr-only">Grade</dt><dd>{{ row.grade_name }}</dd></div>
-                                    <div><dt class="is-sr-only">Access length</dt><dd>{{ durationLabel(row) }}</dd></div>
+                                    <div><dt class="is-sr-only">Grade</dt><dd>{{ row.grade_name || 'Grade not assigned' }}</dd></div>
+                                    <div v-if="column.source === 'store'">
+                                        <dt class="is-sr-only">Access length</dt>
+                                        <dd><label class="duration-control">Access length
+                                            <select :value="Number(row.duration_months ?? 3)" :disabled="rowBusy(row, student)"
+                                                :aria-label="`Access length for ${row.title}`" @change="changeDuration(row, $event)">
+                                                <option v-if="Number(row.duration_months) === 0" :value="0" disabled>{{ durationLabel(row) }}</option>
+                                                <option v-for="months in 12" :key="months" :value="months">{{ months }} {{ months === 1 ? 'month' : 'months' }}</option>
+                                            </select>
+                                        </label></dd>
+                                    </div>
+                                    <div v-else><dt class="is-sr-only">Access length</dt><dd>{{ durationLabel(row) }}</dd></div>
                                     <div v-if="column.source === 'store'" class="request-price">
                                         <dt class="is-sr-only">Store price</dt><dd>{{ priceLabel(row) }}</dd>
                                     </div>
                                 </dl>
+                                <label v-if="needsGrade(row)" class="is-size-7">
+                                    Choose grade before accepting
+                                    <select v-model="selectedGrades[row.id]" class="select is-small" :aria-label="`Grade for ${row.title}`">
+                                        <option :value="undefined" disabled>Select grade</option>
+                                        <option v-for="grade in grades" :key="grade.id" :value="grade.id">{{ grade.name }}</option>
+                                    </select>
+                                </label>
                             </div>
 
                             <div class="row-actions">
-                                <button type="button" class="button is-success is-small is-rounded" :disabled="rowBusy(row, student)"
+                                <button type="button" class="button is-success is-small is-rounded" :disabled="rowBusy(row, student) || (needsGrade(row) && !selectedGrades[row.id])"
                                     :aria-label="`Accept ${row.title}`" @click="decideRow(row, 'accepted')">Accept</button>
                                 <button type="button" class="button is-danger is-small is-rounded" :disabled="rowBusy(row, student)"
                                     :aria-label="`Refuse ${row.title}`" @click="decideRow(row, 'refused')">Refuse</button>
                                 <button type="button" class="button is-small is-rounded move-action" :class="`to-${otherSource(row.source)}`"
-                                    :disabled="rowBusy(row, student)" :aria-label="`${moveLabel(row.source)}: ${row.title}`"
+                                    :disabled="rowBusy(row, student) || needsGrade(row)" :aria-label="`${moveLabel(row.source)}: ${row.title}`"
                                     :title="moveLabel(row.source)" @click="moveRequest(row)">
                                     <span>Move</span>
                                     <component :is="row.source === 'classroom' ? ArrowRightIcon : ArrowLeftIcon" class="move-arrow-wide" aria-hidden="true" />
@@ -146,6 +163,9 @@ const columns = [
 
 const requests = ref([])
 const packageRequests = ref([])
+const grades = ref([])
+const selectedGrades = ref({})
+const needsGrade = row => row.kind === 'subject' && !row.grade_name
 const busyRows = ref(new Set())
 const busyGroups = ref(new Set())
 const expandedStudents = ref(new Set())
@@ -232,6 +252,14 @@ async function refreshQueues() {
         ])
         if (subjects.status === 'fulfilled') requests.value = subjects.value.data
         if (packages.status === 'fulfilled') packageRequests.value = packages.value.data
+        if (requests.value.some(row => !row.grade_name)) {
+            try {
+                const { data } = await api.get('/grades')
+                grades.value = data
+            } catch {
+                requestError.value = 'Could not load grades. Refresh to retry or refuse a request.'
+            }
+        }
         loadFailed.value = subjects.status === 'rejected' || packages.status === 'rejected'
         if (loadFailed.value) requestError.value = 'Could not load all access requests.'
     } finally {
@@ -264,7 +292,8 @@ function decideRow(row, status) {
             packageRequests.value = packageRequests.value.filter(request => request.id !== row.id)
         } else {
             const action = status === 'accepted' ? 'accept' : 'refuse'
-            await api.post(`/lesson-access/${action}`, { id: row.id, source: row.source })
+            const grade = status === 'accepted' && needsGrade(row) ? { grade_id: selectedGrades.value[row.id] } : {}
+            await api.post(`/lesson-access/${action}`, { id: row.id, source: row.source, ...grade })
             requests.value = requests.value.filter(request => request.id !== row.id)
         }
     })
@@ -291,6 +320,18 @@ function moveRequest(row) {
     })
 }
 
+function changeDuration(row, event) {
+    const duration = Number(event.target.value)
+    event.target.value = Number(row.duration_months ?? 3)
+    const list = row.kind === 'package' ? packageRequests : requests
+    const path = row.kind === 'package' ? '/package-access/requests' : '/lesson-access'
+    withAction(busyRows.value, row.key, async () => {
+        const { data } = await api.patch(`${path}/${row.id}/source`, { source: row.source, duration_months: duration })
+        list.value = list.value.map(request => request.id === row.id ? { ...request, ...data } : request)
+        moveMessage.value = 'Access length updated.'
+    })
+}
+
 function rowBusy(row, student) {
     return loading.value || busyRows.value.has(row.key) || (row.kind === 'subject' && busyGroups.value.has(student.key))
 }
@@ -304,7 +345,8 @@ function durationLabel(row) {
         const date = new Date(row.expires_at.includes(' ') ? row.expires_at.replace(' ', 'T') + '+04:00' : row.expires_at)
         return `Until ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Indian/Mauritius' })}`
     }
-    return `${Number(row.duration_months || 3)} months`
+    const months = Number(row.duration_months || 3)
+    return `${months} ${months === 1 ? 'month' : 'months'}`
 }
 
 function priceLabel(request) {
@@ -313,6 +355,8 @@ function priceLabel(request) {
 </script>
 
 <style scoped>
+.duration-control { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.duration-control select { max-width: 100%; font: inherit; padding: .2rem; border-radius: 5px; }
 .queue-feedback { margin-bottom: .75rem; }
 .queue-feedback .button { margin-left: .35rem; }
 .request-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; align-items: start; }

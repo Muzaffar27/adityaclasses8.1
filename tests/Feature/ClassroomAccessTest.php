@@ -103,7 +103,7 @@ class ClassroomAccessTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonPath('meta.total', 3);
     }
 
-    public function test_staff_release_is_shared_for_one_course_and_store_grants_are_independent(): void
+    public function test_staff_release_is_shared_and_store_approval_replaces_classroom_access(): void
     {
         $student = User::factory()->create(['role' => 'student']);
         $classmate = User::factory()->create(['role' => 'student']);
@@ -190,15 +190,17 @@ class ClassroomAccessTest extends TestCase
 
         Sanctum::actingAs($tutor);
         $this->postJson('/api/lesson-access/accept', ['id' => $store['id']])->assertOk();
+        $this->assertSame(['store'], LessonAccess::forCourse($student->id, $grade->id, $subject->id)->active()->pluck('source')->all());
+        $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'classroom', 'status' => 'accepted']);
         Sanctum::actingAs($student);
         $this->getJson($lessons)->assertOk()->assertJsonCount(3, 'lessons');
         LessonAccess::whereKey($store['id'])->update(['expires_at' => now()]);
-        $this->getJson($lessons)->assertOk()->assertJsonCount(2, 'lessons');
+        $this->getJson($lessons)->assertOk()->assertJsonPath('access.has_access', false);
 
         Sanctum::actingAs($tutor);
         $this->putJson($release, ['topic' => $later->topic, 'visible' => false])->assertOk()->assertJsonPath('visible', false);
         Sanctum::actingAs($student);
-        $this->getJson($lessons)->assertOk()->assertJsonCount(1, 'lessons');
+        $this->getJson($lessons)->assertOk()->assertJsonPath('access.has_access', false);
         $this->getJson("/api/lesson-progress/{$later->id}")->assertForbidden();
         Sanctum::actingAs($online);
         $this->getJson($lessons)->assertOk()->assertJsonCount(3, 'lessons');
@@ -206,6 +208,42 @@ class ClassroomAccessTest extends TestCase
         $this->putJson($release, ['topic' => $later->topic, 'visible' => true])->assertOk()->assertJsonPath('visible', true);
         Sanctum::actingAs($classmate);
         $this->getJson($lessons)->assertOk()->assertJsonCount(2, 'lessons');
+    }
+
+    public function test_store_upgrade_keeps_classroom_access_until_approval_and_cannot_be_downgraded(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Maths']);
+        $course = ['grade_id' => $grade->id, 'subject_id' => $subject->id];
+        $package = Package::create($course + ['name' => 'Maths']);
+        $item = $package->items()->create($course + ['price' => 250, 'type' => 'subject']);
+        $scope = $course + ['user_id' => $student->id];
+        $classroom = LessonAccess::create($scope + ['source' => 'classroom', 'status' => 'accepted', 'expires_at' => now()->addYear()]);
+        $input = ['package_id' => $package->id, 'package_item_id' => $item->id, 'duration_months' => 3];
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/lesson-access/request', $input)->assertOk();
+        $store = LessonAccess::where($scope)->where('source', 'store')->firstOrFail();
+        $this->assertTrue($classroom->expires_at->isFuture());
+        $this->assertSame('pending', $store->status);
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/lesson-access/refuse', ['id' => $store->id, 'source' => 'store'])->assertOk();
+        $this->assertTrue($classroom->fresh()->expires_at->isFuture());
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/lesson-access/request', $input)->assertOk();
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/lesson-access/accept', ['id' => $store->id, 'source' => 'store'])->assertOk();
+        $this->assertSame(['store'], LessonAccess::where($scope)->active()->pluck('source')->all());
+        Sanctum::actingAs($student);
+        $this->postJson('/api/classroom-access/request', ['package_id' => $package->id, 'item_ids' => [$item->id]])->assertOk();
+        $this->assertFalse(LessonAccess::where($scope)->where('source', 'classroom')->where('status', 'pending')->exists());
+        $pending = LessonAccess::create($scope + ['source' => 'classroom', 'expires_at' => now()->addYear()]);
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/lesson-access/accept', ['id' => $pending->id, 'source' => 'classroom'])->assertConflict();
+        $this->assertSame(['store'], LessonAccess::where($scope)->active()->pluck('source')->all());
     }
 
     public function test_whole_package_requests_keep_their_source_and_use_the_existing_package_approval(): void
@@ -235,6 +273,7 @@ class ClassroomAccessTest extends TestCase
         $this->assertDatabaseHas('package_access_requests', ['id' => $requests['store']['id'], 'status' => 'pending']);
         $this->putJson('/api/package-access/requests/'.$requests['store']['id'], ['status' => 'accepted'])->assertOk();
         $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'store', 'status' => 'accepted']);
+        $this->assertSame(['store'], LessonAccess::forCourse($student->id, $grade->id, $subject->id)->active()->pluck('source')->all());
     }
 
     public function test_tutors_and_admins_can_submit_classroom_requests_for_their_own_accounts(): void
@@ -365,6 +404,10 @@ class ClassroomAccessTest extends TestCase
         $this->patchJson($url, ['source' => 'classroom'])->assertConflict();
         $this->patchJson('/api/lesson-access/'.$other->id.'/source', ['source' => 'store'])->assertConflict();
         $this->assertDatabaseHas('lesson_access', ['id' => $access->id, 'source' => 'store', 'status' => 'pending']);
+        $this->patchJson($url, ['source' => 'store', 'duration_months' => 13])->assertUnprocessable();
+        $this->patchJson($url, ['source' => 'store', 'duration_months' => 2])->assertOk()->assertJsonPath('duration_months', 2);
+        $this->postJson('/api/lesson-access/accept-multiple', ['ids' => [$access->id], 'source' => 'store'])->assertOk();
+        $this->assertEquals(now()->addMonths(2)->toDateTimeString(), $access->fresh()->expires_at->toDateTimeString());
     }
 
     public function test_staff_can_move_a_package_request_without_creating_a_duplicate_or_a_store_price(): void
@@ -391,9 +434,12 @@ class ClassroomAccessTest extends TestCase
         $this->patchJson($url.'/source', ['source' => 'store'])->assertOk()->assertJsonPath('submitted_source', 'classroom');
         $this->assertDatabaseHas('package_access_requests', ['id' => $classroom->id, 'status' => 'pending', 'source' => 'store', 'duration_months' => 0, 'requested_price' => 0]);
         $this->assertDatabaseCount('lesson_access', 0);
+        $this->patchJson($url.'/source', ['source' => 'store', 'duration_months' => 4])->assertOk()
+            ->assertJsonPath('duration_months', 4)->assertJsonPath('expires_at', null);
         $this->putJson($url, ['status' => 'accepted', 'source' => 'classroom'])->assertConflict();
         $this->putJson($url, ['status' => 'accepted', 'source' => 'store'])->assertOk();
         $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'store', 'status' => 'accepted']);
+        $this->assertEquals(now()->addMonths(4)->toDateTimeString(), $classroom->fresh()->expires_at->toDateTimeString());
     }
 
     public function test_the_staff_directory_includes_all_roles_without_expanding_the_student_list_api_default(): void
