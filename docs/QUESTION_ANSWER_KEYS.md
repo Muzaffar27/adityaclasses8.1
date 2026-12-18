@@ -34,7 +34,7 @@ CLOUDFLARE_ACCOUNT_ID=
 CLOUDFLARE_WORKERS_AI_TOKEN=
 ```
 
-The pilot uses GLM-4.7-Flash and allows up to ten requests per 24-hour window per Cloudflare account on this app. Keep the account on Workers Free for the provider's free-tier billing boundary. Validate one text-only question first, then compare a small mix of numerical and written answers against tutor-checked answers. Record incorrect answers, missing-context cases and review time before enabling any automatic AI calls.
+The pilot uses GLM-4.7-Flash and allows up to 50 requests per 24-hour window per Cloudflare account on this app. Keep the account on Workers Free for the provider's free-tier billing boundary. Validate one text-only question first, then compare a small mix of numerical and written answers against tutor-checked answers. Record incorrect answers, missing-context cases and review time before enabling any automatic AI calls.
 
 AI drafts use tutor marking and a one-mark rubric. The app checks that the response is complete and that the question version is still current before it saves a draft. Answer approval remains a separate tutor action. If the draft is unavailable, a tutor can still enter the answer manually.
 
