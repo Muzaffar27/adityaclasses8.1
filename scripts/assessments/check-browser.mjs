@@ -506,7 +506,8 @@ try {
         if (url.pathname === '/api/getStudents') return [{ id: 9001, name: 'Fixture student' }];
         if (url.pathname === '/api/grades') return [{ id: 2, name: 'Grade 8' }];
         if (url.pathname === '/api/subjects') return [{ id: 1, name: 'Mathematics' }];
-        if (['/api/admin/test-papers', '/api/test-papers'].includes(url.pathname)) return { data: [], last_page: 1 };
+        if (['/api/admin/test-papers', '/api/test-papers'].includes(url.pathname)) return { student_name: 'Fixture student', data: [], last_page: 1 };
+        if (url.pathname === '/api/admin/test-paper-students/9001/performance') return { submitted: 0, average_score: null, courses: [] };
         if (url.pathname.includes('/students/')) { enabled = true; return { id: 1, enabled: true }; }
         if (url.pathname.endsWith('/reconcile')) { checked = true; return { status: 'waiting_questions' }; }
         if (request.method() === 'PUT') { enabled = request.postDataJSON().enabled; return { enabled }; }
@@ -514,9 +515,11 @@ try {
             last_status: checked ? 'waiting_questions' : 'waiting_topics' }, batches: checked ? [{ id, sequence: 1, topics: ['A', 'B', 'C'], status: 'waiting_questions', details: { message: 'Approve more questions for topic A.' } }] : [] }] };
         return {};
     });
-    await staff.page.goto(origin+'/test-papers');
+    await staff.page.goto(origin+'/test-papers?student=9001');
     assert.equal(await staff.page.getByRole('status', { name: 'Test paper reminder' }).count(), 0);
-    await staff.page.getByLabel('Student', { exact: true }).selectOption('9001');
+    await staff.page.getByRole('heading', { name: 'Paper history', exact: true }).waitFor();
+    await staff.page.getByText('Automatic paper generation', { exact: true }).click();
+    await staff.page.getByText('Add or check a course', { exact: true }).click();
     await staff.page.getByLabel('Grade', { exact: true }).selectOption('2'); await staff.page.getByLabel('Subject', { exact: true }).selectOption('1');
     await staff.page.getByRole('button', { name: 'Check this course', exact: true }).click();
     await staff.page.getByRole('button', { name: 'Check now', exact: true }).click();

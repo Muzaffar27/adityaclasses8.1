@@ -2,7 +2,21 @@
     <Layout title="">
         <main class="papers-page" :class="{ 'paper-reader': viewingPaper }">
             <template v-if="!viewingPaper">
-                <header class="page-heading">
+                <template v-if="managedAccount">
+                    <router-link class="account-back" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: studentId } }">
+                        <ArrowLeftIcon aria-hidden="true" /> Back to account statistics
+                    </router-link>
+                    <header class="account-header">
+                        <div class="account-identity">
+                            <span class="account-avatar" aria-hidden="true">{{ studentInitials }}</span>
+                            <div><p class="muted">Test paper history</p><h1>{{ studentName || 'Learning account' }}</h1></div>
+                        </div>
+                        <div class="account-actions">
+                            <button class="toolbar-button" type="button" :disabled="loading || busy" @click="load"><ArrowPathIcon aria-hidden="true" /> Refresh</button>
+                        </div>
+                    </header>
+                </template>
+                <header v-else class="page-heading">
                     <div class="heading-title">
                         <span class="heading-icon"><ClipboardDocumentListIcon aria-hidden="true" /></span>
                         <h1>Test papers</h1>
@@ -15,26 +29,47 @@
                         </button>
                     </div>
                 </header>
-                <div v-if="staff" class="owner-bar">
-                    <router-link class="toolbar-button" :to="{ name: 'tutorSpace', query: { tool: 'students' } }">
-                        {{ studentId ? 'Back to Students' : 'Find student papers' }}
+                <div v-if="staff && !managedAccount" class="owner-bar">
+                    <router-link class="toolbar-button" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', ...(studentId ? { student: studentId } : {}) } }">
+                        {{ studentId ? 'Back to account statistics' : 'Find account papers' }}
                     </router-link>
-                    <strong v-if="studentId">{{ studentName }}</strong>
-                    <a v-if="studentId" href="#automatic-heading" class="toolbar-button">Automatic tests</a>
                 </div>
                 <p v-if="notice" class="notice" role="status">{{ notice }}</p>
             </template>
             <p v-if="error" class="error page-error" role="alert">{{ error }} <button type="button" @click="load">Try again</button></p>
 
-            <div v-if="!viewingPaper" class="papers-workspace" :class="{ 'staff-workspace': staff }">
+            <div v-if="!viewingPaper" class="papers-workspace" :class="{ 'staff-workspace': staff && !managedAccount, 'managed-workspace': managedAccount }">
                 <section class="saved-papers panel-surface" aria-labelledby="saved-heading" :aria-busy="loading">
-                    <h2 id="saved-heading">{{ staff && studentId ? 'Saved papers' : 'Your papers' }}</h2>
+                    <div v-if="managedAccount" class="history-heading"><h2 id="saved-heading">Paper history</h2><span class="muted">{{ paperTotal }} {{ paperTotal === 1 ? 'paper' : 'papers' }}</span></div>
+                    <div v-if="managedAccount" class="history-filters" aria-label="Paper filters">
+                        <select v-model="paperGrade" aria-label="Filter papers by grade"><option value="">All grades</option><option v-for="value in paperGrades" :key="value">{{ value }}</option></select>
+                        <select v-model="paperSubject" aria-label="Filter papers by subject"><option value="">All subjects</option><option v-for="value in paperSubjects" :key="value">{{ value }}</option></select>
+                        <select v-model="paperTopic" aria-label="Filter papers by topic"><option value="">All topics</option><option v-for="value in paperTopics" :key="value" :value="value">{{ topicName(value) }}</option></select>
+                        <select v-model="paperStatus" aria-label="Filter papers by status"><option value="">All statuses</option><option v-for="state in paperStatuses" :key="state" :value="state">{{ statusLabel(state) }}</option></select>
+                        <button v-if="hasPaperFilters" type="button" @click="clearPaperFilters">Clear filters</button>
+                    </div>
+                    <h2 v-if="!managedAccount" id="saved-heading">Your papers</h2>
                     <p v-if="loading" class="empty" role="status">Loading papers…</p>
                     <p v-else-if="!papers.length && !error" class="empty">
                         {{ staff && studentId
-                            ? 'This student has no saved papers yet.'
+                            ? (hasPaperFilters ? 'No papers match these filters.' : 'No papers have been saved for this account yet.')
                             : 'No papers yet. A paper appears after three completed topics when enough questions are approved.' }}
                     </p>
+                    <div v-else-if="papers.length && managedAccount" class="history-list">
+                        <button v-for="item in papers" :key="item.id" class="history-row" type="button" :disabled="busy" @click="openPaper(item.id)">
+                            <span class="paper-identity">
+                                <span class="history-icon" :data-state="item.status"><CheckCircleIcon v-if="item.status === 'marked'" aria-hidden="true" /><ClipboardDocumentListIcon v-else aria-hidden="true" /></span>
+                                <span class="history-copy"><strong>{{ item.subject }}</strong><small>{{ item.grade }} · {{ paperPurpose(item.purpose) }}<template v-if="item.version > 1"> · Version {{ item.version }}</template></small></span>
+                            </span>
+                            <span class="history-topics" v-if="item.topics?.length"><span v-for="topic in item.topics" :key="topic">{{ topicName(topic) }}</span></span>
+                            <span class="history-result">
+                                <span class="paper-state" :data-state="item.status">{{ statusLabel(item.status) }}</span>
+                                <span v-if="item.status === 'marked' && item.attempt?.score != null && Number(item.attempt.total_marks) > 0" class="history-score"><strong>{{ Number(item.attempt.score) }} / {{ Number(item.attempt.total_marks) }}</strong><small>{{ Math.round(Number(item.attempt.score) / Number(item.attempt.total_marks) * 100) }}%</small></span>
+                            </span>
+                            <span class="history-date"><span v-if="paperDate(item)">{{ paperDate(item) }}</span><small v-if="item.attempt?.duration_seconds != null"><ClockIcon aria-hidden="true" /> {{ formatElapsedTime(item.attempt.duration_seconds) }}</small></span>
+                            <span class="history-open">{{ item.status === 'marked' ? 'View results' : 'View paper' }} <ArrowRightIcon aria-hidden="true" /></span>
+                        </button>
+                    </div>
                     <div v-else-if="papers.length" class="paper-grid">
                         <button v-for="item in papers" :key="item.id" class="paper-card" type="button" :disabled="busy" @click="openPaper(item.id)">
                             <span class="paper-card-top">
@@ -61,10 +96,12 @@
                 </section>
 
                 <aside v-if="staff" class="staff-tools" aria-label="Tutor tools">
-                    <section v-if="studentId" class="panel-surface" aria-labelledby="automatic-heading">
-                        <h2 id="automatic-heading">Automatic topic tests</h2>
+                    <details v-if="studentId" class="panel-surface automation-panel">
+                        <summary class="automation-heading"><span><Cog6ToothIcon aria-hidden="true" /> Automatic paper generation</span><small>{{ enrolments.filter(item => item.enrolment.enabled).length }} active courses</small><ChevronDownIcon aria-hidden="true" /></summary>
+                        <p class="muted">Automatically prepare a paper after three completed topics when enough approved questions are available.</p>
+                        <p v-if="automationError || courseOptionsError" class="error" role="alert">{{ automationError || courseOptionsError }} <button type="button" @click="load">Retry</button></p>
                         <div>
-                            <div class="course-fields">
+                            <details class="course-setup"><summary>Add or check a course</summary><div class="course-fields">
                                 <label>Grade
                                     <select v-model="gradeId" aria-label="Grade" :disabled="loading || busy">
                                         <option value="">Choose a grade</option>
@@ -80,7 +117,7 @@
                             </div>
                             <button class="dashboard-primary" type="button" :disabled="loading || busy || !gradeId || !subjectId" @click="activate">
                                 Check this course
-                            </button>
+                            </button></details>
                             <div v-if="enrolments.length" class="enrolment-list">
                                 <article v-for="item in enrolments" :key="item.enrolment.id" class="enrolment">
                                     <header class="enrolment-header">
@@ -105,7 +142,7 @@
                                     <p v-if="item.enrolment.issues?.errors || item.enrolment.issues?.message" class="batch-detail">
                                         {{ batchDetail({ details: item.enrolment.issues }) }}
                                     </p>
-                                    <ul v-if="item.batches.length" class="batch-list">
+                                    <details v-if="item.batches.length" class="batch-history"><summary>Paper preparation history ({{ item.batches.length }})</summary><ul class="batch-list">
                                         <li v-for="batch in item.batches" :key="batch.id">
                                             <div class="batch-header">
                                                 <strong>Batch {{ batch.sequence }}</strong>
@@ -114,12 +151,12 @@
                                             <p>{{ batch.topics.map(t => t.replace(/^\d+\.\s*/, '')).join(' · ') }}</p>
                                             <p v-if="batch.details" class="batch-detail">{{ batchDetail(batch) }}</p>
                                         </li>
-                                    </ul>
+                                    </ul></details>
                                 </article>
                             </div>
                         </div>
-                    </section>
-                    <details class="panel-surface timing-panel" @toggle="loadTimingOnOpen">
+                    </details>
+                    <details v-if="!managedAccount" class="panel-surface timing-panel" @toggle="loadTimingOnOpen">
                         <summary>Average completion time <ChevronDownIcon aria-hidden="true" /></summary>
                         <p class="muted">Time from Start answering to submission, including breaks.</p>
                         <p v-if="timingLoading" role="status">Loading completion times…</p>
@@ -221,8 +258,9 @@
                         <MathsEntryField v-if="drafts[question.number]?.answer" :model-value="drafts[question.number].answer"
                             :label="`Question ${questionOffset + index + 1} submitted final answer`" :maximum="1000" read-only />
                         <div v-if="question.result?.correct === false" class="answer-correction">
-                            <p><strong>Correct answer</strong> <span><AnswerMathText :text="correctionAnswer(question.result)" /></span></p>
-                            <details v-if="question.result.working.length">
+                            <p v-if="correctionAnswer(question.result)"><strong>Correct answer</strong> <span><AnswerMathText :text="correctionAnswer(question.result)" /></span></p>
+                            <p v-else class="muted">The correct answer was not retained with this result.</p>
+                            <details v-if="Array.isArray(question.result.working) && question.result.working.length">
                                 <summary>Show working</summary>
                                 <ul>
                                     <li v-for="(step, stepIndex) in question.result.working" :key="stepIndex"><AnswerMathText :text="step" /></li>
@@ -240,7 +278,7 @@
             </section>
             <div v-else-if="viewingPaper" class="panel-surface reader-loading">
                 <p v-if="busy || loading" role="status">Loading paper…</p>
-                <router-link v-else class="toolbar-button" :to="{ name: 'testPapers' }">Back to papers</router-link>
+                <router-link v-else class="toolbar-button" :to="{ name: 'testPapers', query: route.query }">Back to papers</router-link>
             </div>
         </main>
     </Layout>
@@ -249,7 +287,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import { ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, ChevronDownIcon, ClipboardDocumentListIcon, ClockIcon, XCircleIcon } from '@heroicons/vue/24/outline';
+import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, ChevronDownIcon, ClipboardDocumentListIcon, ClockIcon, Cog6ToothIcon, XCircleIcon } from '@heroicons/vue/24/outline';
 import Layout from './common/Layout.vue';
 import StructuredQuestion from './common/StructuredQuestion.vue';
 import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
@@ -264,9 +302,20 @@ const attention = useTestPaperAttentionStore();
 const staff = computed(() => ['tutor', 'admin'].includes(auth.user?.role));
 const studentName = ref(''), grades = ref([]), subjects = ref([]), papers = ref([]), enrolments = ref([]), paper = ref(null);
 const studentId = computed(() => staff.value && typeof route.query.student === 'string' && /^[1-9]\d*$/.test(route.query.student) ? route.query.student : '');
+const managedAccount = computed(() => staff.value && Boolean(studentId.value));
+const paperGrade = ref(''), paperSubject = ref(''), paperTopic = ref(''), paperStatus = ref('');
+const paperFilterOptions = ref([]), paperTotal = ref(0);
+const sortedOptions = values => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+const paperGrades = computed(() => sortedOptions(paperFilterOptions.value.map(row => row.grade)));
+const paperSubjects = computed(() => sortedOptions(paperFilterOptions.value.filter(row => !paperGrade.value || row.grade === paperGrade.value).map(row => row.subject)));
+const paperTopics = computed(() => sortedOptions(paperFilterOptions.value.filter(row => (!paperGrade.value || row.grade === paperGrade.value) && (!paperSubject.value || row.subject === paperSubject.value)).map(row => row.topic)));
+const paperStatuses = ['generated', 'available', 'started', 'submitted', 'awaiting_review', 'marked', 'cancelled'];
+const hasPaperFilters = computed(() => Boolean(paperGrade.value || paperSubject.value || paperTopic.value || paperStatus.value));
+const studentInitials = computed(() => studentName.value.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(name => name[0]).join('').toUpperCase() || '—');
 const gradeId = ref(''), subjectId = ref(''), page = ref(1), lastPage = ref(1);
 const loading = ref(false), busy = ref(false), error = ref(''), notice = ref(''), images = ref({}), imageErrors = ref({});
 const timingRows = ref([]), timingLoading = ref(false), timingError = ref('');
+const automationError = ref(''), courseOptionsError = ref('');
 const drafts = ref({}), revision = ref(0), questionPage = ref(1), dirty = ref(new Set()), saving = ref(false), saveError = ref(''), conflict = ref(false), confirmSubmission = ref(false);
 const viewingPaper = computed(() => Boolean(paper.value || route.params.paper));
 const reviewing = computed(() => staff.value && Number(paper.value?.student_id) !== auth.user?.id);
@@ -295,6 +344,7 @@ const missingAnswers = computed(() => (paper.value?.questions || []).flatMap((qu
 const answeredCount = computed(() => (paper.value?.questions.length || 0) - missingAnswers.value.length);
 const topicName = topic => topic.replace(/^\d+\.\s*/, '');
 function correctionAnswer(result) {
+    if (typeof result.final_answer !== 'string' || !result.final_answer.trim()) return '';
     return result.unit && !result.final_answer.trim().endsWith(result.unit)
         ? `${result.final_answer} ${result.unit}`
         : result.final_answer;
@@ -314,6 +364,15 @@ function formatElapsedTime(seconds) {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor(seconds % 3600 / 60);
     return [hours && `${hours} hr`, minutes && `${minutes} min`, `${seconds % 60} sec`].filter(Boolean).join(' ');
+}
+const paperPurpose = purpose => ({ revision: 'Revision', follow_up: 'Follow-up' }[purpose] || 'Test paper');
+const dateFormatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Indian/Mauritius' });
+function paperDate(item) {
+    const timestamp = item.attempt?.submitted_at || item.attempt?.started_at || item.available_at;
+    if (!timestamp) return '';
+    const date = new Date(timestamp);
+    const label = item.attempt?.submitted_at ? 'Submitted' : item.attempt?.started_at ? 'Started' : 'Available';
+    return Number.isNaN(date.getTime()) ? '' : `${label} ${dateFormatter.format(date)}`;
 }
 function loadTimingOnOpen(event) {
     if (event.target.open) void loadTiming();
@@ -338,6 +397,8 @@ function batchDetail(batch) {
 }
 watch(studentId, () => {
     page.value = 1;
+    paperGrade.value = paperSubject.value = paperTopic.value = paperStatus.value = '';
+    paperFilterOptions.value = []; paperTotal.value = 0;
     studentName.value = gradeId.value = subjectId.value = notice.value = '';
     papers.value = [];
     enrolments.value = [];
@@ -345,20 +406,31 @@ watch(studentId, () => {
 });
 async function loadLists() {
     const generation = ++listGeneration;
-    const params = { page: page.value, ...(studentId.value ? { student_id: Number(studentId.value) } : {}) };
-    try {
-        const [list, automatic] = await Promise.all([api.get(staff.value && studentId.value ? '/admin/test-papers' : '/test-papers', { params }), staff.value && studentId.value ? api.get('/admin/automatic-test-papers', { params }) : Promise.resolve(null)]);
-        if (generation !== listGeneration) return;
-        studentName.value = list.data.student_name || '';
-        papers.value = list.data.data; lastPage.value = list.data.last_page; enrolments.value = automatic?.data.data || [];
-    } catch (e) { if (generation === listGeneration) error.value = message(e); }
+    const params = { page: page.value, ...(studentId.value ? { student_id: Number(studentId.value), grade: paperGrade.value || undefined, subject: paperSubject.value || undefined, topic: paperTopic.value || undefined, status: paperStatus.value || undefined } : {}) };
+    const [list, automatic] = await Promise.allSettled([
+        api.get(managedAccount.value ? '/admin/test-papers' : '/test-papers', { params }),
+        managedAccount.value ? api.get('/admin/automatic-test-papers', { params: { student_id: Number(studentId.value) } }) : Promise.resolve(null),
+    ]);
+    if (generation !== listGeneration) return;
+    if (list.status === 'fulfilled') {
+        studentName.value = list.value.data.student_name || '';
+        papers.value = list.value.data.data;
+        lastPage.value = list.value.data.last_page;
+        paperFilterOptions.value = list.value.data.filter_options || [];
+        paperTotal.value = list.value.data.total ?? papers.value.length;
+    } else error.value = message(list.reason);
+    automationError.value = automatic.status === 'rejected' ? message(automatic.reason) : '';
+    if (automatic.status === 'fulfilled') enrolments.value = automatic.value?.data.data || [];
 }
 async function load() {
     loading.value = true; error.value = '';
     try {
         if (studentId.value && !grades.value.length) {
-            const [gradeList, subjectList] = await Promise.all([api.get('/grades'), api.get('/subjects')]);
-            grades.value = gradeList.data; subjects.value = subjectList.data;
+            courseOptionsError.value = '';
+            try {
+                const [gradeList, subjectList] = await Promise.all([api.get('/grades'), api.get('/subjects')]);
+                grades.value = gradeList.data; subjects.value = subjectList.data;
+            } catch (e) { courseOptionsError.value = message(e); }
         }
         await loadLists();
         if (route.params.paper) await openPaper(String(route.params.paper), false);
@@ -453,6 +525,18 @@ async function submitPaper() {
 }
 async function leaveSafely() { if (!dirty.value.size) return true; try { await flushAnswers(); return true; } catch { return window.confirm('Your latest work is not saved. Leave without saving these changes?'); } }
 function warnUnsaved(event) { if (dirty.value.size) { event.preventDefault(); event.returnValue = ''; } }
+function clearPaperFilters() { paperGrade.value = paperSubject.value = paperTopic.value = paperStatus.value = ''; }
+watch(paperGrade, () => { if (!paperSubjects.value.includes(paperSubject.value)) paperSubject.value = ''; });
+watch([paperGrade, paperSubject], () => { if (!paperTopics.value.includes(paperTopic.value)) paperTopic.value = ''; });
+watch([paperGrade, paperSubject, paperTopic, paperStatus], async () => {
+    if (!managedAccount.value) return;
+    page.value = 1;
+    error.value = '';
+    loading.value = true;
+    const generation = listGeneration + 1;
+    await loadLists();
+    if (generation === listGeneration) loading.value = false;
+});
 async function changePage(delta) { page.value += delta; loading.value = true; await loadLists(); loading.value = false; }
 watch(() => route.params.paper, id => { if (id && paper.value?.id !== id) openPaper(String(id), false); else if (!id) { paperGeneration++; clearImages(); paper.value = null; dirty.value.clear(); drafts.value = {}; busy.value = false; } });
 onBeforeRouteLeave(leaveSafely); onBeforeRouteUpdate((to, from) => to.params.paper !== from.params.paper ? leaveSafely() : true);
@@ -508,6 +592,67 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
     color: #e0e7ff;
 }
 .heading-icon svg { width: 24px; height: 24px; }
+
+.account-back { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; color: var(--app-accent); font-size: .85rem; font-weight: 650; }
+.account-back svg, .account-actions svg { width: 18px; height: 18px; flex-shrink: 0; }
+.account-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: clamp(16px, 2.5vw, 28px); border: 1px solid var(--app-border); border-radius: var(--app-radius); background: var(--app-header); }
+.account-identity { display: flex; align-items: center; gap: 14px; flex: 1 1 220px; min-width: 0; }
+.account-identity h1 { font-size: clamp(1.45rem, 3vw, 2.1rem); font-weight: 760; letter-spacing: -.025em; line-height: 1.2; margin: 3px 0 0; }
+.account-identity p { margin: 0; font-size: .83rem; }
+.account-avatar { display: grid; place-items: center; flex: 0 0 54px; height: 54px; border-radius: 16px; background: #818cf82b; border: 1px solid #818cf84a; color: #c7d2fe; font-size: 1.2rem; font-weight: 720; }
+.account-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.history-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 12px; background: #818cf824; color: #a5b4fc; }
+.history-icon svg { width: 23px; height: 23px; }
+.history-icon[data-state="marked"] { background: #34d39922; color: #86efac; }
+.history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.history-heading .muted { font-size: .8rem; }
+.history-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px; margin-bottom: 14px; }
+.history-filters select { width: 100%; min-width: 0; }
+.history-filters button { white-space: nowrap; }
+.history-list { display: grid; gap: 8px; }
+.papers-page .history-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, .7fr) auto; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 12px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-glass); transition: border-color 140ms ease, background 140ms ease; }
+.papers-page .history-row:hover:enabled { background: var(--app-glass-hover); border-color: #818cf866; }
+.paper-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.history-copy { min-width: 0; overflow-wrap: anywhere; }
+.history-copy strong, .history-copy small { display: block; }
+.history-copy strong { font-size: 1rem; line-height: 1.3; }
+.history-copy small, .history-date, .history-score small { color: var(--app-muted); font-size: .77rem; font-weight: 500; }
+.history-topics { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.history-topics > span { border-radius: 6px; padding: 3px 7px; font-size: .73rem; line-height: 1.3; font-weight: 500; background: var(--app-inset); color: var(--app-muted); overflow-wrap: anywhere; max-width: 100%; }
+.history-result, .history-date { display: grid; justify-items: start; gap: 4px; min-width: 0; }
+.history-score { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.history-score strong { color: #bbf7d0; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.history-date small { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; }
+.history-date svg, .history-open svg { width: 16px; height: 16px; flex-shrink: 0; }
+.history-open { display: flex; align-items: center; justify-content: flex-end; gap: 5px; color: var(--app-accent); font-size: .78rem; }
+.batch-history { margin-top: 12px; padding: 8px 0 0; border-top: 1px solid var(--app-border); }
+.batch-history summary { cursor: pointer; color: var(--app-accent); font-size: .8rem; font-weight: 650; padding: 6px 0; }
+.managed-workspace .staff-tools { max-width: 100%; }
+.automation-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; cursor: pointer; list-style: none; min-height: 32px; font-weight: 700; }
+.automation-heading::-webkit-details-marker { display: none; }
+.automation-heading > span { display: inline-flex; align-items: center; gap: 8px; flex: 1; color: var(--app-text); }
+.automation-heading svg { width: 19px; height: 19px; flex-shrink: 0; color: var(--app-accent); }
+.automation-heading small { font-size: .8rem; color: var(--app-muted); }
+.automation-panel[open] .automation-heading > svg { transform: rotate(180deg); }
+.automation-panel[open] > p { margin: 8px 0 12px; font-size: .85rem; }
+.course-setup { padding: 12px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-inset); }
+.course-setup > summary { cursor: pointer; font-size: .85rem; font-weight: 650; color: var(--app-accent); }
+@media (max-width: 980px) {
+    .papers-page .history-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
+    .history-topics { grid-column: 1 / -1; grid-row: 2; }
+    .history-result { justify-items: end; text-align: right; }
+    .history-date { grid-column: 1; }
+    .history-open { grid-column: 2; }
+}
+@media (max-width: 540px) {
+    .account-header { gap: 12px; }
+    .account-actions { width: 100%; }
+    .account-actions > * { flex: 1 1 auto; }
+    .history-icon { flex-basis: 34px; height: 34px; }
+    .history-icon svg { width: 19px; height: 19px; }
+    .papers-page .history-row { gap: 8px; padding: 10px; }
+    .history-copy strong { font-size: .92rem; }
+}
 
 .papers-page button, .papers-page select, .toolbar-button {
     box-sizing: border-box;

@@ -232,7 +232,13 @@ class SavedTestPaperTest extends TestCase
         $id = $this->issue();
         $list = '/api/admin/test-papers?student_id=';
         $this->getJson($list.$this->student->id)->assertOk()->assertJsonPath('student_name', $this->student->name)
-            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id)->assertJsonPath('total', 1)
+            ->assertJsonFragment(['grade' => 'Grade 8', 'subject' => 'Mathematics', 'topic' => 'A']);
+        $this->getJson($list.$this->student->id.'&grade=Grade%208&subject=Mathematics&topic=A&status=available')
+            ->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('total', 1);
+        $this->getJson($list.$this->student->id.'&topic=Missing')->assertOk()->assertJsonPath('total', 0)
+            ->assertJsonCount(3, 'filter_options');
+        $this->getJson($list.$this->student->id.'&status=marked')->assertOk()->assertJsonPath('total', 0);
         $this->getJson($list.$this->other->id)->assertOk()->assertJsonCount(0, 'data');
         Sanctum::actingAs($this->other);
         $this->getJson($list.$this->student->id)->assertForbidden();

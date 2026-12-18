@@ -1,8 +1,8 @@
 <template>
     <section class="performance" aria-labelledby="performance-title">
         <header class="performance-header">
-            <h2 id="performance-title">Subject performance</h2>
-            <p v-if="subjects.length">Subject grades use the latest marked result for each topic.</p>
+            <h2 id="performance-title">{{ topicOnly ? 'Topic performance' : 'Subject performance' }}</h2>
+            <p v-if="subjects.length && !topicOnly">Subject grades use the latest marked result for each topic.</p>
         </header>
 
         <div v-if="subjects.length" class="subjects">
@@ -14,7 +14,7 @@
                         <span class="subject-name">{{ subject.name }}
                             <small>{{ subject.topics.length }} marked {{ subject.topics.length === 1 ? 'topic' : 'topics' }}</small>
                         </span>
-                        <span class="subject-grade">Subject grade
+                        <span class="subject-grade">{{ topicOnly ? 'Topic grade' : 'Subject grade' }}
                             <strong class="grade-badge" :style="gradeStyle(subject.grade)">{{ subject.grade }}</strong>
                         </span>
                         <ChevronDownIcon class="chevron" aria-hidden="true" />
@@ -83,7 +83,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 import { ChartBarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 import gradeBands from '../../topic-grade-bands.json'
 
-const props = defineProps({ courses: { type: Array, required: true } })
+const props = defineProps({ courses: { type: Array, required: true }, topicOnly: Boolean })
 const PerformanceChart = defineAsyncComponent(() => import('./DashboardPerformanceChart.vue'))
 const desktop = ref(false)
 const desktopQuery = window.matchMedia('(min-width: 768px)')
