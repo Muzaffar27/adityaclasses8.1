@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LessonAccess;
 use App\Models\Package;
+use App\Models\StoreSubjectRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -59,10 +60,11 @@ class LessonAccessController extends Controller
                         'submitted_source' => null,
                         'expires_at' => null,
                     ]);
+                    StoreSubjectRequest::record($existing);
                     continue;
                 }
 
-                LessonAccess::create([
+                $access = LessonAccess::create([
                     'user_id' => $userId,
                     'subject_id' => $accessRequest['subject_id'],
                     'grade_id' => $accessRequest['grade_id'],
@@ -71,6 +73,7 @@ class LessonAccessController extends Controller
                     'duration_months' => $accessRequest['duration_months'],
                     'requested_price' => $accessRequest['requested_price'],
                 ]);
+                StoreSubjectRequest::record($access);
             }
         });
 
@@ -104,6 +107,7 @@ class LessonAccessController extends Controller
                     'submitted_source' => $access->submitted_source ?? $access->source,
                     'source' => $data['source'],
                 ]);
+                StoreSubjectRequest::pendingForAccess([$access->id])->update(['source' => $access->source]);
             }
 
             return $access->only('id', 'source', 'submitted_source');
@@ -136,6 +140,9 @@ class LessonAccessController extends Controller
 
     private function approve(LessonAccess $access): void
     {
+        $expiry = (int) $access->duration_months === 0 ? $access->expires_at : now()->addMonths($access->duration_months);
+        abort_if(!$expiry || $expiry->isPast(), 409, 'The requested school year has ended.');
+
         $query = $access->source === LessonAccess::CLASSROOM
             ? LessonAccess::whereKey($access->id)->where('status', 'pending')
             : LessonAccess::where([
@@ -145,13 +152,15 @@ class LessonAccessController extends Controller
                 'source' => LessonAccess::STORE,
             ]);
 
+        $affectedIds = (clone $query)->pluck('id');
         $query->update([
             'status' => 'accepted',
             'duration_months' => $access->duration_months,
             'requested_price' => $access->requested_price,
-            'expires_at' => now()->addMonths($access->duration_months),
+            'expires_at' => $expiry,
             'updated_at' => now(),
         ]);
+        StoreSubjectRequest::pendingForAccess($affectedIds)->update(['status' => 'accepted']);
     }
 
     private function lockRequests(array $ids, ?string $source): Collection
@@ -192,13 +201,20 @@ class LessonAccessController extends Controller
             LessonAccess::whereIn('id', $ids)
                 ->where(fn ($query) => $query->where('source', LessonAccess::STORE)->orWhere('status', 'pending'))
                 ->update(['status' => 'refused']);
+            StoreSubjectRequest::pendingForAccess($ids)->update(['status' => 'refused']);
         }, 3);
     }
 
     public function destroy(Request $request, $id)
     {
         abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
-        LessonAccess::findOrFail($id)->delete();
+        DB::transaction(function () use ($id) {
+            $access = LessonAccess::findOrFail($id);
+            User::query()->lockForUpdate()->findOrFail($access->user_id);
+            $access = LessonAccess::lockForUpdate()->findOrFail($id);
+            StoreSubjectRequest::pendingForAccess([$access->id])->update(['status' => 'removed']);
+            $access->delete();
+        });
 
         return response()->json(['message' => 'Removed']);
     }

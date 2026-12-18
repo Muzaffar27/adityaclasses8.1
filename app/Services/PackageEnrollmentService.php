@@ -7,19 +7,20 @@ use App\Models\LessonAccess;
 use App\Models\Package;
 use App\Models\PackageAccessRequest;
 use App\Models\Subject;
+use App\Models\StoreSubjectRequest;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
 class PackageEnrollmentService
 {
-    public function submitRequest(Package $package, int $userId, int $duration, string $source): bool
+    public function submitRequest(Package $package, int $userId, int $duration, string $source, ?Carbon $expiry = null): bool
     {
         abort_unless($package->whole_package && $package->items->isNotEmpty(), 422, 'This package is no longer available.');
 
         $pending = PackageAccessRequest::where('user_id', $userId)->where('package_id', $package->id)
             ->where('source', $source)->where('status', 'pending')->first();
         if ($pending) {
-            abort_unless((int) $pending->duration_months === $duration, 409, 'A request for this package is already awaiting tutor approval.');
+            abort_unless($source === LessonAccess::CLASSROOM || (int) $pending->duration_months === $duration, 409, 'A request for this package is already awaiting tutor approval.');
 
             return false;
         }
@@ -33,6 +34,7 @@ class PackageEnrollmentService
             'my_courses_group_name' => $package->my_courses_group_name,
             'subjects' => $this->subjects($package),
             'duration_months' => $duration,
+            'expires_at' => $expiry,
             'requested_price' => $source === LessonAccess::CLASSROOM ? 0 : $package->wholePriceForDuration($duration),
             'status' => 'pending',
             'source' => $source,
@@ -109,6 +111,7 @@ class PackageEnrollmentService
                 'expires_at' => $expiry,
             ]);
             $grant->save();
+            StoreSubjectRequest::pendingForAccess([$grant->id])->update(['status' => 'accepted']);
         }
     }
 }

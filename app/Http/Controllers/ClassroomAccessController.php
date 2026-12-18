@@ -9,6 +9,7 @@ use App\Services\ClassroomTopicAccess;
 use App\Services\PackageEnrollmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 
 class ClassroomAccessController extends Controller
 {
@@ -42,19 +43,24 @@ class ClassroomAccessController extends Controller
         $user = $request->user();
         abort_unless(in_array($user->role, ['student', 'tutor', 'admin'], true), 403);
 
-        $data = validator($request->only('duration_months') + [
+        $data = validator([
             'selections' => $request->input('selections', [$request->only('package_id', 'item_ids')]),
         ], [
             'selections' => 'required|array|min:1',
             'selections.*' => 'required|array',
             'selections.*.package_id' => 'required|integer',
-            'selections.*.duration_months' => 'required_without:duration_months|integer|in:3,6,12',
             'selections.*.item_ids' => 'sometimes|array|min:1',
             'selections.*.item_ids.*' => 'integer|distinct',
-            'duration_months' => 'sometimes|required|integer|in:3,6,12',
         ])->validate();
 
-        $created = DB::transaction(function () use ($user, $data, $enrollments) {
+        // December registrations belong to the next school year.
+        $today = now();
+        $expiry = $today->copy()->setDate($today->year, 11, 30)->endOfDay();
+        if ($expiry->isPast()) {
+            $expiry->addYear();
+        }
+
+        $created = DB::transaction(function () use ($user, $data, $enrollments, $expiry) {
             $packages = Package::with('items.subject')->orderBy('id')->lockForUpdate()
                 ->findOrFail(array_column($data['selections'], 'package_id'))->keyBy('id');
             User::query()->lockForUpdate()->findOrFail($user->id);
@@ -62,10 +68,9 @@ class ClassroomAccessController extends Controller
             $created = 0;
             foreach ($data['selections'] as $selection) {
                 $package = $packages->get($selection['package_id']);
-                $duration = $selection['duration_months'] ?? $data['duration_months'];
                 $created += $package->whole_package
-                    ? (int) $enrollments->submitRequest($package, $user->id, $duration, LessonAccess::CLASSROOM)
-                    : $this->requestSubjects($package, $user->id, $duration, $selection['item_ids'] ?? []);
+                    ? (int) $enrollments->submitRequest($package, $user->id, 0, LessonAccess::CLASSROOM, $expiry)
+                    : $this->requestSubjects($package, $user->id, $expiry, $selection['item_ids'] ?? []);
             }
 
             return $created;
@@ -76,7 +81,7 @@ class ClassroomAccessController extends Controller
             : 'You already have classroom access or a pending request for this selection.']);
     }
 
-    private function requestSubjects(Package $package, int $userId, int $duration, array $selected): int
+    private function requestSubjects(Package $package, int $userId, Carbon $expiry, array $selected): int
     {
         $items = $package->items->whereIn('id', $selected)->filter(fn ($item) => $item->subject);
         abort_unless($items->count() === count($selected), 422, 'A selected subject is no longer available in this package.');
@@ -96,7 +101,7 @@ class ClassroomAccessController extends Controller
                 continue;
             }
 
-            LessonAccess::create($scope + ['duration_months' => $duration]);
+            LessonAccess::create($scope + ['duration_months' => 0, 'expires_at' => $expiry]);
             $created++;
         }
 

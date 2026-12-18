@@ -67,12 +67,6 @@
                             <strong>{{ option.name }}</strong>
                             <small>{{ option.gradeName }}<template v-if="option.packageSubjects"> · {{ option.packageSubjects }}</template></small>
                         </div>
-                        <div class="classroom-field selection-term">
-                            <label :for="`access-term-${option.key}`">Access length<span class="is-sr-only"> for {{ option.name }}, {{ option.gradeName }}</span></label>
-                            <select :id="`access-term-${option.key}`" v-model="option.duration" :disabled="sending" @change="clearFeedback">
-                                <option v-for="term in packageTerms" :key="term.months" :value="term.months">{{ term.months }} months</option>
-                            </select>
-                        </div>
                         <button type="button" class="selection-remove" :disabled="sending"
                             :aria-label="`Remove ${option.name}, ${option.gradeName}`" @click="removeOption(option.key)">
                             <XMarkIcon aria-hidden="true" />
@@ -93,7 +87,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { ChevronDownIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import api from '../api'
-import { packageTerms } from '../utils/packagePricing.mjs'
 import Layout from './common/Layout.vue'
 import Loader from './common/Loader.vue'
 
@@ -173,7 +166,7 @@ function toggleOption(option) {
         removeOption(option.key)
         return
     }
-    selections.value.push({ ...option, duration: packageTerms[0].months })
+    selections.value.push({ ...option })
     clearFeedback()
 }
 
@@ -195,8 +188,8 @@ async function submit() {
     try {
         const grouped = new Map()
         for (const option of selections.value) {
-            const key = `${option.packageId}:${option.duration}`
-            if (!grouped.has(key)) grouped.set(key, { package_id: option.packageId, duration_months: option.duration })
+            const key = option.packageId
+            if (!grouped.has(key)) grouped.set(key, { package_id: option.packageId })
             if (option.itemId) {
                 const request = grouped.get(key)
                 request.item_ids ??= []
@@ -251,7 +244,7 @@ async function submit() {
 .classroom-empty { margin: 0; }
 .selection-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(130px, .56fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 10px;
     padding: 9px 10px;
@@ -278,7 +271,6 @@ async function submit() {
 
 @media (max-width: 440px) {
     .selection-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; }
-    .selection-term { grid-column: 1 / -1; grid-row: 2; }
     .selection-remove { grid-column: 2; grid-row: 1; }
 }
 
