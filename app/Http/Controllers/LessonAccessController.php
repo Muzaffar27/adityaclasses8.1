@@ -162,6 +162,14 @@ class LessonAccessController extends Controller
         $expiry = (int) $access->duration_months === 0 ? $access->expires_at : now()->addMonths($access->duration_months);
         abort_if(!$expiry || $expiry->isPast(), 409, 'The requested school year has ended.');
 
+        if ($access->source === LessonAccess::CLASSROOM) {
+            abort_if(LessonAccess::forCourse($access->user_id, $access->grade_id, $access->subject_id)
+                ->where('source', LessonAccess::STORE)->active()->exists(),
+                409, 'Online Store access is already active for this subject.');
+        } else {
+            $access->expireClassroomAccess();
+        }
+
         $query = $access->source === LessonAccess::CLASSROOM
             ? LessonAccess::whereKey($access->id)->where('status', 'pending')
             : LessonAccess::where([

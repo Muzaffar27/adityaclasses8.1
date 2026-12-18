@@ -15,7 +15,8 @@ return new class extends Migration
             return;
         }
 
-        // Older production databases enforce a single grant per course.
+        // An upgrade request must coexist with the current classroom grant until approval.
+        // Approval expires the classroom grant atomically before activating store access.
         // Inspect the actual index even when Laravel is previewing the migration.
         $legacyIndex = $connection->getPdo()->query(
             "SHOW INDEX FROM lesson_access WHERE Key_name = 'unique_access'"
@@ -30,6 +31,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Restoring the old index would prevent separate classroom and store grants.
+        // Restoring the old index would prevent pending upgrades and retained access history.
     }
 };
