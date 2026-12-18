@@ -38,7 +38,7 @@
             </div>
 
             <div v-for="card in visibleCards" :key="card.key" class="column is-12-mobile is-4-tablet">
-                <div class="card glass-card">
+                <div class="card glass-card card-click-surface">
                     <div class="card-content">
                         <div>
                             <div class="course-card-top mb-4" :class="{ 'has-remove': card.course && canLeaveCourse }">
@@ -51,7 +51,7 @@
                                     <span>Exp:</span>
                                     <strong>{{ formatExpiryDate(card.course.expires_at) }}</strong>
                                 </span>
-                                <button v-if="card.course && canLeaveCourse" class="course-remove" type="button"
+                                <button v-if="card.course && canLeaveCourse" class="course-remove card-secondary-action" type="button"
                                     :aria-label="`Remove access to ${card.grade} ${card.name}`" title="Remove my access"
                                     :disabled="leavingCourse" @click="leaveCourse(card)">
                                     <XMarkIcon aria-hidden="true" />
@@ -62,13 +62,13 @@
 
                         <router-link v-if="card.group"
                             :to="{ ...allCoursesLocation, query: { ...allCoursesLocation.query, package: card.group.id } }"
-                            class="button is-primary is-fullwidth is-rounded action-btn has-text-white">
+                            class="button is-primary is-fullwidth is-rounded action-btn card-primary-action has-text-white">
                             <span>View subjects</span>
                             <span class="icon is-small ml-2">
                                 <ArrowRightIcon class="hero-icon-sm" />
                             </span>
                         </router-link>
-                        <button v-else class="button is-primary is-fullwidth is-rounded action-btn has-text-white"
+                        <button v-else class="button is-primary is-fullwidth is-rounded action-btn card-primary-action has-text-white"
                             @click="viewLessons(card.course.grade_id, card.course.subject_id)">
                             <span>View lessons</span>
                             <span class="icon is-small ml-2">

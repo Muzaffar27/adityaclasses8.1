@@ -1,33 +1,33 @@
 <template>
-    <article class="test-card dashboard-papers" :class="{ 'papers-expanded': expanded }" aria-labelledby="dashboard-papers-heading">
+    <article class="test-card dashboard-papers" :class="{ 'papers-expanded': expanded, 'card-click-surface': !expanded || error }" aria-labelledby="dashboard-papers-heading">
         <header class="quick-card-heading">
             <span class="quick-card-icon"><ClipboardDocumentCheckIcon aria-hidden="true" /></span>
             <h3 id="dashboard-papers-heading">Test papers</h3>
-            <router-link v-if="papers.length && !error" class="quick-card-link" :to="{ name: 'testPapers' }">All papers <ArrowUpRightIcon aria-hidden="true" /></router-link>
+            <router-link v-if="papers.length && !error" class="quick-card-link card-secondary-action" :to="{ name: 'testPapers' }">All papers <ArrowUpRightIcon aria-hidden="true" /></router-link>
         </header>
-        <p v-if="error" class="papers-message" role="status">Could not load your papers. <button type="button" @click="load(currentPage)">Try again</button></p>
+        <p v-if="error" class="papers-message" role="status">Could not load your papers. <button type="button" class="card-secondary-action" @click="load(currentPage)">Try again</button></p>
         <p v-else-if="loading && !papers.length" class="papers-message" role="status">Loading your papers…</p>
         <p v-else-if="!papers.length" class="papers-message">You’re all caught up.</p>
         <ol v-else class="papers-list" :aria-busy="loading">
-            <li v-for="item in visiblePapers" :key="item.id" :class="{ 'is-next': item.id === attention.next?.id }">
+            <li v-for="item in visiblePapers" :key="item.id" :class="{ 'card-click-surface': expanded, 'is-next': item.id === attention.next?.id }">
                 <div class="paper-details">
                     <span v-if="item.id === attention.next?.id" class="next-label">Up next</span>
                     <strong>{{ item.subject }}</strong>
                     <small v-if="expanded">{{ item.grade }}<template v-if="item.available_at"> · {{ paperDate(item.available_at) }}</template></small>
                 </div>
-                <router-link v-if="expanded" :to="{ name: 'testPaper', params: { paper: item.id } }" :aria-label="`${actionLabel(item.status)} ${item.subject} test paper`">{{ actionLabel(item.status) }}<ArrowUpRightIcon aria-hidden="true" /></router-link>
+                <router-link v-if="expanded" class="card-primary-action" :to="{ name: 'testPaper', params: { paper: item.id } }" :aria-label="`${actionLabel(item.status)} ${item.subject} test paper`">{{ actionLabel(item.status) }}<ArrowUpRightIcon aria-hidden="true" /></router-link>
             </li>
         </ol>
         <footer class="quick-card-actions">
-            <button v-if="!error && (expanded || papers.length > 1 || lastPage > 1)" type="button" class="paper-disclosure" :aria-expanded="expanded" @click="togglePapers">{{ expanded ? 'Show fewer papers' : 'More papers' }}</button>
+            <button v-if="!error && (expanded || papers.length > 1 || lastPage > 1)" type="button" class="paper-disclosure card-secondary-action" :aria-expanded="expanded" @click="togglePapers">{{ expanded ? 'Show fewer papers' : 'More papers' }}</button>
             <small v-if="expanded && !error && attention.total" class="paper-count">{{ attention.total }} to do</small>
             <nav v-if="expanded && !error && lastPage > 1" aria-label="Dashboard test paper pages">
                 <button type="button" :disabled="loading || currentPage === 1" @click="load(currentPage - 1)">Previous</button>
                 <span>{{ currentPage }} / {{ lastPage }}</span>
                 <button type="button" :disabled="loading || currentPage === lastPage" @click="load(currentPage + 1)">Next</button>
             </nav>
-            <router-link v-if="!expanded && !error && firstPaper" class="quick-card-button" :to="{ name: 'testPaper', params: { paper: firstPaper.id } }" :aria-label="`${actionLabel(firstPaper.status)} ${firstPaper.subject} test paper`">{{ actionLabel(firstPaper.status) }}</router-link>
-            <router-link v-else-if="error || (!expanded && !loading && !firstPaper)" class="quick-card-button" :to="{ name: 'testPapers' }" aria-label="Browse test papers">Browse</router-link>
+            <router-link v-if="!expanded && !error && firstPaper" class="quick-card-button card-primary-action" :to="{ name: 'testPaper', params: { paper: firstPaper.id } }" :aria-label="`${actionLabel(firstPaper.status)} ${firstPaper.subject} test paper`">{{ actionLabel(firstPaper.status) }}</router-link>
+            <router-link v-else-if="error || (!expanded && !loading && !firstPaper)" class="quick-card-button card-primary-action" :to="{ name: 'testPapers' }" aria-label="Browse test papers">Browse</router-link>
         </footer>
     </article>
 </template>
@@ -114,7 +114,7 @@ onBeforeUnmount(() => { requestNumber++; controller?.abort(); });
 .next-label { color: #f9a8d4; font-size: .7rem; font-weight: 650; }
 .papers-list a { display: inline-flex; align-items: center; gap: .3rem; flex-shrink: 0; min-height: 44px; padding: .35rem .6rem; border: 1px solid #f472b64d; border-radius: 8px; color: #fce7f3; background: #ec48991a; font-size: .77rem; font-weight: 700; }
 .papers-list .is-next a { background: #f9a8d4; border-color: #f9a8d4; color: #4a1631; }
-.dashboard-papers a:hover { filter: brightness(1.12); }
+.dashboard-papers a:hover { opacity: .9; }
 .dashboard-papers a:focus-visible, .dashboard-papers button:focus-visible { outline: 2px solid #f9a8d4; outline-offset: 2px; }
 .dashboard-papers a svg { width: 14px; height: 14px; }
 .papers-message { margin: .25rem 0; color: var(--app-muted); font-size: .8rem; }

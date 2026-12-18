@@ -635,3 +635,32 @@ input[type="checkbox"]:disabled {
 
 // Shared theme follows framework and legacy defaults.
 @import "theme";
+
+
+/* Stretch the native primary link or button across its card. */
+.card-click-surface {
+    position: relative;
+    isolation: isolate;
+}
+
+.card-click-surface:has(.card-primary-action) {
+    cursor: pointer;
+}
+
+.card-click-surface .card-primary-action {
+    position: static;
+    transform: none;
+    filter: none;
+}
+
+.card-primary-action::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
+:where(.card-secondary-action) {
+    position: relative;
+    z-index: 2;
+}
