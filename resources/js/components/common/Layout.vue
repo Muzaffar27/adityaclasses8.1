@@ -36,8 +36,9 @@
           <PwaInstallButton v-if="showPwaInstallButton" />
 
           <div v-if="auth.isAdmin || auth.isTutor" class="admin-toggle-bar mr-2 ">
-            <button class="tutor-space-btn" @click=enterAdmin>
-              Tutor Space
+            <button class="tutor-space-btn" type="button" aria-label="Tutor Space" title="Tutor Space" @click=enterAdmin>
+              <AcademicCapIcon class="tutor-space-icon" aria-hidden="true" />
+              <span>Tutor Space</span>
             </button>
           </div>
 
@@ -68,7 +69,7 @@
 </template>
 
 <script setup>
-import { ArrowLeftIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
+import { AcademicCapIcon, ArrowLeftIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
 import Loader from "./Loader.vue";
 import PwaInstallButton from "./PwaInstallButton.vue";
 import StudentTestPaperNotice from "./StudentTestPaperNotice.vue";
@@ -450,7 +451,7 @@ function enterAdmin() {
   color: #451a03;
   font-weight: 700;
   border: 1px solid #f59e0b;
-  transition: 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .tutor-space-btn:hover,
@@ -460,28 +461,65 @@ function enterAdmin() {
   color: #2f1202;
 }
 
+.tutor-space-icon { display: none; }
+
 @media (max-width: 480px) {
+  .smooth-header {
+    padding-inline: 6px;
+  }
+
   .header-inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    height: auto;
-    row-gap: 8px;
+    padding: 0;
   }
 
   .header-center {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: center;
+    width: clamp(60px, 21vw, 90px);
+  }
+
+  .main-logo {
+    width: clamp(80px, 27vw, 108px);
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    flex-shrink: 0;
+    margin-top: 0 !important;
+  }
+
+  .logo-wrapper {
+    width: 100%;
+    height: 52px;
   }
 
   .header-side-left,
   .header-side-right {
-    grid-row: 2;
-    flex-wrap: wrap;
+    gap: 4px;
     padding-inline: 0;
   }
 
-  .header-side-left { grid-column: 1; }
-  .header-side-right { grid-column: 2; }
+  .header-quick-nav { gap: 4px; }
+
+  .admin-toggle-bar { margin-right: 0 !important; }
+
+  .tutor-space-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    min-width: 0;
+    padding: 0 !important;
+  }
+
+  .tutor-space-btn span { display: none; }
+
+  .tutor-space-icon { display: block; width: 20px; height: 20px; }
+
+  :deep(.pwa-install-nav-btn) {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
 
   .header-action-btn,
   .header-nav-link,
@@ -489,9 +527,35 @@ function enterAdmin() {
     flex-shrink: 0;
   }
 
-  .header-quick-nav {
-    flex-wrap: wrap;
-    min-width: 0;
+  @media (max-width: 319px) {
+    .smooth-header { padding-inline: 4px; }
+    .header-center { width: clamp(56px, 20vw, 64px); }
+
+    .header-action-btn,
+    .header-nav-link,
+    .user-identity-chip,
+    .tutor-space-btn,
+    :deep(.pwa-install-nav-btn) {
+      width: 32px;
+      height: 32px;
+      min-height: 32px;
+    }
+
+    .header-side-left,
+    .header-side-right,
+    .header-quick-nav { gap: 2px; }
   }
+}
+
+@media (max-width: 279px) {
+  .header-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: auto;
+    row-gap: 14px;
+  }
+
+  .header-center { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+  .header-side-left { grid-column: 1; grid-row: 2; flex-wrap: wrap; }
+  .header-side-right { grid-column: 2; grid-row: 2; flex-wrap: wrap; }
 }
 </style>
