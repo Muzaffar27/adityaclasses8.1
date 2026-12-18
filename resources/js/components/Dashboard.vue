@@ -24,7 +24,7 @@
                 <section class="quick-access" aria-labelledby="quick-access-heading">
                     <h2 id="quick-access-heading">Quick access</h2>
                     <div class="quick-grid" :class="{ 'without-lesson': !dashboard.continue_learning && !primaryCourse }">
-                        <article class="course-library quick-card" aria-labelledby="quick-courses-heading">
+                        <article class="course-library quick-card card-click-surface" aria-labelledby="quick-courses-heading">
                             <span class="study-ribbon">Study</span>
                             <header class="quick-card-heading">
                                 <span class="quick-card-icon"><BookOpenIcon aria-hidden="true" /></span>
@@ -32,11 +32,11 @@
                             </header>
                             <footer class="quick-card-actions">
                                 <p class="quick-card-summary">Lessons and study materials</p>
-                                <router-link class="quick-card-button" :to="{ name: 'myCourses' }" aria-label="Browse all courses">Browse</router-link>
+                                <router-link class="quick-card-button card-primary-action" :to="{ name: 'myCourses' }" aria-label="Browse all courses">Browse</router-link>
                             </footer>
                         </article>
 
-                        <article v-if="dashboard.continue_learning || primaryCourse" class="lesson-shortcut quick-card" aria-labelledby="quick-lesson-heading">
+                        <article v-if="dashboard.continue_learning || primaryCourse" class="lesson-shortcut quick-card card-click-surface" aria-labelledby="quick-lesson-heading">
                             <header class="quick-card-heading">
                                 <span class="quick-card-icon"><PlayIcon aria-hidden="true" /></span>
                                 <h3 id="quick-lesson-heading">{{ dashboard.continue_learning ? 'Continue learning' : 'Start learning' }}</h3>
@@ -53,8 +53,8 @@
                                     <strong>{{ primaryCourse.subject }}</strong>
                                     <small>{{ primaryCourse.lesson_count }} {{ primaryCourse.lesson_count === 1 ? 'lesson' : 'lessons' }}</small>
                                 </div>
-                                <button v-if="dashboard.continue_learning" class="quick-card-button" type="button" @click="resumeLesson">Resume</button>
-                                <router-link v-else class="quick-card-button" :to="{ name: 'lesson', params: { subjectId: primaryCourse.subject_id, gradeId: primaryCourse.grade_id } }" :aria-label="`Browse ${primaryCourse.subject} lessons`">Browse</router-link>
+                                <button v-if="dashboard.continue_learning" class="quick-card-button card-primary-action" type="button" @click="resumeLesson">Resume</button>
+                                <router-link v-else class="quick-card-button card-primary-action" :to="{ name: 'lesson', params: { subjectId: primaryCourse.subject_id, gradeId: primaryCourse.grade_id } }" :aria-label="`Browse ${primaryCourse.subject} lessons`">Browse</router-link>
                             </footer>
                         </article>
 
@@ -65,7 +65,7 @@
                 <div class="dashboard-workspace" :class="{ 'without-activity': !dashboard.recent_activity.length }">
                     <DashboardPerformance :courses="dashboard.topic_performance">
                         <template #empty>
-                            <div class="results-message">
+                            <div class="results-message card-click-surface">
                                 <span class="action-icon"><ClipboardDocumentCheckIcon aria-hidden="true" /></span>
                                 <div>
                                     <template v-if="dashboard.submittedTests">
@@ -85,10 +85,10 @@
                                         <p>Keep working through your lessons. When a test paper is available, you’ll find it under Test papers.</p>
                                     </template>
                                 </div>
-                                <router-link v-if="attention.next && !dashboard.submittedTests" class="result-action" :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
+                                <router-link v-if="attention.next && !dashboard.submittedTests" class="result-action card-primary-action" :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
                                     {{ attention.next.status === 'started' ? 'Resume paper' : 'Start paper' }} <ArrowRightIcon aria-hidden="true" />
                                 </router-link>
-                                <router-link v-else class="result-action" :to="{ name: 'testPapers' }">View papers <ArrowRightIcon aria-hidden="true" /></router-link>
+                                <router-link v-else class="result-action card-primary-action" :to="{ name: 'testPapers' }">View papers <ArrowRightIcon aria-hidden="true" /></router-link>
                             </div>
                         </template>
                     </DashboardPerformance>
@@ -258,7 +258,7 @@ onMounted(fetchDashboard)
     font-weight: 750;
     cursor: pointer;
 }
-.quick-grid :deep(.quick-card-button:hover) { filter: brightness(1.1); }
+.quick-grid :deep(.quick-card-button:hover) { opacity: .9; }
 .lesson-copy, .quick-card-summary { flex: 1; min-width: 0; }
 .quick-card-summary { align-self: center; }
 .lesson-copy strong { display: block; font-size: .85rem; font-weight: 650; }

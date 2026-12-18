@@ -26,7 +26,7 @@
   <link rel="stylesheet" href="{{ asset('registration-poc/styles.css') }}?v=attendance-mode-20261123">
   <link rel="stylesheet" href="{{ asset('css/select-controls.css') }}?v=1">
   <script type="application/json" id="registration-catalogue">@json(config('registration.catalogue'))</script>
-  <script src="{{ asset('registration-poc/app.js') }}?v=attendance-mode-20261123" defer></script>
+  <script src="{{ asset('registration-poc/app.js') }}?v=student-phone-20261218" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -61,6 +61,7 @@
             <div class="step-heading"><h3 id="student-title" tabindex="-1">Meet the student</h3><span>STEP 01 / 04</span></div>
             <p class="step-copy">Tell us who we’ll be cheering on.</p>
             <div class="field"><label for="student-name">Student’s full name <span>*</span></label><input id="student-name" name="studentName" autocomplete="name" placeholder="e.g. Ayaan Ramdin" required maxlength="100"><small class="error" id="student-name-error"></small></div>
+            <div class="field"><label for="student-phone">Student phone number <span>*</span></label><input id="student-phone" name="student_phone" type="tel" autocomplete="section-student tel" placeholder="5123 4567" required maxlength="22"><small class="error" id="student-phone-error"></small></div>
             <div class="field-row">
               <div class="field"><label for="grade">Grade in 2027 <span>*</span></label><select id="grade" name="grade" required><option value="">Select a grade</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option><option>Grade 13</option></select><small class="error" id="grade-error"></small></div>
               <div class="field"><label for="school">Current school <span>*</span></label><input id="school" name="school" placeholder="School name" required maxlength="150"><small class="error" id="school-error"></small></div>
@@ -83,7 +84,7 @@
           <section class="form-step" data-step="2" aria-labelledby="contact-title" hidden>
             <div class="step-heading"><h3 id="contact-title" tabindex="-1">Keep in touch</h3><span>STEP 03 / 04</span></div><p class="step-copy">Where should we send the next steps?</p>
             <div class="field"><label for="guardian">Parent / guardian’s full name <span>*</span></label><input id="guardian" name="guardian" autocomplete="section-guardian name" placeholder="Your full name" required maxlength="100"><small class="error" id="guardian-error"></small></div>
-            <div class="field-row contact-row"><div class="field"><label for="phone">Contact number <span>*</span></label><input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="5123 4567" required maxlength="22"><small class="error" id="phone-error"></small></div><div class="field"><label for="email">Parent / guardian email <span>*</span></label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="200"><small class="error" id="email-error"></small></div></div>
+            <div class="field-row contact-row"><div class="field"><label for="phone">Parent / guardian phone number <span>*</span></label><input id="phone" name="phone" type="tel" autocomplete="section-guardian tel" placeholder="5123 4567" required maxlength="22"><small class="error" id="phone-error"></small></div><div class="field"><label for="email">Parent / guardian email <span>*</span></label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="200"><small class="error" id="email-error"></small></div></div>
             <div class="field"><label for="message">Anything you’d like us to know? <span class="optional">Optional</span></label><textarea id="message" name="message" placeholder="Learning goals, questions, or anything else…" rows="2" maxlength="1000"></textarea></div>
 
             <label class="check-line"><input name="updates" type="checkbox"><span>I’d also like emails about new courses and registration openings. <span class="optional">Optional</span></span></label>

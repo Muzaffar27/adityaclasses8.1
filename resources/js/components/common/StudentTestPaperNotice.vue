@@ -1,11 +1,11 @@
 <template>
-    <aside v-if="visible" class="paper-notice" role="status" aria-label="Test paper reminder">
+    <aside v-if="visible" class="paper-notice card-click-surface" role="status" aria-label="Test paper reminder">
         <span class="notice-icon"><ClipboardDocumentCheckIcon aria-hidden="true" /></span>
         <div class="notice-copy">
             <strong>{{ attention.next.status === 'started' ? 'Finish your test paper' : 'Your test paper is ready' }}</strong>
             <p>{{ attention.next.subject }} · Your oldest unfinished paper</p>
         </div>
-        <router-link :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
+        <router-link class="card-primary-action" :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
             {{ attention.next.status === 'started' ? 'Resume test paper' : 'Open test paper' }}<ArrowUpRightIcon aria-hidden="true" />
         </router-link>
     </aside>
