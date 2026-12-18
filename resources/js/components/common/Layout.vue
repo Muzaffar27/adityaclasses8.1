@@ -13,11 +13,14 @@
           </transition>
 
           <nav v-if="auth.isLoggedIn" class="header-quick-nav" aria-label="Primary navigation">
-            <router-link v-if="!['home', 'dashboard'].includes(route.name)" :to="{ name: 'dashboard' }" class="header-nav-link"
+            <router-link v-if="route.name !== 'dashboard'" :to="{ name: 'dashboard' }" class="header-nav-link"
               active-class="is-active" aria-label="Dashboard" title="Dashboard">
               <Squares2X2Icon class="h-icon" /><span>Dashboard</span>
             </router-link>
-            <router-link :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
+            <router-link v-if="route.name === 'dashboard'" :to="{ name: 'home' }" class="header-nav-link" aria-label="Home" title="Home">
+              <HomeIcon class="h-icon" /><span>Home</span>
+            </router-link>
+            <router-link v-if="!auth.isStudent" :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
               exact-active-class="is-active" aria-label="Student Access" title="Student Access">
               <KeyIcon class="h-icon" /><span>Student Access</span>
             </router-link>
@@ -69,7 +72,7 @@
 </template>
 
 <script setup>
-import { AcademicCapIcon, ArrowLeftIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
+import { AcademicCapIcon, ArrowLeftIcon, HomeIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
 import Loader from "./Loader.vue";
 import PwaInstallButton from "./PwaInstallButton.vue";
 import StudentTestPaperNotice from "./StudentTestPaperNotice.vue";

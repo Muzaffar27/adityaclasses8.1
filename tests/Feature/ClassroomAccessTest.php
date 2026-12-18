@@ -365,6 +365,10 @@ class ClassroomAccessTest extends TestCase
         $this->patchJson($url, ['source' => 'classroom'])->assertConflict();
         $this->patchJson('/api/lesson-access/'.$other->id.'/source', ['source' => 'store'])->assertConflict();
         $this->assertDatabaseHas('lesson_access', ['id' => $access->id, 'source' => 'store', 'status' => 'pending']);
+        $this->patchJson($url, ['source' => 'store', 'duration_months' => 13])->assertUnprocessable();
+        $this->patchJson($url, ['source' => 'store', 'duration_months' => 2])->assertOk()->assertJsonPath('duration_months', 2);
+        $this->postJson('/api/lesson-access/accept-multiple', ['ids' => [$access->id], 'source' => 'store'])->assertOk();
+        $this->assertEquals(now()->addMonths(2)->toDateTimeString(), $access->fresh()->expires_at->toDateTimeString());
     }
 
     public function test_staff_can_move_a_package_request_without_creating_a_duplicate_or_a_store_price(): void
@@ -391,9 +395,12 @@ class ClassroomAccessTest extends TestCase
         $this->patchJson($url.'/source', ['source' => 'store'])->assertOk()->assertJsonPath('submitted_source', 'classroom');
         $this->assertDatabaseHas('package_access_requests', ['id' => $classroom->id, 'status' => 'pending', 'source' => 'store', 'duration_months' => 0, 'requested_price' => 0]);
         $this->assertDatabaseCount('lesson_access', 0);
+        $this->patchJson($url.'/source', ['source' => 'store', 'duration_months' => 4])->assertOk()
+            ->assertJsonPath('duration_months', 4)->assertJsonPath('expires_at', null);
         $this->putJson($url, ['status' => 'accepted', 'source' => 'classroom'])->assertConflict();
         $this->putJson($url, ['status' => 'accepted', 'source' => 'store'])->assertOk();
         $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'store', 'status' => 'accepted']);
+        $this->assertEquals(now()->addMonths(4)->toDateTimeString(), $classroom->fresh()->expires_at->toDateTimeString());
     }
 
     public function test_the_staff_directory_includes_all_roles_without_expanding_the_student_list_api_default(): void

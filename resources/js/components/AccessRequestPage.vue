@@ -47,7 +47,17 @@
                                 <p v-if="row.kind === 'package'" class="included-subjects">{{ row.subjects.map(subject => subject.name).join(', ') }}</p>
                                 <dl class="request-meta">
                                     <div><dt class="is-sr-only">Grade</dt><dd>{{ row.grade_name || 'Grade not assigned' }}</dd></div>
-                                    <div><dt class="is-sr-only">Access length</dt><dd>{{ durationLabel(row) }}</dd></div>
+                                    <div v-if="column.source === 'store'">
+                                        <dt class="is-sr-only">Access length</dt>
+                                        <dd><label class="duration-control">Access length
+                                            <select :value="Number(row.duration_months ?? 3)" :disabled="rowBusy(row, student)"
+                                                :aria-label="`Access length for ${row.title}`" @change="changeDuration(row, $event)">
+                                                <option v-if="Number(row.duration_months) === 0" :value="0" disabled>{{ durationLabel(row) }}</option>
+                                                <option v-for="months in 12" :key="months" :value="months">{{ months }} {{ months === 1 ? 'month' : 'months' }}</option>
+                                            </select>
+                                        </label></dd>
+                                    </div>
+                                    <div v-else><dt class="is-sr-only">Access length</dt><dd>{{ durationLabel(row) }}</dd></div>
                                     <div v-if="column.source === 'store'" class="request-price">
                                         <dt class="is-sr-only">Store price</dt><dd>{{ priceLabel(row) }}</dd>
                                     </div>
@@ -310,6 +320,18 @@ function moveRequest(row) {
     })
 }
 
+function changeDuration(row, event) {
+    const duration = Number(event.target.value)
+    event.target.value = Number(row.duration_months ?? 3)
+    const list = row.kind === 'package' ? packageRequests : requests
+    const path = row.kind === 'package' ? '/package-access/requests' : '/lesson-access'
+    withAction(busyRows.value, row.key, async () => {
+        const { data } = await api.patch(`${path}/${row.id}/source`, { source: row.source, duration_months: duration })
+        list.value = list.value.map(request => request.id === row.id ? { ...request, ...data } : request)
+        moveMessage.value = 'Access length updated.'
+    })
+}
+
 function rowBusy(row, student) {
     return loading.value || busyRows.value.has(row.key) || (row.kind === 'subject' && busyGroups.value.has(student.key))
 }
@@ -323,7 +345,8 @@ function durationLabel(row) {
         const date = new Date(row.expires_at.includes(' ') ? row.expires_at.replace(' ', 'T') + '+04:00' : row.expires_at)
         return `Until ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Indian/Mauritius' })}`
     }
-    return `${Number(row.duration_months || 3)} months`
+    const months = Number(row.duration_months || 3)
+    return `${months} ${months === 1 ? 'month' : 'months'}`
 }
 
 function priceLabel(request) {
@@ -332,6 +355,8 @@ function priceLabel(request) {
 </script>
 
 <style scoped>
+.duration-control { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.duration-control select { max-width: 100%; font: inherit; padding: .2rem; border-radius: 5px; }
 .queue-feedback { margin-bottom: .75rem; }
 .queue-feedback .button { margin-left: .35rem; }
 .request-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; align-items: start; }

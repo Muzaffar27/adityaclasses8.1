@@ -86,12 +86,18 @@ class LessonAccessController extends Controller
     public function move(Request $request, LessonAccess $access)
     {
         abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
-        $data = $request->validate(['source' => 'required|in:classroom,store']);
+        $data = $request->validate(['source' => 'required|in:classroom,store', 'duration_months' => 'sometimes|required|integer|min:1|max:12']);
 
         $updated = DB::transaction(function () use ($access, $data) {
             User::query()->lockForUpdate()->findOrFail($access->user_id);
             $access = LessonAccess::query()->lockForUpdate()->findOrFail($access->id);
             abort_unless($access->status === 'pending', 409, 'Only pending requests can be moved.');
+
+            if (isset($data['duration_months'])) {
+                abort_unless($data['source'] === LessonAccess::STORE && $access->source === LessonAccess::STORE,
+                    409, 'Access length can only be changed for pending online store requests. Refresh the queue.');
+                $access->update(['duration_months' => $data['duration_months'], 'expires_at' => null]);
+            }
 
             if ($access->source !== $data['source']) {
                 $conflict = LessonAccess::where([
@@ -111,7 +117,7 @@ class LessonAccessController extends Controller
                 StoreSubjectRequest::pendingForAccess([$access->id])->update(['source' => $access->source]);
             }
 
-            return $access->only('id', 'source', 'submitted_source');
+            return $access->only('id', 'source', 'submitted_source', 'duration_months', 'expires_at');
         }, 3);
 
         return response()->json($updated);
