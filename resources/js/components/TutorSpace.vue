@@ -61,7 +61,7 @@ import { ChevronDownIcon, StarIcon, Squares2X2Icon, ClipboardDocumentListIcon, U
     AcademicCapIcon, GlobeAltIcon, MegaphoneIcon, ChatBubbleLeftEllipsisIcon, PhotoIcon, VideoCameraIcon, WindowIcon } from '@heroicons/vue/24/outline';
 import Layout from './common/Layout.vue';
 import ReviewCount from './tutor/ReviewCount.vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import api from '../api';
 import { useQuestionReviewSaves } from '../composables/questionReviewSaves';
@@ -79,6 +79,7 @@ import WhatsAppTest from './WhatsAppTest.vue';
 
 const QuestionReviewPanel = defineAsyncComponent(() => import('./tutor/QuestionReviewPanel.vue'));
 const GenerationPanel = defineAsyncComponent(() => import('./tutor/GenerationPanel.vue'));
+const TestPaperManagement = defineAsyncComponent(() => import('./tutor/TestPaperManagement.vue'));
 const RegistrationPanel = defineAsyncComponent(() => import('./tutor/RegistrationPanel.vue'));
 const auth = useAuthStore();
 const canReviewAnswers = computed(() => auth.isTutor || auth.isAdmin);
@@ -88,6 +89,7 @@ const sections = computed(() => [
         items: [
             ...(canReviewAnswers.value ? [{ key: 'registrations', label: 'Registrations', icon: ClipboardDocumentListIcon }] : []),
             { key: 'students', label: 'Students', icon: UsersIcon },
+            { key: 'testPapers', label: 'Test Papers', icon: ClipboardDocumentListIcon },
             { key: 'access', label: 'Access Requests', icon: KeyIcon },
         ],
     },
@@ -125,7 +127,8 @@ function sectionFor(key) {
     return sections.value.find(section => section.items.some(item => item.key === key))?.id;
 }
 const route = useRoute();
-const initialTool = route.query.tool === 'students' ? 'students' : 'registrations';
+const router = useRouter();
+const initialTool = ['students', 'testPapers'].includes(route.query.tool) ? route.query.tool : 'registrations';
 const currentView = ref({ name: auth.isTutor || auth.isAdmin ? initialTool : 'announcement', props: {} });
 const selectedTool = computed(() => ({ package: 'packageList', lessonList: 'lessons' })[currentView.value.name] || currentView.value.name);
 const currentTool = computed(() => tools.value.find(tool => tool.key === selectedTool.value));
@@ -136,7 +139,7 @@ watch(storageKey, key => {
     let saved;
     try { saved = key && JSON.parse(localStorage.getItem(key)); } catch { saved = null; }
     pinned.value = Array.isArray(saved) && saved.every(item => typeof item === 'string')
-        ? saved : ['registrations', 'students', 'access', 'lessons', 'packageList'];
+        ? saved : ['registrations', 'students', 'testPapers', 'access', 'lessons', 'packageList'];
     moreOpen.value = !pinned.value.includes(selectedTool.value);
     expanded.value = moreOpen.value ? sectionFor(selectedTool.value) : null;
     saveError.value = false;
@@ -172,7 +175,7 @@ async function toggleShortcut(tool) {
     const target = star?.offsetWidth ? star : document.querySelector('.admin-sidebar .more-button');
     target?.focus({ preventScroll: true });
 }
-const toolMap = { generation: GenerationPanel, registrations: RegistrationPanel, questionReview: QuestionReviewPanel, answerReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
+const toolMap = { generation: GenerationPanel, registrations: RegistrationPanel, questionReview: QuestionReviewPanel, answerReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, testPapers: TestPaperManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
 const activeToolComponent = computed(() => toolMap[currentView.value.name]);
 const activeToolProps = computed(() => currentView.value.name === 'students'
     ? { ...currentView.value.props, embedded: true }
@@ -181,7 +184,17 @@ function chooseTool(key) {
     menuOpen.value = false;
     if (pinned.value.includes(key)) moreOpen.value = false;
     openView(key);
+    if (key === 'testPapers' || route.query.tool === 'testPapers') {
+        router.replace({ query: { tool: key } });
+    }
 }
+watch(() => route.query.tool, tool => {
+    if (['students', 'testPapers'].includes(tool) && (auth.isTutor || auth.isAdmin)) {
+        openView(tool);
+        moreOpen.value = !pinned.value.includes(tool);
+        if (moreOpen.value) expanded.value = sectionFor(tool);
+    }
+});
 function openView(name) {
     if (name === currentView.value.name) return;
     if (currentView.value.name === 'questionReview') loadReviewCount();

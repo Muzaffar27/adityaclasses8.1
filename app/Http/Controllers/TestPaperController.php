@@ -42,11 +42,26 @@ class TestPaperController extends Controller
     public function adminIndex(Request $request, SavedTestPaperService $service)
     {
         $service->staff($request->user()); $service->ensureReady();
-        $input = $request->validate(['student_id' => 'sometimes|integer|min:1']);
-        $page = TestPaper::with(['batch', 'attempt'])->when(isset($input['student_id']), fn ($q) => $q->whereHas('batch',
-            fn ($b) => $b->where('student_id', $input['student_id'])))->orderByDesc('created_at')->orderBy('id')->paginate(20);
+        $input = $request->validate([
+            'student_id' => 'sometimes|integer|min:1',
+            'grade' => 'sometimes|nullable|string|max:255',
+            'subject' => 'sometimes|nullable|string|max:255',
+            'topic' => 'sometimes|nullable|string|max:1000',
+            'status' => 'sometimes|nullable|in:generated,available,started,submitted,awaiting_review,marked,cancelled',
+        ]);
+        $query = TestPaper::query()->when(isset($input['student_id']), fn ($q) => $q->whereHas('batch',
+            fn ($b) => $b->where('student_id', $input['student_id'])));
+        $filterOptions = isset($input['student_id']) ? (clone $query)->join('test_paper_questions as questions', 'questions.paper_id', '=', 'test_papers.id')
+            ->select('test_papers.grade_name as grade', 'test_papers.subject_name as subject', 'questions.topic')->distinct()->toBase()->get() : [];
+        $page = $query->when($input['grade'] ?? null, fn ($q, $grade) => $q->where('grade_name', $grade))
+            ->when($input['subject'] ?? null, fn ($q, $subject) => $q->where('subject_name', $subject))
+            ->when($input['topic'] ?? null, fn ($q, $topic) => $q->whereHas('questions', fn ($questions) => $questions->where('topic', $topic)))
+            ->when($input['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
+            ->with(['batch', 'attempt'])->orderByDesc('created_at')->orderBy('id')->paginate(20);
         return response()->json([
             'student_name' => isset($input['student_id']) ? User::whereKey($input['student_id'])->value('name') : null,
+            'filter_options' => $filterOptions,
+            'total' => $page->total(),
             'data' => $page->map(fn ($paper) => $service->payload($paper, $request->user(), false)),
             'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()], 200, self::PRIVATE_HEADERS);
     }

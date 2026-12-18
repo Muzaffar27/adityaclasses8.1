@@ -158,6 +158,29 @@ class AutomaticAssessmentTest extends TestCase
             ->assertJsonPath('topic_performance.0.topics.1.topic', 'B')
             ->assertJsonMissingPath('topic_performance.0.topics.0.working');
 
+        $performanceUrl = '/api/admin/test-paper-students/'.$this->student->id.'/performance';
+        $this->getJson($performanceUrl)->assertForbidden();
+        $this->getJson('/api/admin/test-paper-students')->assertForbidden();
+        Sanctum::actingAs($this->tutor);
+        $this->getJson('/api/admin/test-paper-students')->assertOk()->assertJsonCount(2)
+            ->assertJsonFragment(['id' => $this->student->id, 'role' => 'student'])
+            ->assertJsonFragment(['id' => $this->tutor->id, 'role' => 'tutor'])->assertJsonMissingPath('0.student_profile')
+            ->assertJsonFragment(['grade' => 'Grade 8', 'subject' => 'Mathematics', 'topic' => 'A']);
+        $this->getJson($performanceUrl)->assertOk()->assertJsonPath('submitted', 2)
+            ->assertJsonPath('average_score', 97)->assertJsonPath('courses.0.topics.0.correct', 9);
+        $this->getJson($performanceUrl.'?grade=Grade%208&subject=Mathematics&topic=A')->assertOk()
+            ->assertJsonPath('submitted', 2)->assertJsonPath('average_score', 97)
+            ->assertJsonCount(1, 'courses.0.topics')->assertJsonPath('courses.0.topics.0.topic', 'A');
+        $this->getJson($performanceUrl.'?grade=Grade%209')->assertOk()->assertJsonPath('submitted', 0)
+            ->assertJsonPath('courses', []);
+        $this->getJson($performanceUrl.'?subject=Physics')->assertOk()->assertJsonPath('submitted', 0);
+        $this->getJson($performanceUrl.'?topic=Unknown')->assertOk()->assertJsonPath('submitted', 0);
+        $this->getJson('/api/admin/test-paper-students/'.$this->tutor->id.'/performance')->assertOk()->assertJsonPath('submitted', 0);
+        $this->student->update(['role' => 'admin']);
+        $this->getJson($performanceUrl)->assertOk()->assertJsonPath('submitted', 2)
+            ->assertJsonPath('average_score', 97)->assertJsonPath('courses.0.topics.0.correct', 9);
+        $this->getJson('/api/admin/test-paper-students')->assertOk()->assertJsonFragment(['id' => $this->student->id, 'role' => 'admin']);
+
         Sanctum::actingAs(User::factory()->create(['role' => 'student']));
         $this->getJson('/api/student/dashboard')->assertOk()->assertJsonPath('stats.average_score', null)
             ->assertJsonPath('topic_performance', []);

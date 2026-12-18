@@ -84,7 +84,7 @@
                                 <td>{{ formatDate(student.created_at) }}</td>
                                 <td>
                                     <div v-if="student.role === 'student'" class="buttons are-small">
-                                        <router-link class="button is-link" :to="{ name: 'testPapers', query: { student: student.id } }">
+                                        <router-link class="button is-link" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: student.id } }">
                                             Test papers
                                         </router-link>
                                         <button class="button profile-button" @click="openProfileEditor(student)">
@@ -155,7 +155,7 @@
                     </div>
 
                     <div v-if="student.role === 'student'" class="buttons are-small mt-3">
-                        <router-link class="button is-link" :to="{ name: 'testPapers', query: { student: student.id } }">
+                        <router-link class="button is-link" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: student.id } }">
                             Test papers
                         </router-link>
                         <button class="button profile-button" @click="openProfileEditor(student)">
