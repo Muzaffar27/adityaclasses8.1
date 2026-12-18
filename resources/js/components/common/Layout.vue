@@ -146,7 +146,7 @@ function enterAdmin() {
   max-width: 100%;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   height: 60px;
   position: relative;
@@ -245,6 +245,7 @@ function enterAdmin() {
   align-items: center;
   padding-right: 5px;
   gap: 12px;
+  min-width: 0;
 }
 
 .header-side-left {
@@ -253,6 +254,7 @@ function enterAdmin() {
   /* Aligns content to the start */
   align-items: center;
   gap: 8px;
+  min-width: 0;
   padding-left: 5px;
   /* Adjust this to 0 if you want it touching the edge */
 }
@@ -459,47 +461,8 @@ function enterAdmin() {
 }
 
 @media (max-width: 480px) {
-  .header-inner:has(.student-access-link) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    height: auto;
-    row-gap: 8px;
-  }
-
-  .header-inner:has(.student-access-link) .header-center {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: center;
-  }
-
-  .header-inner:has(.student-access-link) .header-side-left,
-  .header-inner:has(.student-access-link) .header-side-right {
-    grid-row: 2;
-    min-width: 0;
-  }
-
-  .header-inner:has(.admin-toggle-bar) .header-center {
-    grid-column: 1;
-    justify-self: start;
-    margin-inline-start: 1.25rem;
-  }
-
-  .header-inner:has(.admin-toggle-bar) .header-side-right { grid-row: 1; }
-  .header-inner:has(.admin-toggle-bar) .header-side-left { grid-column: 1 / -1; }
-
-  .student-access-link {
-    gap: 0.3rem;
-    padding: 0 0.45rem;
-    width: auto;
-  }
-
-  .student-access-link span { display: inline; }
-}
-
-@media (max-width: 360px) {
-  .student-access-link .h-icon { display: none; }
-
   .header-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     height: auto;
     row-gap: 8px;
   }
@@ -513,6 +476,21 @@ function enterAdmin() {
   .header-side-left,
   .header-side-right {
     grid-row: 2;
+    flex-wrap: wrap;
+    padding-inline: 0;
+  }
+
+  .header-side-left { grid-column: 1; }
+  .header-side-right { grid-column: 2; }
+
+  .header-action-btn,
+  .header-nav-link,
+  .user-identity-chip {
+    flex-shrink: 0;
+  }
+
+  .header-quick-nav {
+    flex-wrap: wrap;
     min-width: 0;
   }
 }

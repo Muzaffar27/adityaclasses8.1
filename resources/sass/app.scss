@@ -4,6 +4,10 @@
 // 2. Import Bulma
 @import "bulma/bulma";
 
+html {
+    -webkit-tap-highlight-color: transparent;
+}
+
 html.theme-dark {
     color-scheme: dark;
 }
