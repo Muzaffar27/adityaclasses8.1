@@ -34,12 +34,73 @@ class ClassroomAccessTest extends TestCase
             $table->decimal('three_month_price', 10, 2)->default(500);
             $table->decimal('six_month_price', 10, 2)->default(850);
         });
+        (require database_path('migrations/2026_12_18_000001_create_store_subject_requests.php'))->up();
     }
 
     protected function tearDown(): void
     {
         $this->closeLearningDatabase();
         parent::tearDown();
+    }
+
+    public function test_online_store_history_preserves_repeated_requests_and_separates_years(): void
+    {
+        $student = User::factory()->create(['role' => 'student', 'name' => 'History Student']);
+        $tutor = User::factory()->create(['role' => 'tutor']);
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $maths = Subject::create(['name' => 'Maths']);
+        $science = Subject::create(['name' => 'Science']);
+        $package = Package::create(['name' => 'Maths', 'grade_id' => $grade->id, 'subject_id' => $maths->id]);
+        $item = $package->items()->create(['subject_id' => $maths->id, 'grade_id' => $grade->id, 'price' => 250, 'type' => 'subject']);
+        $bundle = Package::create(['name' => 'Science bundle', 'grade_id' => $grade->id, 'subject_id' => $science->id, 'whole_package' => true]);
+        $bundle->items()->create(['subject_id' => $science->id, 'type' => 'subject']);
+        $input = ['package_id' => $package->id, 'package_item_id' => $item->id, 'duration_months' => 3];
+        $url = '/api/lesson-access/store-history';
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2025-01-10 10:00:00'));
+        $this->getJson($url)->assertUnauthorized();
+        Sanctum::actingAs($student);
+        $this->getJson($url)->assertForbidden();
+        $this->postJson('/api/lesson-access/request', $input)->assertOk();
+        $this->postJson('/api/lesson-access/request', $input)->assertOk();
+        $access = LessonAccess::where('source', 'store')->firstOrFail();
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/lesson-access/accept', ['id' => $access->id, 'source' => 'store'])->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.status', 'accepted');
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-02-10 10:00:00'));
+        Sanctum::actingAs($student);
+        $this->postJson('/api/lesson-access/request', $input)->assertOk();
+        Sanctum::actingAs($tutor);
+        $this->postJson('/api/lesson-access/refuse', ['id' => $access->id, 'source' => 'store'])->assertOk();
+        Sanctum::actingAs($student);
+        $this->postJson('/api/lesson-access/request', $input)->assertOk();
+        $this->postJson('/api/package-access/request', ['package_id' => $bundle->id, 'duration_months' => 3])->assertOk();
+        Sanctum::actingAs($tutor);
+        $this->patchJson('/api/lesson-access/'.$access->id.'/source', ['source' => 'classroom'])->assertOk();
+        $this->postJson('/api/lesson-access/accept', ['id' => $access->id, 'source' => 'classroom'])->assertOk();
+        $packageRequest = PackageAccessRequest::where('source', 'store')->firstOrFail();
+        $this->putJson('/api/package-access/requests/'.$packageRequest->id, ['status' => 'accepted'])->assertOk();
+
+        $response = $this->getJson($url)->assertOk()->assertJsonPath('meta.year', 2026)
+            ->assertJsonPath('meta.years', [2026, 2025])->assertJsonPath('meta.total', 3);
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $rows = collect($response->json('data'));
+        $this->assertCount(1, $rows->where('kind', 'package'));
+        $this->assertCount(1, $rows->where('status', 'refused'));
+        $this->assertCount(1, $rows->where('source', 'classroom')->where('status', 'accepted'));
+        $this->getJson($url.'?year=2025')->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.status', 'accepted');
+        $this->getJson($url.'?search=SCIENCE')->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.kind', 'package');
+        $this->getJson($url.'?year=2027')->assertUnprocessable();
+
+        // A later classroom request does not appear in the Store history.
+        $classroomOnly = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($classroomOnly);
+        $this->postJson('/api/classroom-access/request', ['package_id' => $bundle->id])->assertOk();
+        Sanctum::actingAs($tutor);
+        $this->getJson($url)->assertOk()->assertJsonPath('meta.total', 3);
     }
 
     public function test_staff_release_is_shared_for_one_course_and_store_grants_are_independent(): void
@@ -149,6 +210,7 @@ class ClassroomAccessTest extends TestCase
 
     public function test_whole_package_requests_keep_their_source_and_use_the_existing_package_approval(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-18 10:00:00'));
         $student = User::factory()->create(['role' => 'student']);
         $admin = User::factory()->create(['role' => 'admin']);
         $grade = Grade::create(['name' => 'Grade 8']);
@@ -165,9 +227,11 @@ class ClassroomAccessTest extends TestCase
         $this->getJson('/api/classroom-access/catalog?grade_id='.$grade->id)->assertOk()->assertJsonPath('0.whole_package', true);
         $requests = collect($this->getJson('/api/package-access/requests')->assertOk()->assertJsonCount(2)->json())->keyBy('source');
         $this->assertSame('0.00', $requests['classroom']['requested_price']);
+        $this->assertSame('2027-11-30 23:59:59', PackageAccessRequest::find($requests['classroom']['id'])->expires_at->toDateTimeString());
         $this->assertSame('500.00', $requests['store']['requested_price']);
         $this->putJson('/api/package-access/requests/'.$requests['classroom']['id'], ['status' => 'accepted'])->assertOk();
         $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'classroom', 'status' => 'accepted']);
+        $this->assertSame('2027-11-30 23:59:59', LessonAccess::where('source', 'classroom')->firstOrFail()->expires_at->toDateTimeString());
         $this->assertDatabaseHas('package_access_requests', ['id' => $requests['store']['id'], 'status' => 'pending']);
         $this->putJson('/api/package-access/requests/'.$requests['store']['id'], ['status' => 'accepted'])->assertOk();
         $this->assertDatabaseHas('lesson_access', ['user_id' => $student->id, 'source' => 'store', 'status' => 'accepted']);
@@ -236,17 +300,18 @@ class ClassroomAccessTest extends TestCase
         foreach ([$maths, $english] as $subject) {
             $this->assertDatabaseHas('lesson_access', [
                 'user_id' => $student->id, 'subject_id' => $subject->id, 'source' => 'classroom',
-                'status' => 'pending', 'duration_months' => 6, 'requested_price' => 0,
+                'status' => 'pending', 'duration_months' => 0, 'requested_price' => 0,
             ]);
         }
         $this->assertDatabaseHas('package_access_requests', [
             'user_id' => $student->id, 'package_id' => $bundle->id, 'source' => 'classroom',
-            'status' => 'pending', 'duration_months' => 6, 'requested_price' => 0,
+            'status' => 'pending', 'duration_months' => 0, 'requested_price' => 0,
         ]);
     }
 
-    public function test_each_selected_subject_keeps_its_own_duration_through_approval(): void
+    public function test_each_selected_subject_uses_the_school_year_end_through_approval(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-06-15 10:00:00'));
         $student = User::factory()->create(['role' => 'student']);
         $tutor = User::factory()->create(['role' => 'tutor']);
         $grade = Grade::create(['name' => 'Grade 8']);
@@ -262,19 +327,17 @@ class ClassroomAccessTest extends TestCase
             ['package_id' => $package->id, 'item_ids' => [$englishItem->id], 'duration_months' => 12],
         ]];
 
-        $missingDuration = $request;
-        unset($missingDuration['selections'][1]['duration_months']);
-        $this->postJson('/api/classroom-access/request', $missingDuration)->assertUnprocessable()
-            ->assertJsonValidationErrors('selections.1.duration_months');
+        unset($request['selections'][1]['duration_months']);
 
         $this->postJson('/api/classroom-access/request', $request)->assertOk();
         $pending = LessonAccess::where('user_id', $student->id)->get()->keyBy('subject_id');
-        $this->assertSame([3, 12], [(int) $pending[$maths->id]->duration_months, (int) $pending[$english->id]->duration_months]);
+        $this->assertSame([0, 0], [(int) $pending[$maths->id]->duration_months, (int) $pending[$english->id]->duration_months]);
 
+        $this->travel(1)->month();
         Sanctum::actingAs($tutor);
         $this->postJson('/api/lesson-access/accept-multiple', ['ids' => $pending->pluck('id')->all()])->assertOk();
-        $this->assertSame(now()->addMonths(3)->toDateTimeString(), $pending[$maths->id]->fresh()->expires_at->toDateTimeString());
-        $this->assertSame(now()->addMonths(12)->toDateTimeString(), $pending[$english->id]->fresh()->expires_at->toDateTimeString());
+        $this->assertSame('2026-11-30 23:59:59', $pending[$maths->id]->fresh()->expires_at->toDateTimeString());
+        $this->assertSame('2026-11-30 23:59:59', $pending[$english->id]->fresh()->expires_at->toDateTimeString());
     }
 
     public function test_staff_can_move_pending_subject_requests_without_changing_the_term_or_submitted_price(): void
@@ -326,7 +389,7 @@ class ClassroomAccessTest extends TestCase
         $this->patchJson($url.'/source', ['source' => 'store'])->assertConflict();
         $this->putJson('/api/package-access/requests/'.$store->id, ['status' => 'refused'])->assertOk();
         $this->patchJson($url.'/source', ['source' => 'store'])->assertOk()->assertJsonPath('submitted_source', 'classroom');
-        $this->assertDatabaseHas('package_access_requests', ['id' => $classroom->id, 'status' => 'pending', 'source' => 'store', 'duration_months' => 6, 'requested_price' => 0]);
+        $this->assertDatabaseHas('package_access_requests', ['id' => $classroom->id, 'status' => 'pending', 'source' => 'store', 'duration_months' => 0, 'requested_price' => 0]);
         $this->assertDatabaseCount('lesson_access', 0);
         $this->putJson($url, ['status' => 'accepted', 'source' => 'classroom'])->assertConflict();
         $this->putJson($url, ['status' => 'accepted', 'source' => 'store'])->assertOk();

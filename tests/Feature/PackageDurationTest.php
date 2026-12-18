@@ -30,6 +30,7 @@ class PackageDurationTest extends TestCase
             '2026_06_04_000001_add_duration_price_and_expiry_to_lesson_access_table.php',
             '2026_12_14_000001_add_classroom_lesson_access.php',
             '2026_12_14_000003_add_lesson_request_origin.php',
+            '2026_12_18_000001_create_store_subject_requests.php',
             '2026_04_16_161656_create_package_table.php',
             '2026_04_16_161737_create_package_items_table.php',
             '2026_06_04_000002_add_duration_price_multipliers_to_packages_table.php',

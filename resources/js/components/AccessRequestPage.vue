@@ -9,7 +9,11 @@
         <section v-for="column in columns" :key="column.source" class="request-column" :class="column.source"
             :aria-labelledby="`requests-${column.source}`">
             <header class="queue-heading">
-                <h2 :id="`requests-${column.source}`" class="title is-6 has-text-white mb-2">{{ column.title }}</h2>
+                <div class="queue-heading-top">
+                    <h2 :id="`requests-${column.source}`" class="title is-6 has-text-white mb-2">{{ column.title }}</h2>
+                    <button v-if="column.source === 'store'" type="button" class="button is-small history-button"
+                        @click="openHistory"><ClockIcon aria-hidden="true" /> History</button>
+                </div>
                 <p>{{ column.description }}</p>
             </header>
 
@@ -43,7 +47,7 @@
                                 <p v-if="row.kind === 'package'" class="included-subjects">{{ row.subjects.map(subject => subject.name).join(', ') }}</p>
                                 <dl class="request-meta">
                                     <div><dt class="is-sr-only">Grade</dt><dd>{{ row.grade_name }}</dd></div>
-                                    <div><dt class="is-sr-only">Access length</dt><dd>{{ durationLabel(row.duration_months) }}</dd></div>
+                                    <div><dt class="is-sr-only">Access length</dt><dd>{{ durationLabel(row) }}</dd></div>
                                     <div v-if="column.source === 'store'" class="request-price">
                                         <dt class="is-sr-only">Store price</dt><dd>{{ priceLabel(row) }}</dd>
                                     </div>
@@ -70,11 +74,68 @@
             </article>
         </section>
     </div>
+
+    <dialog ref="historyDialog" class="store-history-dialog" aria-labelledby="store-history-title" @close="historySequence++">
+        <div class="history-shell">
+            <header class="history-header">
+                <div>
+                    <h2 id="store-history-title">Online store history</h2>
+                    <p>Requests submitted through the online store.</p>
+                </div>
+                <button type="button" class="button is-small history-close" aria-label="Close history" @click="historyDialog.close()">
+                    <XMarkIcon aria-hidden="true" />
+                </button>
+            </header>
+            <form class="history-filters" @submit.prevent="loadHistory(1)">
+                <label>Year
+                    <select v-model="historyYear" @change="loadHistory(1)">
+                        <option v-for="year in historyMeta.years" :key="year" :value="year">{{ year }}</option>
+                    </select>
+                </label>
+                <label class="history-search">Search
+                    <input v-model="historySearch" type="search" placeholder="Student, subject or package" maxlength="100" />
+                </label>
+                <button class="button is-small history-button" type="submit">Search</button>
+            </form>
+            <div class="history-results" :aria-busy="historyLoading">
+                <div v-if="historyLoading" class="history-state" role="status"><Loader /> Loading history…</div>
+                <div v-else-if="historyError" class="history-state" role="alert">
+                    {{ historyError }} <button type="button" class="button is-small history-button" @click="loadHistory(historyMeta.page)">Try again</button>
+                </div>
+                <p v-else-if="!historyRows.length" class="history-state">No online store requests found for this year.</p>
+                <ul v-else class="history-list">
+                    <li v-for="row in historyRows" :key="`${row.kind}-${row.id}`" class="history-row">
+                        <div class="history-person">
+                            <strong>{{ row.student_name }}</strong>
+                            <small>{{ historyDate(row.created_at) }}</small>
+                        </div>
+                        <div class="history-course">
+                            <strong>{{ row.title }} <span v-if="row.kind === 'package'" class="package-label">Package</span></strong>
+                            <small>{{ row.grade_name }} · {{ durationLabel(row) }} · {{ priceLabel(row) }}</small>
+                        </div>
+                        <div class="history-outcome">
+                            <span class="history-status" :class="row.status">{{ historyStatus[row.status] || row.status }}</span>
+                            <small v-if="row.source === 'classroom'">Moved to classroom</small>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+            <footer class="history-footer">
+                <span aria-live="polite">{{ historyMeta.total }} {{ historyMeta.total === 1 ? 'request' : 'requests' }} · Page {{ historyMeta.page }} of {{ historyMeta.last_page }}</span>
+                <div class="history-pagination">
+                    <button type="button" class="button is-small history-button" :disabled="historyLoading || historyMeta.page <= 1"
+                        @click="loadHistory(historyMeta.page - 1)">Previous</button>
+                    <button type="button" class="button is-small history-button" :disabled="historyLoading || historyMeta.page >= historyMeta.last_page"
+                        @click="loadHistory(historyMeta.page + 1)">Next</button>
+                </div>
+            </footer>
+        </div>
+    </dialog>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, ChevronDownIcon, ClockIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import api from '../api'
 import Loader from './common/Loader.vue'
 
@@ -93,6 +154,16 @@ const loadFailed = ref(false)
 const requestError = ref('')
 const moveMessage = ref('')
 const priceFormat = new Intl.NumberFormat('en-MU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const historyDialog = ref(null)
+const historyRows = ref([])
+const historyYear = ref(new Date().getFullYear())
+const historySearch = ref('')
+const historyMeta = ref({ years: [historyYear.value], page: 1, last_page: 1, total: 0 })
+const historyLoading = ref(false)
+const historyError = ref('')
+const historyStatus = { pending: 'Pending', accepted: 'Accepted', refused: 'Refused', removed: 'Removed' }
+const historyDateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Indian/Mauritius' })
+let historySequence = 0
 
 const studentKey = (source, id) => `${source}-${id}`
 const otherSource = source => source === 'classroom' ? 'store' : 'classroom'
@@ -121,6 +192,34 @@ const groups = computed(() => {
 })
 
 onMounted(refreshQueues)
+
+function openHistory() {
+    historyDialog.value.showModal()
+    loadHistory(1)
+}
+
+async function loadHistory(page) {
+    const sequence = ++historySequence
+    historyLoading.value = true
+    historyError.value = ''
+    try {
+        const { data } = await api.get('/lesson-access/store-history', {
+            params: { year: historyYear.value, search: historySearch.value.trim(), page },
+        })
+        if (sequence !== historySequence) return
+        historyRows.value = data.data
+        historyMeta.value = data.meta
+        historyYear.value = data.meta.year
+    } catch (error) {
+        if (sequence === historySequence) historyError.value = error.response?.data?.message || 'Could not load history.'
+    } finally {
+        if (sequence === historySequence) historyLoading.value = false
+    }
+}
+
+function historyDate(value) {
+    return historyDateFormat.format(new Date(value.includes(' ') ? value.replace(' ', 'T') + '+04:00' : value))
+}
 
 async function refreshQueues() {
     loading.value = true
@@ -200,8 +299,12 @@ function studentBusy(student) {
     return student.rows.some(row => row.kind === 'subject' && rowBusy(row, student))
 }
 
-function durationLabel(months) {
-    return `${Number(months || 3)} months`
+function durationLabel(row) {
+    if (Number(row.duration_months) === 0 && row.expires_at) {
+        const date = new Date(row.expires_at.includes(' ') ? row.expires_at.replace(' ', 'T') + '+04:00' : row.expires_at)
+        return `Until ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Indian/Mauritius' })}`
+    }
+    return `${Number(row.duration_months || 3)} months`
 }
 
 function priceLabel(request) {
@@ -217,6 +320,10 @@ function priceLabel(request) {
 .classroom { background: rgba(20, 184, 166, .1); border-color: rgba(94, 234, 212, .25); }
 .store { background: rgba(99, 102, 241, .12); border-color: rgba(165, 180, 252, .28); }
 .queue-heading { margin-bottom: .85rem; }
+.queue-heading-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.history-button { border-color: #505f91; background: #303c61; color: #e1e6ff; gap: .35rem; }
+.history-button:hover:not(:disabled) { border-color: #818cf8; background: #394672; color: #fff; }
+.history-button svg, .history-close svg { width: 16px; height: 16px; }
 .queue-heading p, .queue-empty { color: #cbd5e1; font-size: .84rem; }
 .student-card { min-width: 0; }
 .student-header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
@@ -245,8 +352,55 @@ function priceLabel(request) {
 .move-action svg { width: 14px; height: 14px; }
 .move-arrow-wide { display: none; }
 
+.store-history-dialog {
+    width: min(780px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    margin: auto;
+    padding: 0;
+    border: 1px solid #505f91;
+    border-radius: 16px;
+    background: #171e32;
+    color: #e2e8f0;
+    overflow: hidden;
+}
+.store-history-dialog::backdrop { background: rgba(2, 6, 23, .72); }
+:global(html:has(.store-history-dialog[open])), :global(body:has(.store-history-dialog[open])) { overflow: hidden; }
+.history-shell { display: flex; flex-direction: column; max-height: calc(100dvh - 26px); }
+.history-header, .history-filters, .history-footer { padding: 14px 18px; flex-shrink: 0; }
+.history-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; border-bottom: 1px solid #364363; }
+.history-header h2 { color: #f1f5f9; font-size: 1.12rem; font-weight: 700; }
+.history-header p, .history-footer { color: #b7c5df; font-size: .8rem; }
+.history-close { border-color: #505f91; background: #252e48; color: #e1e6ff; }
+.history-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.history-filters label { display: grid; gap: 4px; color: #dbe4f5; font-size: .8rem; font-weight: 600; }
+.history-search { flex: 1 1 180px; min-width: 0; }
+.history-filters input, .history-filters select { width: 100%; min-width: 0; height: 36px; background: #11182a; border: 1px solid #505f91; border-radius: 7px; padding: 0 9px; color: #f1f5f9; font: inherit; }
+.history-filters .button { height: 36px; }
+.history-results { min-height: 90px; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px; }
+.history-state { padding: 24px 4px; text-align: center; color: #cbd5e1; font-size: .85rem; }
+.history-list { border: 1px solid #364363; border-radius: 10px; overflow: hidden; }
+.history-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(95px, auto); gap: 12px; align-items: center; padding: 11px 12px; background: #202940; }
+.history-row + .history-row { border-top: 1px solid #364363; }
+.history-person, .history-course, .history-outcome { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.history-row strong { color: #f1f5f9; font-size: .85rem; font-weight: 650; }
+.history-row small { color: #b7c5df; font-size: .75rem; }
+.history-outcome { justify-items: end; text-align: right; }
+.history-status { padding: 3px 8px; border-radius: 6px; font-size: .74rem; font-weight: 650; color: #cbd5e1; background: #35415a; }
+.history-status.accepted { color: #a7f3d0; background: #194638; }
+.history-status.pending { color: #fde68a; background: #4c4125; }
+.history-status.refused { color: #fecaca; background: #512e40; }
+.history-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.history-pagination { display: flex; gap: 6px; }
+
 @media (max-width: 600px) {
     .row-actions .button, .subject-bulk-actions .button { min-height: 40px; }
+    .history-header, .history-filters, .history-footer { padding: 12px; }
+    .history-results { padding: 0 12px; }
+    .history-row { grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; padding: 10px; }
+    .history-course { grid-row: 2; grid-column: 1 / -1; }
+    .history-outcome { grid-row: 1; grid-column: 2; }
+    .history-button, .history-close { min-height: 36px; }
 }
 
 @media (min-width: 901px) {

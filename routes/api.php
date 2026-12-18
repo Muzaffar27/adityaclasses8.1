@@ -237,6 +237,7 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::patch('/lesson-access/{access}/source', [LessonAccessController::class, 'move'])->whereNumber('access');
     Route::delete('/lesson-access/{id}', [LessonAccessController::class, 'destroy']);
     Route::get('/lesson-access/list_request', [LessonAccessController::class, 'listRequests']);
+    Route::get('/lesson-access/store-history', [\App\Http\Controllers\StoreAccessHistoryController::class, 'index']);
     Route::get('/classroom-access/catalog', [ClassroomAccessController::class, 'catalog']);
     Route::post('/classroom-access/request', [ClassroomAccessController::class, 'store']);
     Route::get('/classroom-access/courses', [ClassroomAccessController::class, 'courses']);

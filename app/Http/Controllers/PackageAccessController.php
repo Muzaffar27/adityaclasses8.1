@@ -58,7 +58,10 @@ class PackageAccessController extends Controller
 
             $expiry = null;
             if ($data['status'] === 'accepted') {
-                $expiry = now()->addMonths((int) $packageRequest->duration_months);
+                $expiry = (int) $packageRequest->duration_months === 0
+                    ? $packageRequest->expires_at
+                    : now()->addMonths((int) $packageRequest->duration_months);
+                abort_if(!$expiry || $expiry->isPast(), 409, 'The requested school year has ended.');
                 $enrollments->grantAccess($packageRequest, $packageRequest->subjects, $expiry);
             }
 
