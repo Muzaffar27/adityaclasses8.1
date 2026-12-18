@@ -13,11 +13,14 @@
           </transition>
 
           <nav v-if="auth.isLoggedIn" class="header-quick-nav" aria-label="Primary navigation">
-            <router-link v-if="!['home', 'dashboard'].includes(route.name)" :to="{ name: 'dashboard' }" class="header-nav-link"
+            <router-link v-if="route.name !== 'dashboard'" :to="{ name: 'dashboard' }" class="header-nav-link"
               active-class="is-active" aria-label="Dashboard" title="Dashboard">
               <Squares2X2Icon class="h-icon" /><span>Dashboard</span>
             </router-link>
-            <router-link :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
+            <router-link v-if="route.name === 'dashboard'" :to="{ name: 'home' }" class="header-nav-link" aria-label="Home" title="Home">
+              <HomeIcon class="h-icon" /><span>Home</span>
+            </router-link>
+            <router-link v-if="!auth.isStudent" :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
               exact-active-class="is-active" aria-label="Student Access" title="Student Access">
               <KeyIcon class="h-icon" /><span>Student Access</span>
             </router-link>
@@ -36,8 +39,9 @@
           <PwaInstallButton v-if="showPwaInstallButton" />
 
           <div v-if="auth.isAdmin || auth.isTutor" class="admin-toggle-bar mr-2 ">
-            <button class="tutor-space-btn" @click=enterAdmin>
-              Tutor Space
+            <button class="tutor-space-btn" type="button" aria-label="Tutor Space" title="Tutor Space" @click=enterAdmin>
+              <AcademicCapIcon class="tutor-space-icon" aria-hidden="true" />
+              <span>Tutor Space</span>
             </button>
           </div>
 
@@ -68,7 +72,7 @@
 </template>
 
 <script setup>
-import { ArrowLeftIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
+import { AcademicCapIcon, ArrowLeftIcon, HomeIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
 import Loader from "./Loader.vue";
 import PwaInstallButton from "./PwaInstallButton.vue";
 import StudentTestPaperNotice from "./StudentTestPaperNotice.vue";
@@ -146,7 +150,7 @@ function enterAdmin() {
   max-width: 100%;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   height: 60px;
   position: relative;
@@ -245,6 +249,7 @@ function enterAdmin() {
   align-items: center;
   padding-right: 5px;
   gap: 12px;
+  min-width: 0;
 }
 
 .header-side-left {
@@ -253,6 +258,7 @@ function enterAdmin() {
   /* Aligns content to the start */
   align-items: center;
   gap: 8px;
+  min-width: 0;
   padding-left: 5px;
   /* Adjust this to 0 if you want it touching the edge */
 }
@@ -448,7 +454,7 @@ function enterAdmin() {
   color: #451a03;
   font-weight: 700;
   border: 1px solid #f59e0b;
-  transition: 0.2s ease;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .tutor-space-btn:hover,
@@ -458,62 +464,101 @@ function enterAdmin() {
   color: #2f1202;
 }
 
+.tutor-space-icon { display: none; }
+
 @media (max-width: 480px) {
-  .header-inner:has(.student-access-link) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    height: auto;
-    row-gap: 8px;
+  .smooth-header {
+    padding-inline: 6px;
   }
-
-  .header-inner:has(.student-access-link) .header-center {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: center;
-  }
-
-  .header-inner:has(.student-access-link) .header-side-left,
-  .header-inner:has(.student-access-link) .header-side-right {
-    grid-row: 2;
-    min-width: 0;
-  }
-
-  .header-inner:has(.admin-toggle-bar) .header-center {
-    grid-column: 1;
-    justify-self: start;
-    margin-inline-start: 1.25rem;
-  }
-
-  .header-inner:has(.admin-toggle-bar) .header-side-right { grid-row: 1; }
-  .header-inner:has(.admin-toggle-bar) .header-side-left { grid-column: 1 / -1; }
-
-  .student-access-link {
-    gap: 0.3rem;
-    padding: 0 0.45rem;
-    width: auto;
-  }
-
-  .student-access-link span { display: inline; }
-}
-
-@media (max-width: 360px) {
-  .student-access-link .h-icon { display: none; }
 
   .header-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
-    height: auto;
-    row-gap: 8px;
+    padding: 0;
   }
 
   .header-center {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: center;
+    width: clamp(60px, 21vw, 90px);
+  }
+
+  .main-logo {
+    width: clamp(80px, 27vw, 108px);
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    flex-shrink: 0;
+    margin-top: 0 !important;
+  }
+
+  .logo-wrapper {
+    width: 100%;
+    height: 52px;
   }
 
   .header-side-left,
   .header-side-right {
-    grid-row: 2;
-    min-width: 0;
+    gap: 4px;
+    padding-inline: 0;
   }
+
+  .header-quick-nav { gap: 4px; }
+
+  .admin-toggle-bar { margin-right: 0 !important; }
+
+  .tutor-space-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    min-width: 0;
+    padding: 0 !important;
+  }
+
+  .tutor-space-btn span { display: none; }
+
+  .tutor-space-icon { display: block; width: 20px; height: 20px; }
+
+  :deep(.pwa-install-nav-btn) {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .header-action-btn,
+  .header-nav-link,
+  .user-identity-chip {
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 319px) {
+    .smooth-header { padding-inline: 4px; }
+    .header-center { width: clamp(56px, 20vw, 64px); }
+
+    .header-action-btn,
+    .header-nav-link,
+    .user-identity-chip,
+    .tutor-space-btn,
+    :deep(.pwa-install-nav-btn) {
+      width: 32px;
+      height: 32px;
+      min-height: 32px;
+    }
+
+    .header-side-left,
+    .header-side-right,
+    .header-quick-nav { gap: 2px; }
+  }
+}
+
+@media (max-width: 279px) {
+  .header-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: auto;
+    row-gap: 14px;
+  }
+
+  .header-center { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+  .header-side-left { grid-column: 1; grid-row: 2; flex-wrap: wrap; }
+  .header-side-right { grid-column: 2; grid-row: 2; flex-wrap: wrap; }
 }
 </style>
