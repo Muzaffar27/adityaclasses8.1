@@ -348,7 +348,12 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson($url, $payload)->assertStatus(502);
         $this->postJson($url, $payload)->assertStatus(503);
         $this->postJson($url, $payload)->assertStatus(429);
-        for ($i = 0; $i < 6; $i++) RateLimiter::hit('answer-ai-pilot:'.$account, 86400);
+        $budget = 'answer-ai-pilot:'.$account;
+        \Illuminate\Support\Facades\Cache::forget($budget.':provider-paused');
+        for ($i = 0; $i < 45; $i++) RateLimiter::hit($budget, 86400);
+        $this->assertTrue(app(WorkersAiAnswerService::class)->quotaAvailable());
+        RateLimiter::hit($budget, 86400);
+        $this->assertFalse(app(WorkersAiAnswerService::class)->quotaAvailable());
         $this->postJson($url, $payload)->assertStatus(429);
         Http::assertSentCount(4);
         $this->assertSame(0, QuestionAnswerKey::count());
