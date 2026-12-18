@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Grade;
 use App\Models\LessonAccess;
 use App\Models\Package;
 use App\Models\StoreSubjectRequest;
@@ -119,9 +120,20 @@ class LessonAccessController extends Controller
     public function accept(Request $request)
     {
         abort_unless(in_array($request->user()->role, ['tutor', 'admin'], true), 403);
-        $data = $request->validate(['id' => 'required|integer', 'source' => 'sometimes|required|in:classroom,store']);
+        $data = $request->validate(['id' => 'required|integer', 'source' => 'sometimes|required|in:classroom,store', 'grade_id' => 'sometimes|required|integer|exists:grades,id']);
         DB::transaction(function () use ($data) {
-            $this->approve($this->lockRequests([$data['id']], $data['source'] ?? null)->first());
+            $access = $this->lockRequests([$data['id']], $data['source'] ?? null)->first();
+            if (!Grade::whereKey($access->grade_id)->exists()) {
+                abort_unless($access->status === 'pending' && isset($data['grade_id']), 422, 'Choose a grade before accepting this request.');
+                abort_if(LessonAccess::where('user_id', $access->user_id)
+                    ->where('subject_id', $access->subject_id)->where('grade_id', $data['grade_id'])
+                    ->where('source', $access->source)->exists(), 409, 'This student already has an access record for the selected grade and subject. Review the existing record before accepting.');
+                $access->update(['grade_id' => $data['grade_id']]);
+                if (($access->submitted_source ?? $access->source) === LessonAccess::STORE) {
+                    StoreSubjectRequest::record($access);
+                }
+            }
+            $this->approve($access);
         }, 3);
 
         return response()->json(['message' => 'Accepted']);
@@ -140,6 +152,7 @@ class LessonAccessController extends Controller
 
     private function approve(LessonAccess $access): void
     {
+        abort_unless(Grade::whereKey($access->grade_id)->exists(), 422, 'Choose a grade before accepting this request.');
         $expiry = (int) $access->duration_months === 0 ? $access->expires_at : now()->addMonths($access->duration_months);
         abort_if(!$expiry || $expiry->isPast(), 409, 'The requested school year has ended.');
 
@@ -197,7 +210,12 @@ class LessonAccessController extends Controller
     private function refuseRequests(array $ids, ?string $source): void
     {
         DB::transaction(function () use ($ids, $source) {
-            $this->lockRequests($ids, $source);
+            $rows = $this->lockRequests($ids, $source);
+            foreach ($rows as $access) {
+                if ($access->status === 'pending' && !$access->grade && ($access->submitted_source ?? $access->source) === LessonAccess::STORE) {
+                    StoreSubjectRequest::record($access);
+                }
+            }
             LessonAccess::whereIn('id', $ids)
                 ->where(fn ($query) => $query->where('source', LessonAccess::STORE)->orWhere('status', 'pending'))
                 ->update(['status' => 'refused']);
@@ -239,7 +257,7 @@ class LessonAccessController extends Controller
         $requests = DB::table('lesson_access')
             ->join('users', 'lesson_access.user_id', '=', 'users.id')
             ->join('subjects', 'lesson_access.subject_id', '=', 'subjects.id')
-            ->join('grades', 'lesson_access.grade_id', '=', 'grades.id')
+            ->leftJoin('grades', 'lesson_access.grade_id', '=', 'grades.id')
             ->select(
                 'lesson_access.id',
                 'lesson_access.status',

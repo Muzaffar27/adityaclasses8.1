@@ -19,7 +19,7 @@ class StoreSubjectRequest extends Model
             [
                 'user_id' => $access->user_id,
                 'title' => $access->subject->name,
-                'grade_name' => $access->grade->name,
+                'grade_name' => $access->grade?->name ?? 'Grade not assigned',
                 'duration_months' => $access->duration_months,
                 'requested_price' => $access->requested_price,
                 'source' => $access->source,
