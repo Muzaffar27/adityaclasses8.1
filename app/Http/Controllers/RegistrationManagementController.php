@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class RegistrationManagementController extends Controller
@@ -143,12 +144,9 @@ class RegistrationManagementController extends Controller
         if ($filters['payment'] ?? null) $query->where('payment_status', $filters['payment']);
         if (($filters['email'] ?? null) === 'pending') $query->whereNull('acknowledged_at');
         elseif (($filters['email'] ?? null) === 'sent') $query->whereNotNull('acknowledged_at');
-        if ($search = $filters['search'] ?? null) {
-            $query->where(function (Builder $query) use ($search) {
-                foreach (['reference', 'details->studentName', 'details->guardian', 'details->email', 'details->phone', 'details->student_phone', 'details->school'] as $column) {
-                    $query->orWhere($column, 'like', '%'.$search.'%');
-                }
-            });
+        $search = trim($filters['search'] ?? '');
+        if ($search !== '') {
+            $query->whereIntegerInRaw('id', $this->matchingRegistrationIds($query, $search));
         }
 
         return match ($filters['sort'] ?? 'newest') {
@@ -156,6 +154,83 @@ class RegistrationManagementController extends Controller
             'student' => $query->orderBy('details->studentName')->orderBy('id'),
             default => $query->orderByDesc('created_at')->orderByDesc('id'),
         };
+    }
+
+    private function matchingRegistrationIds(Builder $query, string $search): array
+    {
+        $needle = Str::lower($search);
+        $nameNeedle = Str::lower(Str::ascii($search));
+        $nameWords = preg_match("/^[a-z][a-z '\\-]*$/", $nameNeedle)
+            ? preg_split("/[ '\\-]+/", $nameNeedle, -1, PREG_SPLIT_NO_EMPTY)
+            : [];
+        $matches = [];
+
+        // Search the filtered inbox in batches before applying pagination or CSV sorting.
+        foreach ((clone $query)->select('id', 'reference', 'details')->lazyById(250) as $registration) {
+            $details = $registration->details;
+            $fields = [$registration->reference, $details['studentName'] ?? '', $details['guardian'] ?? '',
+                $details['email'] ?? '', $details['phone'] ?? '', $details['student_phone'] ?? '', $details['school'] ?? ''];
+            foreach ($fields as $field) {
+                if (str_contains(Str::lower((string) $field), $needle)) {
+                    $matches[] = $registration->id;
+                    continue 2;
+                }
+            }
+
+            foreach ([$details['studentName'] ?? '', $details['guardian'] ?? ''] as $name) {
+                if ($nameWords && $this->matchesName($nameWords, $name)) {
+                    $matches[] = $registration->id;
+                    break;
+                }
+            }
+        }
+
+        return $matches;
+    }
+
+    private function matchesName(array $searchWords, string $name): bool
+    {
+        $words = preg_split('/[^a-z]+/', Str::lower(Str::ascii($name)), -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($searchWords as $searchWord) {
+            foreach ($words as $word) {
+                if (str_starts_with($word, $searchWord) || $this->isCloseNameWord($searchWord, $word)) {
+                    continue 2;
+                }
+            }
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function isCloseNameWord(string $search, string $word): bool
+    {
+        $length = strlen($search);
+        if ($length < 4) {
+            return false;
+        }
+
+        $distance = levenshtein($search, $word);
+        if ($distance <= ($length >= 8 ? 2 : 1)) {
+            return true;
+        }
+
+        // A single adjacent letter swap is one common typing mistake.
+        if ($distance !== 2 || strlen($word) !== $length) {
+            return false;
+        }
+
+        for ($index = 0; $index < $length - 1; $index++) {
+            $swapped = $search;
+            $swapped[$index] = $search[$index + 1];
+            $swapped[$index + 1] = $search[$index];
+            if ($swapped === $word) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function summary(CourseRegistration $registration): array

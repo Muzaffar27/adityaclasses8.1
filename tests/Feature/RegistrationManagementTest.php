@@ -113,6 +113,35 @@ class RegistrationManagementTest extends TestCase
         $this->getJson('/api/admin/registrations?status=invalid')->assertUnprocessable();
     }
 
+    public function test_registration_search_ignores_case_and_tolerates_small_name_typos(): void
+    {
+        Sanctum::actingAs($this->tutor);
+        $target = $this->registration([
+            'studentName' => 'Amelia Teacher', 'guardian' => 'Sophie Veronique',
+            'email' => 'Amelia@Example.test', 'student_phone' => '5678 9012',
+            'school' => 'North Academy', 'grade' => 'Grade 9',
+        ]);
+        $this->registration(['studentName' => 'Oliver Smith', 'guardian' => 'Robert Jones']);
+
+        foreach (['AMELIA', 'techer', 'TAECHER', 'Amelia TEECHER', 'veronIQE', 'TEACHER Amelia',
+            'AMELIA@EXAMPLE.TEST', 'NORTH ACADEMY', strtolower($target->reference), '5678 9012'] as $search) {
+            $this->getJson('/api/admin/registrations?'.http_build_query(['search' => $search]))
+                ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $target->id);
+        }
+
+        foreach (['zzzzzz', 'tchr', 'Amelia@Exampel.test', '5678 9013', 'techer Smith', '%'] as $search) {
+            $this->getJson('/api/admin/registrations?'.http_build_query(['search' => $search]))
+                ->assertOk()->assertJsonPath('meta.total', 0);
+        }
+
+        $this->getJson('/api/admin/registrations?'.http_build_query(['search' => 'techer', 'grade' => 'Grade 8']))
+            ->assertOk()->assertJsonPath('meta.total', 0);
+
+        $csv = $this->get('/api/admin/registrations/export?search=techer')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Amelia Teacher', $csv);
+        $this->assertStringNotContainsString('Oliver Smith', $csv);
+    }
+
     public function test_staff_can_save_notes_and_status_without_creating_an_account_or_claiming_payment(): void
     {
         Sanctum::actingAs($this->tutor);
