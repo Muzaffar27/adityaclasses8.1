@@ -180,6 +180,19 @@ class RegistrationManagementTest extends TestCase
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
     }
 
+    public function test_student_phone_is_searchable_and_exported_with_legacy_registrations_supported(): void
+    {
+        Sanctum::actingAs($this->tutor);
+        $registration = $this->registration(['student_phone' => '5111 1111']);
+        $legacy = $this->registration();
+        $this->getJson('/api/admin/registrations?search=5111%201111')->assertOk()->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/admin/registrations/'.$registration->id)->assertOk()->assertJsonPath('details.student_phone', '5111 1111');
+        $this->getJson('/api/admin/registrations/'.$legacy->id)->assertOk()->assertJsonMissingPath('details.student_phone');
+        $csv = $this->get('/api/admin/registrations/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Student phone', $csv);
+        $this->assertStringContainsString('5111 1111', $csv);
+    }
+
     public function test_large_inbox_has_bounded_page_sizes_stable_sorting_and_complete_sorted_export(): void
     {
         Sanctum::actingAs($this->tutor);

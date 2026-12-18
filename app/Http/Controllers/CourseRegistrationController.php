@@ -16,9 +16,13 @@ class CourseRegistrationController extends Controller
         $catalogue = config('registration.catalogue');
         $grade = $request->input('grade');
         $courses = is_string($grade) ? ($catalogue[$grade]['courses'] ?? []) : [];
+        $phoneRules = ['bail', 'required', 'string', 'max:22', 'regex:/^[+0-9 ()-]+$/', function ($attribute, $value, $fail) {
+            if (strlen(preg_replace('/\D/', '', $value)) < 7) $fail('Enter a valid contact number.');
+        }];
         $rules = [
             'submission_id' => ['required', 'uuid'],
             'studentName' => ['required', 'string', 'max:100'],
+            'student_phone' => $phoneRules,
             'grade' => ['required', 'string', Rule::in(array_keys($catalogue))],
             'school' => ['required', 'string', 'max:150'],
             'returning' => ['required', Rule::in(['New student', 'Returning student'])],
@@ -27,9 +31,7 @@ class CourseRegistrationController extends Controller
             'batches' => ['nullable', 'array:'.implode(',', array_keys($courses))],
             'attendance_modes' => ['required', 'array:'.implode(',', array_keys($courses))],
             'guardian' => ['required', 'string', 'max:100'],
-            'phone' => ['required', 'string', 'max:22', 'regex:/^[+0-9 ()-]+$/', function ($attribute, $value, $fail) {
-                if (strlen(preg_replace('/\D/', '', $value)) < 7) $fail('Enter a valid contact number.');
-            }],
+            'phone' => $phoneRules,
             'email' => ['required', 'email:rfc', 'max:200'],
             'message' => ['nullable', 'string', 'max:1000'],
             'consent' => ['required', 'accepted'],

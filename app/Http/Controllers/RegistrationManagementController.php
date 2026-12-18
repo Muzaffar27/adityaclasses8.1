@@ -145,7 +145,7 @@ class RegistrationManagementController extends Controller
         elseif (($filters['email'] ?? null) === 'sent') $query->whereNotNull('acknowledged_at');
         if ($search = $filters['search'] ?? null) {
             $query->where(function (Builder $query) use ($search) {
-                foreach (['reference', 'details->studentName', 'details->guardian', 'details->email', 'details->phone', 'details->school'] as $column) {
+                foreach (['reference', 'details->studentName', 'details->guardian', 'details->email', 'details->phone', 'details->student_phone', 'details->school'] as $column) {
                     $query->orWhere($column, 'like', '%'.$search.'%');
                 }
             });
@@ -253,7 +253,7 @@ class RegistrationManagementController extends Controller
             $safe = static fn ($value) => preg_match('/^[\s]*[=+\-@]/u', (string) $value) ? "'".$value : $value;
             fputcsv($stream, ['Reference', 'Submitted', 'Student', 'Grade', 'School', 'Returning', 'Guardian',
                 'Phone', 'Email', 'Subjects', 'Timetable', 'Monthly tuition', 'Registration status', 'Payment status',
-                'Email status', 'Parent notes', 'Contact consent', 'Optional updates consent', 'Internal notes']);
+                'Email status', 'Parent notes', 'Contact consent', 'Optional updates consent', 'Internal notes', 'Student phone']);
             $query->chunk(200, function ($registrations) use ($stream, $safe) {
                 foreach ($registrations as $registration) {
                     $details = $registration->details;
@@ -267,7 +267,7 @@ class RegistrationManagementController extends Controller
                         $details['phone'], $details['email'], implode('; ', $details['subjects']), $timetable,
                         $details['monthly_total'] ?? '', $registration->registration_status, $registration->payment_status,
                         $registration->acknowledged_at ? 'sent' : 'pending', $details['message'] ?? '',
-                        ! empty($details['consent']) ? 'Yes' : 'No', ! empty($details['updates']) ? 'Yes' : 'No', $registration->staff_notes ?? '']));
+                        ! empty($details['consent']) ? 'Yes' : 'No', ! empty($details['updates']) ? 'Yes' : 'No', $registration->staff_notes ?? '', $details['student_phone'] ?? '']));
                 }
             });
             fclose($stream);

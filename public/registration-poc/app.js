@@ -37,7 +37,7 @@ function selectedCourses() {
 function details() {
   const data = new FormData(form);
   const courses = selectedCourses();
-  return { student: data.get('studentName').trim(), grade: data.get('grade'), school: data.get('school').trim(),
+  return { student: data.get('studentName').trim(), studentPhone: data.get('student_phone').trim(), grade: data.get('grade'), school: data.get('school').trim(),
     guardian: data.get('guardian').trim(), email: data.get('email').trim(), phone: data.get('phone').trim(),
     courses, total: courses.length * (selectedGrade()?.fee || 0) };
 }
@@ -166,8 +166,8 @@ function definitions(target, entries) {
 
 function renderPayment() {
   const data = details();
-  definitions(document.querySelector('#review-student'), [['Student', data.student], ['Grade', data.grade], ['School', data.school]]);
-  definitions(document.querySelector('#review-contact'), [['Parent / guardian', data.guardian], ['Email', data.email], ['Phone', data.phone]]);
+  definitions(document.querySelector('#review-student'), [['Student', data.student], ['Student phone', data.studentPhone], ['Grade', data.grade], ['School', data.school]]);
+  definitions(document.querySelector('#review-contact'), [['Parent / guardian', data.guardian], ['Email', data.email], ['Parent / guardian phone', data.phone]]);
   const list = document.querySelector('#payment-courses');
   list.replaceChildren();
   for (const course of data.courses) {
@@ -240,7 +240,7 @@ form.addEventListener('submit', async event => {
   const fields = new FormData(form);
   const data = details();
   const payload = {
-    studentName: data.student, grade: data.grade, school: data.school, returning: fields.get('returning'),
+    studentName: data.student, student_phone: data.studentPhone, grade: data.grade, school: data.school, returning: fields.get('returning'),
     subjects: data.courses.map(course => course.name), batches: Object.fromEntries(data.courses.map(course => [course.id, course.option.id])),
     attendance_modes: Object.fromEntries(data.courses.map(course => [course.id, course.attendanceMode])),
     guardian: data.guardian, phone: data.phone, email: data.email,

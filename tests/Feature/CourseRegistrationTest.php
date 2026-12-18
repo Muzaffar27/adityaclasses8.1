@@ -36,7 +36,7 @@ class CourseRegistrationTest extends TestCase
     private function payload(): array
     {
         return [
-            'submission_id' => (string) Str::uuid(), 'studentName' => 'Test Student',
+            'submission_id' => (string) Str::uuid(), 'studentName' => 'Test Student', 'student_phone' => '5111 1111',
             'grade' => 'Grade 8', 'school' => 'Test School', 'returning' => 'New student',
             'subjects' => ['English', 'Mathematics'], 'batches' => ['mathematics' => 'batch-2'],
             'attendance_modes' => ['english' => 'online', 'mathematics' => 'face_to_face'],
@@ -59,6 +59,7 @@ class CourseRegistrationTest extends TestCase
         $registration = CourseRegistration::sole();
         $this->assertSame($payload['subjects'], $registration->details['subjects']);
         $this->assertSame('5000 0000', $registration->details['phone']);
+        $this->assertSame('5111 1111', $registration->details['student_phone']);
         $this->assertSame('batch-2', $registration->details['batches']['mathematics']);
         $this->assertSame('Wednesday', $registration->details['timetable'][1]['day']);
         $this->assertSame(1000, $registration->details['monthly_total']);
@@ -93,6 +94,19 @@ class CourseRegistrationTest extends TestCase
             ['consent' => false], ['studentName' => '   '], ['submission_id' => 'invalid'],
         ] as $invalid) {
             $this->postJson('/registration', array_replace($this->payload(), $invalid))->assertUnprocessable();
+        }
+        $this->assertSame(0, CourseRegistration::count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_student_phone_is_required_and_must_be_valid(): void
+    {
+        $payload = $this->payload();
+        unset($payload['student_phone']);
+        $this->postJson('/registration', $payload)->assertUnprocessable()->assertJsonValidationErrors('student_phone');
+        foreach (['', '123', 'invalid', ['51111111']] as $phone) {
+            $this->postJson('/registration', $payload + ['student_phone' => $phone])
+                ->assertUnprocessable()->assertJsonValidationErrors('student_phone');
         }
         $this->assertSame(0, CourseRegistration::count());
         Mail::assertNothingSent();
