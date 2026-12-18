@@ -10,7 +10,7 @@
             <div v-if="nameConfirmed" class="notification is-success is-light" role="status">
                 Your name is saved. You can now use your account.
             </div>
-            <div v-if="profile.must_change_password" class="password-notice" role="alert">
+            <div v-if="showPasswordSection && profile.must_change_password" class="password-notice" role="alert">
                 <div>
                     <strong>Your temporary password needs to be changed.</strong>
                     <p>Choose a private password below before continuing with your lessons.</p>
@@ -209,7 +209,7 @@
                         </form>
                     </section>
 
-                    <section id="security" class="profile-card security-card">
+                    <section v-if="showPasswordSection" id="security" class="profile-card security-card">
                         <div class="section-heading">
                             <div>
                                 <p class="eyebrow">Security</p>
@@ -293,6 +293,9 @@ const user = computed(() => authStore.user)
 const isStudent = computed(() => user.value?.role === 'student')
 const profile = computed(() => user.value?.student_profile || {})
 const parentPhoneLocked = computed(() => Boolean(profile.value.guardian_phone?.trim()))
+const passwordSettingsEnabled = false
+// Keep required password changes available after a tutor-issued reset.
+const showPasswordSection = computed(() => passwordSettingsEnabled || Boolean(isStudent.value && profile.value.must_change_password))
 
 const activeSubjects = ref([])
 const subjectsLoading = ref(false)
