@@ -34,7 +34,7 @@
             <article v-for="(question,i) in test?.questions" :key="test.id + i">
                 <h3>Question {{ i+1 }}</h3>
                 <StructuredQuestion :content="question" />
-                <MathsAnswerEditor :number="i+1" :model-value="test.answers[i]" :read-only="!!test.results || submitting" @update:model-value="edit(i,$event)" />
+                <MathsAnswerEditor :number="i+1" :model-value="test.answers[i]" :read-only="!!test.results || submitting" handwriting-available @update:model-value="edit(i,$event)" />
                 <template v-if="test.results">
                     <strong>{{ test.results[i].correct ? 'Correct' : 'Correct answer · ' + test.results[i].answer }}</strong>
                     <p v-for="(step,j) in test.results[i].working" :key="j">{{ step }}</p>

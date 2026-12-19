@@ -242,20 +242,26 @@ class QuestionAnswerKeyTest extends TestCase
         $this->putJson($url,$body)->assertUnprocessable();
         $body['submit'] = false;
         $body['answers'][0]['answer'] = '0';
-        $this->putJson($url,$body)->assertOk()->assertJsonPath('revision',1);
+        $ink = ['v' => 1, 'strokes' => [[[0.1, 0.2], [0.3, 0.4]]]];
+        $body['answers'][0]['working_ink'] = ['v' => 1, 'strokes' => [[[1.1, 0.2]]]];
+        $this->putJson($url,$body)->assertUnprocessable();
+        $body['answers'][0]['working_ink'] = $ink;
+        $this->putJson($url,$body)->assertOk()->assertJsonPath('revision',1)->assertJsonPath('answers.0.working_ink', $ink);
         $this->putJson($url,$body)->assertConflict();
-        $this->postJson($start)->assertJsonPath('answers.0.answer','0');
+        $this->postJson($start)->assertJsonPath('answers.0.answer','0')->assertJsonPath('answers.0.working_ink', $ink);
         Sanctum::actingAs(User::factory()->create(['role'=>'student']));
         $this->putJson($url,$body)->assertNotFound();
         $this->postJson($start)->assertForbidden();
         Sanctum::actingAs($this->student);
         $body['revision'] = 1;
         $body['submit'] = true;
+        unset($body['answers'][0]['working_ink']);
         foreach ($test['questions'] as $i => $q) {
             if ($i) $body['answers'][$i]['answer'] = app(ExactMathAnswerService::class)->suggest($q)['answer']['final_answer'];
         }
         $this->putJson($url,$body)->assertOk()->assertJsonPath('results.0.correct',false)
-            ->assertJsonPath('results.1.correct',true)->assertJsonMissingPath('results.1.working');
+            ->assertJsonPath('results.1.correct',true)->assertJsonMissingPath('results.1.working')
+            ->assertJsonPath('answers.0.working_ink', $ink);
         $seen = $test['questions'];
         $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 10)->assertJsonPath('topics.0.resume', false);
         foreach ([10, 10, 5] as $unseen) {
