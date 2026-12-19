@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Grade;
 use App\Models\Lesson;
 use App\Models\LessonQuestionSource;
+use App\Models\QuestionReview;
 use App\Models\Subject;
 use App\Models\User;
 use App\Services\LessonQuestionBankService;
@@ -100,6 +101,55 @@ class LessonQuestionBankUploadTest extends TestCase
         $this->assertEqualsCanonicalizing([$first->id, $second->id], array_column($batch['manifest'], 'lesson_id'));
         $this->assertSame(['Mathematics', 'Mathematics'], array_column($batch['manifest'], 'subject'));
         $this->assertSame('pending', LessonQuestionSource::where('lesson_id', $first->id)->sole()->status);
+    }
+
+    public function test_worker_claims_all_earliest_topics_across_subjects_before_later_topics(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
+        $lessons = [];
+        $prototype = $this->lesson();
+        $otherSubject = Subject::create(['name' => 'Accounts']);
+        foreach (['10. Later', '2. Next', '1. First mathematics', '1. First accounts', 'General'] as $index => $topic) {
+            $lesson = $index === 0 ? $prototype : $prototype->replicate();
+            $lesson->fill(['topic' => $topic, 'subject_id' => $index === 3 ? $otherSubject->id : $prototype->subject_id]);
+            $lesson->save();
+            $this->upload($lesson);
+            $lessons[$index] = $lesson->id;
+        }
+        $service = app(LessonQuestionBankService::class);
+        $first = $service->exportWork(str_repeat('a', 64), 2);
+        $this->assertSame([$lessons[2], $lessons[3]], array_column($first['jobs'], 'lesson_id'));
+        $this->assertSame([$lessons[2], $lessons[3], $lessons[1], $lessons[0], $lessons[4]], array_column($first['manifest'], 'lesson_id'));
+        $next = $service->exportWork(str_repeat('a', 64), 3);
+        $this->assertSame([$lessons[1], $lessons[0], $lessons[4]], array_column($next['jobs'], 'lesson_id'));
+    }
+
+    public function test_worker_reconciles_only_source_valid_completed_reports_without_flagged_questions(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
+        $lesson = $this->lesson();
+        $this->upload($lesson);
+        $source = LessonQuestionSource::sole();
+        $hash = hash_file('sha256', Storage::disk('local')->path($source->pdf_path));
+        $questions = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $id = hash('sha256', 'completed-question-'.$i);
+            $questions[$id] = ['id' => $id, 'active' => true, 'grade_id' => $lesson->grade_id, 'subject_id' => $lesson->subject_id,
+                'instructions' => 'Evaluate:', 'text' => "$i + 1", 'origins' => [['source_key' => "{$lesson->grade_id}:{$lesson->subject_id}:{$lesson->id}:question",
+                    'source_sha256' => $hash, 'page' => 2, 'label' => (string) $i]]];
+        }
+        Storage::disk('local')->put('structured/bank.json', json_encode(['questions' => $questions]));
+        $source->update(['status' => 'processed_with_issues', 'source_sha256' => $hash, 'question_ids' => array_keys($questions),
+            'question_count' => 5, 'skipped_count' => 4, 'processor_version' => str_repeat('a', 64)]);
+        $review = QuestionReview::create(['id' => array_key_first($questions), 'grade_id' => $lesson->grade_id, 'subject_id' => $lesson->subject_id,
+            'status' => 'needs_correction', 'content' => ['text' => '1 + 1'], 'origins' => []]);
+        $service = app(LessonQuestionBankService::class);
+        $this->assertSame([], $service->exportWork(str_repeat('a', 64))['jobs']);
+        $review->update(['status' => 'pending']);
+        $batch = $service->exportWork(str_repeat('a', 64));
+        $this->assertSame([$source->id], array_column($batch['jobs'], 'id'));
+        $this->assertTrue($batch['manifest'][0]['reconcile_starter_coverage']);
+        $this->assertSame(array_keys($questions), $source->fresh()->question_ids);
     }
 
     public function test_both_question_slots_are_independent_and_answer_pdf_does_not_queue(): void

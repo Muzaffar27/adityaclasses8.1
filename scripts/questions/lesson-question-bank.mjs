@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile, mkdir, open, rename, unlink, realpath } from 'node:fs/promises';
 import path from 'node:path';
+import { sourcesInTopicOrder } from './pdf-question-core.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const normalise = value => typeof value === 'string' ? value.normalize('NFKC').replace(/[–−]/g, '-').replace(/\s+/g, ' ').trim()
@@ -20,6 +21,10 @@ export function questionFingerprint(question) {
 
 function hasEnoughQuestions(record, maxQuestions) {
     return maxQuestions !== null && new Set(record.occurrences.map(occurrence => occurrence.question_id)).size >= maxQuestions;
+}
+
+function occurrencePosition(occurrence) {
+    return `${occurrence.page}:${String(occurrence.label).normalize('NFKC').trim().replace(/^Question\s+/i, '').replace(/\s+/g, '').replace(/[.]$/, '')}`;
 }
 
 export function sourceKey(source) {
@@ -96,7 +101,7 @@ export async function processLessonBank({ root, manifest, processorVersion, extr
         const activeKeys = new Set(keys);
         const bank = await readBank(root);
         const stats = { scanned_pdfs: 0, skipped_unchanged_pdfs: 0, failed_pdfs: 0, added_questions: 0, duplicate_occurrences: 0 };
-        for (const source of manifest) {
+        for (const source of sourcesInTopicOrder(manifest)) {
             if (onlySourceKeys && !onlySourceKeys.has(sourceKey(source))) continue;
             const key = sourceKey(source), previous = bank.sources[key];
             let current;
@@ -108,6 +113,16 @@ export async function processLessonBank({ root, manifest, processorVersion, extr
                 const hasEnough = sameSource && hasEnoughQuestions(previous, maxQuestions);
                 if (hasEnough || (sameSource && !source.force_reprocess && previous.processor_version === processorVersion)) {
                     previous.local_pdf = source.local_pdf;
+                    if (hasEnough && source.reconcile_starter_coverage) {
+                        previous.coverage_history ??= [];
+                        if (previous.rejected?.length || previous.skipped_pages?.length) previous.coverage_history.push({
+                            reconciled_at: new Date().toISOString(), processor_version: previous.processor_version,
+                            rejected: previous.rejected || [], skipped_pages: previous.skipped_pages || [],
+                        });
+                        previous.rejected = [];
+                        previous.skipped_pages = [];
+                        previous.status = 'processed';
+                    }
                     stats.skipped_unchanged_pdfs++; continue;
                 }
                 // Clear the processed state before extraction. Nothing in the generator rescans a PDF.
@@ -117,16 +132,18 @@ export async function processLessonBank({ root, manifest, processorVersion, extr
                 const extracted = await extract(source, current.bytes, current.sha256, { root, maxQuestions });
                 const occurrences = sameSource && maxQuestions !== null ? [...previous.occurrences] : [];
                 const retained = new Set(occurrences.map(occurrence => occurrence.question_id));
+                const occupied = new Set(occurrences.map(occurrencePosition));
                 for (const candidate of extracted.questions) {
                     if (candidate.grade_id !== source.grade_id || candidate.subject_id !== source.subject_id) throw new Error('Extracted question does not match its source course.');
                     const id = questionFingerprint(candidate);
-                    if (maxQuestions !== null && retained.has(id)) continue;
+                    if (maxQuestions !== null && (retained.has(id) || occupied.has(occurrencePosition(candidate)))) continue;
                     if (!bank.questions[id]) {
                         bank.questions[id] = { id, ...questionContent(candidate), created_at: new Date().toISOString(), active: false, origins: [], status: 'structured_unverified' };
                         stats.added_questions++;
                     } else stats.duplicate_occurrences++;
                     occurrences.push({ question_id: id, page: candidate.page, label: candidate.label });
                     retained.add(id);
+                    occupied.add(occurrencePosition(candidate));
                     if (retained.size === maxQuestions) break;
                 }
                 const complete = retained.size === maxQuestions;

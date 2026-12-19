@@ -8,9 +8,21 @@ const end = /^(?:(?:worked\s+)?(?:examples?|solutions?|answers?|answer key)|part
 const firstWord = /^(?:define|state|explain|describe|distinguish|identify|list|give|name|which|why|what|how|where|when)\b/i;
 
 export function recoverPracticeText(items, height, subject, topic) {
+    if (/^(?:mathematics|maths)$/i.test(subject || '') && /coordinates geometry|trigonometry/i.test(topic)) {
+        const questions = recoverStandaloneGeometryText(items, height, topic);
+        if (questions.length) return questions;
+    }
     const prose = /^(?:accounts|accounting|biology)$/i.test(subject || '');
     const probability = /\bprobability\b/i.test(topic);
     if (!prose && !probability) return [];
+    if (/^(?:accounts|accounting)$/i.test(subject || '') && /double entry/i.test(topic)) {
+        const transactions = recoverDoubleEntryTransactions(items, height);
+        if (transactions.length) return transactions;
+    }
+    if (/^(?:accounts|accounting)$/i.test(subject || '') && /trial balance|cash book|income statement|financial position|adjustments/i.test(topic)) {
+        const structured = recoverAccountingQuestion(items, height, topic);
+        if (structured.length) return structured;
+    }
     const rows = textLines(items, height).filter(row => row.y < height - 42).map(row => joinPdfText(row.items));
     const heading = rows.findIndex(row => prose ? section.test(row) : exercise.test(row));
     const continuation = heading < 0 && probability && Number(rows[0]?.match(numbered)?.[1]) > 1 && !rows.some(row => end.test(row));
@@ -43,4 +55,72 @@ export function recoverPracticeText(items, height, subject, topic) {
     }
     finish();
     return continuation && questions.length < 2 ? [] : questions;
+}
+
+function recoverStandaloneGeometryText(items, height, topic) {
+    const rows = textLines(items, height).filter(row=>row.y<height-42).map(row=>joinPdfText(row.items));
+    if (rows.some(row=>/^\s*(?:worked examples?|solutions?|answers?)\b/i.test(row))) return [];
+    const marker = rows.findIndex(row=>/^Question\s+\d+\s*\.?$/i.test(row));
+    if (marker<0 || rows.slice(marker+1).some(row=>/^Question\s+\d+/i.test(row))) return [];
+    const text=rows.slice(marker+1).join(' ').trim();
+    if (!/\.$/.test(text) || /\b(?:diagram|figure|shown|below|above|table)\b|_{2,}|\.{3,}/i.test(text)) return [];
+    const coordinates=/coordinates geometry/i.test(topic) && /^(?:Points?\s+[A-Z]|A straight line|A line)\b/.test(text)
+        && /\(-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?\)/.test(text) && /\b(?:Find|Calculate)\b/.test(text);
+    const sineRule=/trigonometry/i.test(topic) && /^In triangle [A-Z]{3}, side [A-Z]{2} = \d+(?:\.\d+)? cm, side [A-Z]{2} = \d+(?:\.\d+)? cm and angle [A-Z]{3} = \d+(?:\.\d+)? degrees\. Angle [A-Z]{3} is acute\. Find angle [A-Z]{3} using the sine rule\. Give your answer to one decimal place\.$/.test(text);
+    return coordinates || sineRule ? [{label:rows[marker].match(/\d+/)[0],instructions:'',text}] : [];
+}
+
+export function recoverAccountingQuestion(items, height, topic) {
+    const rows = textLines(items, height).filter(row => row.y < height - 42)
+        .map(row => ({ ...row, text: joinPdfText(row.items) }));
+    const marker = rows.findIndex(row => /^Question\s+\d{1,2}\s*\.?$/i.test(row.text)
+        || (/adjustments/i.test(topic) && /^\d{1,2}\s*\.\s*\S/.test(row.text)));
+    if (marker < 0 || rows.slice(0, marker).some(row => /example|solution|answer|important notes/i.test(row.text))) return [];
+    const block = rows.slice(marker);
+    if (block.slice(1).some(row => /^Question\s+\d/i.test(row.text))) return [];
+    const answer = block.findIndex(row => /^\s*(?:answers?|solutions?)\s*:/i.test(row.text));
+    const questionRows = answer < 0 ? block : block.slice(0, answer);
+    const text = questionRows.map(row => row.text).join(' ');
+    const instruction = /trial balance/i.test(topic) ? /\bprepare (?:a|the) (?:corrected )?trial balance\b/i
+        : /cash book/i.test(topic) ? /\b(?:record|prepare|complete)\b.{0,160}\b(?:cash book|cash account|bank account)\b/i
+        : /income statement/i.test(topic) ? /\bprepare\b.{0,140}\bincome statement\b/i
+        : /financial position/i.test(topic) ? /\bprepare\b.{0,140}\b(?:balance sheet|statement of financial position)\b/i
+        : /\bcalculate\b.{0,120}\bdepreciation\b/i;
+    if (!instruction.test(text) || !/\$/.test(text) || (text.match(/\d+/g) || []).length < 6 || /\b(?:worked example|solution)\b/i.test(text)) return [];
+    const glyphs = questionRows.flatMap(row => row.items.map(item => ({ ...item, y: row.y })));
+    const left = Math.max(0, Math.min(...glyphs.map(item => item.x)) - 6);
+    const top = Math.max(0, Math.min(...glyphs.map(item => item.y - item.height)) - 4);
+    const right = Math.max(...glyphs.map(item => item.x + item.width)) + 6;
+    const bottom = Math.min(answer < 0 ? height - 40 : block[answer].y - block[answer].items[0].height - 2, questionRows.at(-1).y + 6);
+    if (bottom <= top || right <= left) return [];
+    return [{ label: block[0].text.match(/\d+/)[0], instructions: '', text: 'Answer the attached question.',
+        crop: { x: left, y: top, width: right - left, height: bottom - top } }];
+}
+
+function recoverDoubleEntryTransactions(items, height) {
+    const rows = textLines(items, height).filter(row => row.y < height - 42)
+        .map(row => ({ ...row, text: joinPdfText(row.items) }));
+    const prompt = rows.findIndex(row => /^(?:\(a\)\s*)?Complete the table below by writing the accounts? to be debited and credited for each transaction\.$/i.test(row.text));
+    if (prompt < 0) return [];
+    const heading = rows.slice(prompt + 1).findIndex(row => /^Account to be debited\s+Account to be credited$/i.test(row.text));
+    if (heading < 0 || heading > 2) return [];
+    const header = rows[prompt + heading + 1];
+    const question = rows.slice(0, prompt).reverse().find(row => /^Question\s+\d+$/i.test(row.text));
+    if (!question) return [];
+    const label = question.text.match(/\d+/)[0];
+    const candidates = [];
+    let date = '';
+    for (const row of rows.slice(prompt + heading + 2)) {
+        if (/^[A-Z][a-z]{2,8}\s+\d{4}$/.test(row.text)) {
+            date = row.text;
+            continue;
+        }
+        if (/^\([a-z]\)|^Question\s+\d+|^Website\b/i.test(row.text)) break;
+        // A filled debit or credit column is an answer, not an unanswered transaction.
+        if (row.items.some(item => item.x + item.width > header.items[0].x)) break;
+        if (!/^(?:\d{1,2}\s+)?(?:Started|Purchased|Bought|Sold|Paid|Received|[A-Z][a-z]+ returned)\b[^$]*\$\s*[\d,]+(?:\.\d{2})?(?:\s+from [\p{L}\d .'-]+)?\.?$/iu.test(row.text)) break;
+        candidates.push({ label: `${label}(a)-${candidates.length + 1}`, instructions: 'Write the accounts to be debited and credited for this transaction.',
+            text: [date, row.text].filter(Boolean).join(' ') });
+    }
+    return candidates.length >= 2 ? candidates : [];
 }

@@ -29,6 +29,14 @@ test('shared diagrams retain subparts and known instructions continue onto the n
 test('worked diagram examples cannot enter the question bank',()=>{
     assert.equal(diagramRegions([item('Exercise 1',50,60),item('Worked example',50,90),item('(a)',50,130)],595,840).regions.length,0);
 });
+
+test('fragmented diagram labels are recognised without treating decimal lengths as question numbers', () => {
+    const result = diagramRegions([item('(',60,90), item('e',65,90), item(')',71,90),
+        item('(',60,400), item('f',65,400), item(')',71,400), item('5.',130,500), item('6',142,500), item('cm',154,500)],
+        595,840,'Find the unknown marked length:');
+    assert.deepEqual(result.regions.map(r=>r.label),['(e)','(f)']);
+    assert.equal(result.regions[0].rect.x,20);
+});
 test('diagram identity is included in approval fingerprint and unsafe asset paths are rejected',()=>{
     const a='a'.repeat(64), b='b'.repeat(64);
     const question={grade_id:8,subject_id:1,instructions:'Find x.',text:'Diagram:',diagrams:[{sha256:a,path:`structured/diagrams/${a}.png`,width:100,height:100}]};

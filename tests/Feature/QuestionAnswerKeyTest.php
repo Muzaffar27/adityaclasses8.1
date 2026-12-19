@@ -124,6 +124,84 @@ class QuestionAnswerKeyTest extends TestCase
         }
     }
 
+    public function test_independent_practice_publishes_without_pdf_and_can_be_marked_by_a_student(): void
+    {
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $example = Lesson::firstOrFail();
+        $lesson = Lesson::create(['grade_id' => $example->grade_id, 'subject_id' => $example->subject_id,
+            'topic' => '18. Coordinates Geometry', 'title' => 'Coordinates Geometry (Introduction)',
+            'vimeo_url' => 'https://player.vimeo.com/video/1', 'is_active' => true]);
+        $pool = \App\Services\TopicPractice::pool($lesson->grade_id, $lesson->subject_id, $lesson->topic);
+        $sourceCount = LessonQuestionSource::count();
+        $reviewCount = QuestionReview::count();
+        $this->artisan('assessments:publish-practice')->assertSuccessful();
+        $this->assertDatabaseCount('practice_variations', 0);
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $this->assertDatabaseCount('practice_variations', 30);
+        $this->assertSame($sourceCount, LessonQuestionSource::count());
+        $this->assertSame($reviewCount, QuestionReview::count());
+        $this->assertNull($lesson->fresh()->question_pdf_path);
+        $this->getJson('/api/admin/generation-report/'.$pool)->assertOk()->assertJsonCount(30, 'rows');
+        Sanctum::actingAs($this->student);
+        $url = '/api/test-papers/practice';
+        $this->getJson($url.'/topics')->assertOk()->assertJsonFragment(['id' => $pool, 'size' => 10]);
+        $test = $this->postJson($url.'/'.$pool.'/start')->assertOk()->assertJsonCount(10, 'questions')->json();
+        $answers = [];
+        foreach ($test['questions'] as $question) {
+            preg_match('/A\((-?\d+), (-?\d+)\) and B\((-?\d+), (-?\d+)\)/', $question['text'], $matches);
+            [, $x1, $y1, $x2, $y2] = $matches;
+            $answer = str_contains($question['text'], 'gradient') ? ($y2 - $y1) / ($x2 - $x1)
+                : (str_contains($question['text'], 'x-coordinate') ? ($x1 + $x2) / 2 : ($y1 + $y2) / 2);
+            $answers[] = ['answer' => (string) $answer, 'working' => ''];
+        }
+        $submitted = $this->putJson($url.'/'.$test['id'], ['answers' => $answers, 'revision' => 0, 'submit' => true])->assertOk()->json();
+        $this->assertSame(10, collect($submitted['results'])->where('correct', true)->count());
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->postJson($url.'/'.$pool.'/start')->assertForbidden();
+    }
+
+    public function test_topic_one_publication_and_student_biology_practice(): void
+    {
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $grade = Grade::firstOrFail();
+        $biology = Subject::create(['name' => 'Biology']);
+        LessonAccess::create(['user_id' => $this->student->id, 'grade_id' => $grade->id, 'subject_id' => $biology->id, 'status' => 'accepted']);
+        $lesson = Lesson::create(['grade_id' => $grade->id, 'subject_id' => $biology->id,
+            'topic' => '1. Blood Circulatory System', 'title' => 'Heart & Blood', 'vimeo_url' => 'https://player.vimeo.com/video/1', 'is_active' => true]);
+        $this->artisan('assessments:publish-practice --topic=1 --apply')->assertSuccessful();
+        $this->assertDatabaseCount('practice_variations', 30);
+        $pool = \App\Services\TopicPractice::pool($grade->id, $biology->id, $lesson->topic);
+        $rows = $this->getJson('/api/admin/generation-report/'.$pool)->assertOk()->json('rows');
+        $this->assertCount(30, array_unique(array_column(array_column(array_column($rows, 'snapshot'), 'content'), 'text')));
+        Sanctum::actingAs($this->student);
+        $url = '/api/test-papers/practice';
+        $test = $this->postJson($url.'/'.$pool.'/start')->assertOk()->assertJsonCount(10, 'questions')->json();
+        $byText = collect($rows)->keyBy('snapshot.content.text');
+        $answers = array_map(fn ($question) => ['answer' => $byText[$question['text']]['snapshot']['answer'], 'working' => ''], $test['questions']);
+        $submitted = $this->putJson($url.'/'.$test['id'], ['answers' => $answers, 'revision' => 0, 'submit' => true])->assertOk()->json();
+        $this->assertSame(10, collect($submitted['results'])->where('correct', true)->count());
+    }
+
+    public function test_practice_backfill_publishes_pending_pools_in_topic_number_order(): void
+    {
+        $lessons = Lesson::orderBy('id')->get();
+        $lessons[0]->update(['topic' => '10. Later']);
+        $lessons[1]->update(['topic' => '2. Next']);
+        $lessons[2]->update(['topic' => 'Topic 1']);
+        $practice = \Mockery::mock(\App\Services\TopicPractice::class);
+        $practice->shouldReceive('lessonCounts')->once()->andReturn([
+            $lessons[0]->id => ['pool' => 'later', 'pending' => 1],
+            $lessons[1]->id => ['pool' => 'next', 'pending' => 1],
+            $lessons[2]->id => ['pool' => 'first', 'pending' => 1],
+        ]);
+        foreach (['first', 'next', 'later'] as $pool) {
+            $practice->shouldReceive('publishPool')->once()->with($pool)->ordered()->andReturn(1);
+        }
+        $this->app->instance(\App\Services\TopicPractice::class, $practice);
+        $this->artisan('assessments:publish-practice --apply')->expectsOutput('Published 3')->assertSuccessful();
+    }
+
     public function test_private_variations_and_student_topic_practice_are_separate_from_assigned_tests(): void
     {
         // Existing keys approved before practice was installed still support manual review.
@@ -425,6 +503,24 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame('draft', $key->status);
         $this->assertSame($this->tutor->id, $key->created_by);
         $this->assertNull($key->approved_by);
+    }
+
+    public function test_automatic_drafting_prioritizes_the_lowest_current_topic_number(): void
+    {
+        config(['answer_ai.automatic' => true]);
+        foreach (['A' => '10. Later', 'B' => '2. Next', 'C' => 'Topic 1'] as $old => $topic) {
+            // Keep the source binding intact while simulating existing correctly processed topics.
+            Lesson::where('topic', $old)->update(['topic' => $topic]);
+            LessonQuestionSource::where('topic', $old)->update(['topic' => $topic]);
+        }
+        QuestionReview::query()->update(['status' => 'pending', 'reviewer_id' => $this->tutor->id]);
+        $first = hash('sha256', 'C:0');
+        $next = hash('sha256', 'B:0');
+        QuestionReview::whereIn('id', [$this->question, $first, $next])->update(['status' => 'approved']);
+        $this->artisan('assessments:generate-answer-drafts', ['--limit' => 1])->assertSuccessful();
+        $this->assertSame($first, QuestionAnswerKey::sole()->question_id);
+        $this->artisan('assessments:generate-answer-drafts', ['--limit' => 1])->assertSuccessful();
+        $this->assertEqualsCanonicalizing([$first, $next], QuestionAnswerKey::pluck('question_id')->all());
     }
 
     public function test_answer_review_only_lists_questions_without_a_current_approved_key(): void

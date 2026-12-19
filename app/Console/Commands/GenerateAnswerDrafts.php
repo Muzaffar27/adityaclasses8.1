@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\ExactMathAnswerService;
 use App\Services\QuestionAnswerKeyService;
 use App\Services\QuestionReviewService;
+use App\Services\TopicWorkOrder;
 use App\Services\WorkersAiAnswerService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -57,17 +58,21 @@ class GenerateAnswerDrafts extends Command
             $deferred = 'answer-draft-automation:'.$review->id.':'.$hash.':'.WorkersAiAnswerService::VERSION;
             if (Cache::has($deferred)) continue;
             $candidate = [$actor, $review->id, $hash, $deferred];
-            if ($maths->suggest($content)['supported']) $local[] = [...$candidate, false];
-            elseif ($ai->availableFor($content)) $remote[] = [...$candidate, true];
+            $topicNumber = TopicWorkOrder::questionNumber($question);
+            if ($maths->suggest($content)['supported']) $local[] = [...$candidate, false, $topicNumber];
+            elseif ($ai->availableFor($content)) $remote[] = [...$candidate, true, $topicNumber];
         }
 
         $this->line(sprintf('Local candidates: %d. AI candidates: %d.', count($local), count($remote)));
         if ($this->option('dry-run')) return self::SUCCESS;
         $attempted = $saved = 0;
-        $reserveForAi = $limit > 1 && $remote && $ai->quotaAvailable() && !Cache::has(self::BACKOFF_KEY);
-        $batch = array_merge(array_slice($local, 0, $reserveForAi ? $limit - 1 : $limit), $remote);
+        $remotePaused = false;
+        $batch = array_merge($local, $remote);
+        // Within the same topic, retain the inexpensive local solver's priority.
+        usort($batch, fn ($a, $b) => $a[5] <=> $b[5] ?: $a[4] <=> $b[4]);
         foreach ($batch as [$actor, $id, $hash, $deferred, $tryAi]) {
-            if ($attempted >= $limit || ($tryAi && (!$ai->quotaAvailable() || Cache::has(self::BACKOFF_KEY)))) break;
+            if ($attempted >= $limit) break;
+            if ($tryAi && ($remotePaused || !$ai->quotaAvailable() || Cache::has(self::BACKOFF_KEY))) continue;
             $attempted++;
             try {
                 $result = $keys->generate($actor, $id, $tryAi ? $hash : null, background: true);
@@ -78,12 +83,13 @@ class GenerateAnswerDrafts extends Command
             } catch (HttpExceptionInterface $e) {
                 if ($e->getStatusCode() === 429) {
                     $this->warn('AI quota reached. Later runs will check for the reset.');
-                    break;
+                    $remotePaused = true;
+                    continue;
                 }
                 if ($tryAi && $e->getStatusCode() === 503) {
                     Cache::put(self::BACKOFF_KEY, true, now()->addMinutes(30));
                     $this->warn('AI drafting paused for 30 minutes. '.$e->getMessage());
-                    break;
+                    continue;
                 }
                 if ($e->getStatusCode() === 502) Cache::put($deferred, true, now()->addDay());
                 elseif ($e->getStatusCode() !== 409) throw $e;
