@@ -16,6 +16,14 @@ class IndependentTopicPractice
             $topic = preg_replace('/^\s*\d+\s*\.\s*/', '', $lesson->topic);
             $subject = $lesson->subject?->name ?? '';
             $rule = match (true) {
+                $subject === 'Mathematics' && str_starts_with(strtolower($topic), 'decimal numbers') => str_contains($topic, '+') ? 'decimal_arithmetic' : 'decimal_multiply_divide',
+                $subject === 'Mathematics' && strcasecmp($topic, 'Bodmas') === 0 => 'bodmas',
+                $subject === 'Pure Mathematics' && $topic === 'Indices' => 'indices',
+                $subject === 'Add Maths' && $topic === 'Factorisation' => 'factorisation',
+                $subject === 'Mechanics' && html_entity_decode($topic) === 'Forces & Equilibrium' => 'forces',
+                $subject === 'Statistics 2' && $topic === 'Poisson Distribution' => 'poisson',
+                in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Introduction' => 'accounting_intro',
+                $subject === 'Biology' && $topic === 'Blood Circulatory System' => 'circulation',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Cash Book' => 'cash_book',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Income Statement (Simple)' => 'income_statement',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Statement of Financial Position (SOFP) [Simple]' => 'financial_position',
@@ -51,6 +59,8 @@ class IndependentTopicPractice
 
     private function question(string $rule, int $n): array
     {
+        $topicOne = new TopicOnePracticeQuestions();
+        if ($topicOne->supports($rule)) return $topicOne->question($rule, $n);
         if ($rule === 'cash_book') {
             $opening = 500 + 37 * $n; $sale = 200 + 13 * $n; $expense = 80 + 7 * $n;
             $debt = 400 + 20 * $n; $discount = 20 + $n; $paid = $debt - $discount;

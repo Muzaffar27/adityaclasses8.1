@@ -161,6 +161,28 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson($url.'/'.$pool.'/start')->assertForbidden();
     }
 
+    public function test_topic_one_publication_and_student_biology_practice(): void
+    {
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $grade = Grade::firstOrFail();
+        $biology = Subject::create(['name' => 'Biology']);
+        LessonAccess::create(['user_id' => $this->student->id, 'grade_id' => $grade->id, 'subject_id' => $biology->id, 'status' => 'accepted']);
+        $lesson = Lesson::create(['grade_id' => $grade->id, 'subject_id' => $biology->id,
+            'topic' => '1. Blood Circulatory System', 'title' => 'Heart & Blood', 'vimeo_url' => 'https://player.vimeo.com/video/1', 'is_active' => true]);
+        $this->artisan('assessments:publish-practice --topic=1 --apply')->assertSuccessful();
+        $this->assertDatabaseCount('practice_variations', 30);
+        $pool = \App\Services\TopicPractice::pool($grade->id, $biology->id, $lesson->topic);
+        $rows = $this->getJson('/api/admin/generation-report/'.$pool)->assertOk()->json('rows');
+        $this->assertCount(30, array_unique(array_column(array_column(array_column($rows, 'snapshot'), 'content'), 'text')));
+        Sanctum::actingAs($this->student);
+        $url = '/api/test-papers/practice';
+        $test = $this->postJson($url.'/'.$pool.'/start')->assertOk()->assertJsonCount(10, 'questions')->json();
+        $byText = collect($rows)->keyBy('snapshot.content.text');
+        $answers = array_map(fn ($question) => ['answer' => $byText[$question['text']]['snapshot']['answer'], 'working' => ''], $test['questions']);
+        $submitted = $this->putJson($url.'/'.$test['id'], ['answers' => $answers, 'revision' => 0, 'submit' => true])->assertOk()->json();
+        $this->assertSame(10, collect($submitted['results'])->where('correct', true)->count());
+    }
+
     public function test_practice_backfill_publishes_pending_pools_in_topic_number_order(): void
     {
         $lessons = Lesson::orderBy('id')->get();
