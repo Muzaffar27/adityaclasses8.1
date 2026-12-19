@@ -12,10 +12,15 @@ class IndependentTopicPractice
     public function pools(): array
     {
         $pools = [];
-        foreach (Lesson::with('subject')->where('is_active', true)->whereNotNull('topic')->orderBy('id')->get() as $lesson) {
+        foreach (Lesson::with(['subject', 'grade'])->where('is_active', true)->whereNotNull('topic')->orderBy('id')->get() as $lesson) {
             $topic = preg_replace('/^\s*\d+\s*\.\s*/', '', $lesson->topic);
             $subject = $lesson->subject?->name ?? '';
             $rule = match (true) {
+                $subject === 'Physics' && TopicWorkOrder::number($lesson->topic) === 1 => 'physics_measurement',
+                $subject === 'Physics' && TopicWorkOrder::number($lesson->topic) === 2 => 'physics_motion',
+                $subject === 'Chemistry' && TopicWorkOrder::number($lesson->topic) === 1 && $lesson->grade?->name === 'Grade 10' => 'chemistry_states',
+                $subject === 'Chemistry' && TopicWorkOrder::number($lesson->topic) === 1 => 'chemistry_air',
+                $subject === 'Chemistry' && TopicWorkOrder::number($lesson->topic) === 2 => 'chemistry_atoms',
                 $subject === 'Mathematics' && str_starts_with(strtolower($topic), 'decimal numbers') => str_contains($topic, '+') ? 'decimal_arithmetic' : 'decimal_multiply_divide',
                 $subject === 'Mathematics' && strcasecmp($topic, 'Bodmas') === 0 => 'bodmas',
                 $subject === 'Pure Mathematics' && $topic === 'Indices' => 'indices',
@@ -104,6 +109,8 @@ class IndependentTopicPractice
 
     private function question(string $rule, int $n): array
     {
+        $science = new ScienceFoundationPracticeQuestions();
+        if ($science->supports($rule)) return $science->question($rule, $n);
         $topicOne = new TopicOnePracticeQuestions();
         if ($topicOne->supports($rule)) return $topicOne->question($rule, $n);
         $topicTwo = new TopicTwoPracticeQuestions();

@@ -188,7 +188,7 @@ class QuestionAnswerKeyTest extends TestCase
         $lessons = Lesson::orderBy('id')->get();
         $lessons[0]->update(['topic' => '10. Later']);
         $lessons[1]->update(['topic' => '2. Next']);
-        $lessons[2]->update(['topic' => '1. First']);
+        $lessons[2]->update(['topic' => 'Topic 1']);
         $practice = \Mockery::mock(\App\Services\TopicPractice::class);
         $practice->shouldReceive('lessonCounts')->once()->andReturn([
             $lessons[0]->id => ['pool' => 'later', 'pending' => 1],
@@ -508,7 +508,7 @@ class QuestionAnswerKeyTest extends TestCase
     public function test_automatic_drafting_prioritizes_the_lowest_current_topic_number(): void
     {
         config(['answer_ai.automatic' => true]);
-        foreach (['A' => '10. Later', 'B' => '2. Next', 'C' => '1. First'] as $old => $topic) {
+        foreach (['A' => '10. Later', 'B' => '2. Next', 'C' => 'Topic 1'] as $old => $topic) {
             // Keep the source binding intact while simulating existing correctly processed topics.
             Lesson::where('topic', $old)->update(['topic' => $topic]);
             LessonQuestionSource::where('topic', $old)->update(['topic' => $topic]);

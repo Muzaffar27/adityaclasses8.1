@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 
 export function sourcesInTopicOrder(manifest) {
     const number = source => {
-        const match = String(source.topic ?? '').match(/^\s*(\d+)/);
+        const match = String(source.topic ?? '').match(/^\s*(?:topic\s+)?(\d+)/i);
         return match && Number(match[1]) > 0 ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
     };
     return [...manifest].sort((a, b) => number(a) - number(b));

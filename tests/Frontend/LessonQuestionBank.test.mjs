@@ -36,10 +36,10 @@ test('a bounded worker processes only claimed PDFs and retains other source hist
 
 test('the standalone extractor follows ascending topic numbers across its manifest', async t => {
     const f = await fixture(t, 4);
-    const manifest = f.manifest.map((source, i) => ({...source, topic: ['10. Later','2. Next','1. First','General'][i]}));
+    const manifest = f.manifest.map((source, i) => ({...source, topic: ['10. Later','2. Next','Topic 1','General'][i]}));
     const calls = [];
     await processLessonBank({...f, manifest, extract: async source => {calls.push(source.topic); return result(source, ['question']);}});
-    assert.deepEqual(calls, ['1. First','2. Next','10. Later','General']);
+    assert.deepEqual(calls, ['Topic 1','2. Next','10. Later','General']);
 });
 
 test('an unchanged PDF is not extracted a second time', async t => {

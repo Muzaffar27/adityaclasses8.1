@@ -6,7 +6,7 @@ class TopicWorkOrder
 {
     public static function number(?string $topic): int
     {
-        if (preg_match('/^\s*(\d+)/', $topic ?? '', $match) && (int) $match[1] > 0) {
+        if (preg_match('/^\s*(?:topic\s+)?(\d+)/i', $topic ?? '', $match) && (int) $match[1] > 0) {
             return (int) $match[1];
         }
 
