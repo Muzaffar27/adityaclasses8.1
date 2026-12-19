@@ -37,6 +37,22 @@ class IndependentTopicPractice
                 $subject === 'Add Maths' && $topic === 'Completing the Squares' => 'completing_square',
                 $subject === 'Mathematics' && $topic === 'Binomial Expansion' => 'binomial_expansion',
                 in_array($subject, ['Add Maths', 'Pure Mathematics'], true) && in_array($topic, ['Quadratics', 'Quadratic Curve Sketching'], true) => 'quadratics',
+                $subject === 'Mathematics' && $topic === 'Factorisation' => 'common_factor',
+                $subject === 'Add Maths' && $topic === 'Nature of Roots' => 'nature_roots',
+                $subject === 'Mathematics' && $topic === 'Subject of Formula' => 'subject_formula',
+                $subject === 'Add Maths' && $topic === 'Long Division' => 'polynomial_division',
+                in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Adjustments' => 'depreciation',
+                $subject === 'Mathematics' && in_array($topic, ['Equation', 'Equations'], true) => 'linear_equation',
+                $subject === 'Pure Mathematics' && $topic === 'Binomial Theorem' => 'binomial_theorem',
+                $subject === 'Add Maths' && $topic === 'Cubic Equations' => 'cubic_equation',
+                $subject === 'Mathematics' && str_starts_with($topic, 'Inequalities') => 'inequality',
+                $subject === 'Pure Mathematics' && strcasecmp($topic, 'Equation of circle') === 0 => 'circle_equation',
+                $subject === 'Add Maths' && $topic === 'Indices' => 'indices',
+                $subject === 'Mathematics' && $topic === 'Percentage' => 'percentage',
+                $subject === 'Mathematics' && $topic === "Pythagoras' Theorem" => 'pythagoras',
+                $subject === 'Pure Mathematics' && $topic === 'Arithmetic and Geometric progression' => 'progression',
+                $subject === 'Add Maths' && strcasecmp($topic, 'Coordinates Geometry') === 0 => 'coordinates',
+                $subject === 'Mathematics' && $topic === 'Rates' => 'rates',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Cash Book' => 'cash_book',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Income Statement (Simple)' => 'income_statement',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Statement of Financial Position (SOFP) [Simple]' => 'financial_position',
@@ -82,6 +98,8 @@ class IndependentTopicPractice
         if ($topicFour->supports($rule)) return $topicFour->question($rule, $n);
         $topicFive = new TopicFivePracticeQuestions();
         if ($topicFive->supports($rule)) return $topicFive->question($rule, $n);
+        $next = new TopicSixToTenPracticeQuestions();
+        if ($next->supports($rule)) return $next->question($rule, $n);
         if ($rule === 'cash_book') {
             $opening = 500 + 37 * $n; $sale = 200 + 13 * $n; $expense = 80 + 7 * $n;
             $debt = 400 + 20 * $n; $discount = 20 + $n; $paid = $debt - $discount;
