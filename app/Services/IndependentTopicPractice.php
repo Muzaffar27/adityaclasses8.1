@@ -29,6 +29,14 @@ class IndependentTopicPractice
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Double Entry' => 'double_entry',
                 $subject === 'Statistics 2' && $topic === 'Linear Combination of Random Variables' => 'random_variables',
                 $subject === 'Mechanics' && $topic === 'Motion in a Straight Line' => 'straight_line_motion',
+                $subject === 'Mathematics' && in_array(html_entity_decode($topic), ['HCF & LCM', 'LCM & HCF'], true) => 'hcf_lcm',
+                $subject === 'Pure Mathematics' && $topic === 'Logarithm' => 'logarithm',
+                $subject === 'Add Maths' && $topic === 'Surds' => 'surds',
+                in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Trial Balance' => 'trial_balance',
+                $subject === 'Pure Mathematics' && $topic === 'Partial Fraction' => 'partial_fraction',
+                $subject === 'Add Maths' && $topic === 'Completing the Squares' => 'completing_square',
+                $subject === 'Mathematics' && $topic === 'Binomial Expansion' => 'binomial_expansion',
+                in_array($subject, ['Add Maths', 'Pure Mathematics'], true) && in_array($topic, ['Quadratics', 'Quadratic Curve Sketching'], true) => 'quadratics',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Cash Book' => 'cash_book',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Income Statement (Simple)' => 'income_statement',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Statement of Financial Position (SOFP) [Simple]' => 'financial_position',
@@ -68,6 +76,12 @@ class IndependentTopicPractice
         if ($topicOne->supports($rule)) return $topicOne->question($rule, $n);
         $topicTwo = new TopicTwoPracticeQuestions();
         if ($topicTwo->supports($rule)) return $topicTwo->question($rule, $n);
+        $topicThree = new TopicThreePracticeQuestions();
+        if ($topicThree->supports($rule)) return $topicThree->question($rule, $n);
+        $topicFour = new TopicFourPracticeQuestions();
+        if ($topicFour->supports($rule)) return $topicFour->question($rule, $n);
+        $topicFive = new TopicFivePracticeQuestions();
+        if ($topicFive->supports($rule)) return $topicFive->question($rule, $n);
         if ($rule === 'cash_book') {
             $opening = 500 + 37 * $n; $sale = 200 + 13 * $n; $expense = 80 + 7 * $n;
             $debt = 400 + 20 * $n; $discount = 20 + $n; $paid = $debt - $discount;
