@@ -22,6 +22,21 @@ Use targeted `rg` in `routes`, `app`, `resources/js`, and `tests` to locate the 
 
 ## Measure efficiency
 
+### Live checkpoints
+
+On substantial tasks record an ISO task-start timestamp (`Get-Date -Format o`) and use `node scripts/dev-usage.cjs --checkpoint --since <start ISO timestamp>`. It defaults to the current `CODEX_THREAD_ID`; an explicit `--session` is supported. Only the matching session is read. The command returns one compact JSON line.
+
+| Signal | Action |
+|---|---|
+| CONTINUE | Continue the focused stage. |
+| REVIEW_SCOPE | At 20 calls or 15 observed percentage points used, reassess scope, repeated checks and output sizes. Complete necessary work with fewer steps. |
+| PAUSE_AT_SAFE_BOUNDARY | At 25 observed percentage points used on this task in the current window or 20% five-hour allowance remaining, stabilize the current stage, perform essential checks, record a handoff and obtain direction before more costly work. An active production operation must be brought to a safe state. |
+| UNKNOWN_ALLOWANCE | Snapshot absent or over 10 minutes old. Do not assume budget is available; use call count and scope to reassess. |
+
+Check after about 20 model/tool steps, 10 minutes, or before a costly stage. A task start may precede the first logged snapshot, so the observed change is a lower-bound proxy, not an exact task charge. A reset can change the window; the checkpoint measures only the current window. The thresholds are starting defaults, subject to adjustment after actual task samples. They do not interrupt the model or enforce a provider quota. Preserve required permission, data-safety and browser checks.
+
+Today's incident (19 Dec 2026): 258 calls across three turns, 53 tool waits plus 19 command polls, about 3.6M characters of tool results, and observed five-hour usage rising from 0% to 95%. Prefer longer meaningful waits, local output files with concise summaries, and bounded stages when investigating data issues. Avoid recurring scans or rebuilding repeatedly when the evidence has not changed.
+
 Run `node scripts/dev-usage.cjs --session <session UUID> --since <ISO timestamp>` to summarize a task interval. Add `--until <ISO timestamp>` for a completed interval. The helper reads matching local log files, emits aggregate calls, tokens, cache reuse, model mix and allowance snapshots, and does not print message text. Account allowance snapshots can include other activity. Compare similar tasks by calls per completed turn, uncached input, output, elapsed time and acceptance outcomes; raw tokens include repeatedly reused cached input. No exact billing rate follows from the log. Baseline: local `work/session-usage/REPORT.md` (Dec 11–18). Review a few real development tasks before expanding automation. Keep usage artifacts local.
 
 ## Design sources
