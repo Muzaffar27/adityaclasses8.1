@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Lesson;
 use App\Services\TopicPractice;
+use App\Services\TopicWorkOrder;
 use Illuminate\Console\Command;
 
 class PublishPractice extends Command
@@ -12,7 +14,10 @@ class PublishPractice extends Command
 
     public function handle(TopicPractice $practice): int
     {
-        $pools = collect($practice->lessonCounts())->where('pending', '>', 0)->pluck('pool')->unique();
+        $pending = collect($practice->lessonCounts())->where('pending', '>', 0);
+        $topics = Lesson::whereIn('id', $pending->keys())->pluck('topic', 'id');
+        $pools = $pending->sortBy(fn ($counts, $lessonId) => TopicWorkOrder::number($topics->get($lessonId)))
+            ->pluck('pool')->unique();
         $count = 0;
         foreach ($pools as $pool) {
             $count += $this->option('apply')

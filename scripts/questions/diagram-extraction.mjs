@@ -39,13 +39,30 @@ export function diagramRegions(items, width, height, previousInstructions = '') 
     const lines = textLines(items, height);
     const text = lines.map(row => joinPdfText(row.items)).join('\n');
     if (/\b(examples?|solutions?|worked example)\b|revision\s+exercise/i.test(text)) return {regions:[], reason:'worked_examples_or_revision'};
-    const heading = lines.find(row => /exercise\s*\d*/i.test(joinPdfText(row.items)));
-    if (!heading && !previousInstructions) return {regions:[], reason:'no_exercise_heading'};
+    const heading = lines.find(row => /exercise\s*\d*|^practice questions\s*:?$/i.test(joinPdfText(row.items)));
+    const explicitQuestions = lines.filter(row => /^Question\s+\d{1,2}\s*[.:]?$/i.test(joinPdfText(row.items)) && row.items[0].x < width*.25);
+    const standalone = explicitQuestions.length && lines.some(row => /^(?:find|calculate|determine|in the diagram|given that)\b/i.test(joinPdfText(row.items)));
+    if (!heading && !previousInstructions && !standalone) return {regions:[], reason:'no_exercise_heading'};
     const candidates = lines.filter(row => row.y > (heading?.y ?? 0)+8 && row.y < height-45)
-        .flatMap(row => row.items.filter(item => item.x < width*.75).map(item => {
+        .flatMap(row => row.items.map((item, index) => {
+            if (item.x >= width*.75) return null;
             const match = item.text.trim().match(/^(?:Question\s*)?(\d{1,2}[.)]|\([a-z]\)|[a-z]\))(?=\s|$)/i);
+            const next = row.items[index+1];
+            if (match && /^\d+\.$/.test(item.text.trim()) && next && /^\d/.test(next.text.trim())
+                && next.x - item.x - item.width < 4) return null;
             return match ? {x:item.x,y:row.y,label:match[1],numeric:/^\d/.test(match[1])} : null;
         }).filter(Boolean));
+    // PDF text frequently splits a parenthesised label or a "Question 1" heading into separate glyphs.
+    for (const row of lines.filter(row => row.y > (heading?.y ?? 0)+8 && row.y < height-45)) {
+        const label = joinPdfText(row.items).match(/^Question\s+(\d{1,2})\s*[.:]?$/i);
+        const split = row.items[0].text.trim() === '(' && /^[a-z]$/i.test(row.items[1]?.text.trim() || '') && row.items[2]?.text.trim() === ')';
+        const splitNumber = row.items[0].x < width*.25 && /^\d{1,2}$/.test(row.items[0].text.trim())
+            && row.items[1]?.text.trim() === '.' && !/^\d/.test(row.items[2]?.text.trim() || '');
+        const marker = label ? `${label[1]}.` : split ? `(${row.items[1].text.trim()})` : splitNumber ? `${row.items[0].text.trim()}.` : null;
+        if (marker && !candidates.some(m => m.label === marker && Math.abs(m.y - row.y) < 3)) {
+            candidates.push({x:row.items[0].x,y:row.y,label:marker,numeric:!!label || splitNumber});
+        }
+    }
     const primary = candidates.some(m=>m.numeric) ? candidates.filter(m=>m.numeric) : candidates;
     const left = Math.min(...primary.map(m=>m.x));
     const markers = primary.filter(m=>!(primary.some(p=>p.label==='(a)') && m.label==='(i)' && m.x>left+8 && m.x<left+width*.3));
@@ -66,19 +83,32 @@ export function diagramRegions(items, width, height, previousInstructions = '') 
     for(let c=0;c<columns.length;c++) {
         const ordered=columns[c].markers.sort((a,b)=>a.y-b.y);
         for(let i=0;i<ordered.length;i++) {
-            const m=ordered[i],x=Math.max(20,m.x-8),y=Math.max(0,m.y-24);
+            const m=ordered[i],x=columns.length===1 ? 20 : Math.max(20,m.x-8),y=Math.max(0,m.y-24);
             regions.push({label:m.label,rect:{x,y,width:(columns[c+1]?.x-16 || width-10)-x,height:(ordered[i+1]?.y-28 || height-45)-y}});
         }
     }
     return {instructions,regions};
 }
 
-export async function extractDiagramRegion({root, bytes, page, region, graphics, items, instructions, width, height}) {
+export async function extractDiagramRegion({root, bytes, page, region, graphics, items, instructions, width, height, preservePrompt = false}) {
     if (!root) throw new Error('diagram_storage_unavailable');
     const selected = graphics.filter(g=>inside(g.x+g.width/2,g.y+g.height/2,region.rect));
     if (!selected.length) throw new Error('diagram_not_located');
     if (selected.some(g=>g.x<region.rect.x-2 || g.x+g.width>region.rect.x+region.rect.width+2 || g.y<region.rect.y-2 || g.y+g.height>region.rect.y+region.rect.height+2)) throw new Error('diagram_crosses_question_boundary');
     const rows = textLines(items,height).map(row=>({...row,items:row.items.filter(item=>inside(item.x+item.width/2,row.y,region.rect))}));
+    if (preservePrompt) {
+        const answer = rows.find(row => /^\s*ans(?:wer)?\s*:/i.test(joinPdfText(row.items)) || /^Answer\s*\.{3,}/i.test(joinPdfText(row.items)));
+        const cutoff = answer ? answer.y - Math.max(...answer.items.map(item => item.height)) : region.rect.y + region.rect.height;
+        const glyphs = rows.filter(row => row.y < cutoff && !/^[\s.]+$/.test(joinPdfText(row.items)))
+            .flatMap(row => row.items.map(item => ({ x: item.x, y: row.y-item.height, width: item.width, height: item.height })));
+        if (selected.some(graphic => graphic.y + graphic.height > cutoff)) throw new Error('diagram_crosses_answer_boundary');
+        const bounds = [...selected, ...glyphs];
+        const x = Math.max(0, Math.min(...bounds.map(box => box.x)) - 6);
+        const y = Math.max(0, Math.min(...bounds.map(box => box.y)) - 6);
+        const right = Math.min(width, Math.max(...bounds.map(box => box.x+box.width)) + 6);
+        const bottom = Math.min(cutoff, Math.max(...bounds.map(box => box.y+box.height)) + 6);
+        return {text: 'Answer the attached question.', diagrams:await renderPdfCrops(root, bytes, page, [{x,y,width:right-x,height:bottom-y}])};
+    }
     const sentences = rows.map(row=> {
         const prefix=[]; let end=null;
         for (const item of row.items) {

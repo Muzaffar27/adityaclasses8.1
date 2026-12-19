@@ -34,6 +34,14 @@ test('a bounded worker processes only claimed PDFs and retains other source hist
     assert.equal(run.bank.sources[sourceKey(manifest[2])].status, 'processed');
 });
 
+test('the standalone extractor follows ascending topic numbers across its manifest', async t => {
+    const f = await fixture(t, 4);
+    const manifest = f.manifest.map((source, i) => ({...source, topic: ['10. Later','2. Next','1. First','General'][i]}));
+    const calls = [];
+    await processLessonBank({...f, manifest, extract: async source => {calls.push(source.topic); return result(source, ['question']);}});
+    assert.deepEqual(calls, ['1. First','2. Next','10. Later','General']);
+});
+
 test('an unchanged PDF is not extracted a second time', async t => {
     const f = await fixture(t); let calls = 0;
     const extract = async source => { calls++; return result(source, ['A']); };
@@ -53,6 +61,28 @@ test('a complete unchanged PDF keeps its prior questions after a parser update',
     assert.equal(updated.stats.scanned_pdfs, 0);
     assert.deepEqual(updated.bank.sources, first.bank.sources);
     assert.equal((await loadCurrentQuestions(f.root, f.manifest, 'v2', { maxQuestions: 5 })).questions.length, 6);
+});
+
+test('recovering an incomplete unchanged PDF keeps the prior question at each source position', async t => {
+    const f = await fixture(t);
+    const original = {...candidate(f.manifest[0], 'old transcription'), label: '1.'};
+    await processLessonBank({...f, maxQuestions: 5, extract: async () => ({questions:[original],rejected:[],skipped_pages:[]})});
+    const questions = ['different transcription', 'second', 'third', 'fourth', 'fifth'].map((text, i) =>
+        ({...candidate(f.manifest[0], text), label: String(i+1)}));
+    const run = await processLessonBank({...f, processorVersion: 'v2', maxQuestions: 5, extract: async () => ({questions,rejected:[],skipped_pages:[]})});
+    assert.deepEqual(Object.values(run.bank.questions).filter(q => q.active).map(q => q.text), ['old transcription','second','third','fourth','fifth']);
+});
+
+test('validated starter reconciliation archives the old coverage report without changing existing questions', async t => {
+    const f = await fixture(t);
+    const first = await processLessonBank({...f, extract: async source=>({...result(source,['A','B','C','D','E']),
+        skipped_pages:[{page:2,reason:'legacy skipped page'}]})});
+    const manifest = f.manifest.map(source=>({...source,reconcile_starter_coverage:true}));
+    const run = await processLessonBank({...f, manifest, maxQuestions:5, extract:async()=>assert.fail('Already complete source must not rescan')});
+    const record = run.bank.sources[sourceKey(manifest[0])];
+    assert.deepEqual(record.occurrences, first.bank.sources[sourceKey(manifest[0])].occurrences);
+    assert.deepEqual(record.skipped_pages, []);
+    assert.deepEqual(record.coverage_history[0].skipped_pages, [{page:2,reason:'legacy skipped page'}]);
 });
 test('a rejected extraction forces an unchanged PDF to be scanned again without duplicating content', async t => {
     const f = await fixture(t); let calls = 0;

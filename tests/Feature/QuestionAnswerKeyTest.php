@@ -124,6 +124,25 @@ class QuestionAnswerKeyTest extends TestCase
         }
     }
 
+    public function test_practice_backfill_publishes_pending_pools_in_topic_number_order(): void
+    {
+        $lessons = Lesson::orderBy('id')->get();
+        $lessons[0]->update(['topic' => '10. Later']);
+        $lessons[1]->update(['topic' => '2. Next']);
+        $lessons[2]->update(['topic' => '1. First']);
+        $practice = \Mockery::mock(\App\Services\TopicPractice::class);
+        $practice->shouldReceive('lessonCounts')->once()->andReturn([
+            $lessons[0]->id => ['pool' => 'later', 'pending' => 1],
+            $lessons[1]->id => ['pool' => 'next', 'pending' => 1],
+            $lessons[2]->id => ['pool' => 'first', 'pending' => 1],
+        ]);
+        foreach (['first', 'next', 'later'] as $pool) {
+            $practice->shouldReceive('publishPool')->once()->with($pool)->ordered()->andReturn(1);
+        }
+        $this->app->instance(\App\Services\TopicPractice::class, $practice);
+        $this->artisan('assessments:publish-practice --apply')->expectsOutput('Published 3')->assertSuccessful();
+    }
+
     public function test_private_variations_and_student_topic_practice_are_separate_from_assigned_tests(): void
     {
         // Existing keys approved before practice was installed still support manual review.
@@ -425,6 +444,24 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame('draft', $key->status);
         $this->assertSame($this->tutor->id, $key->created_by);
         $this->assertNull($key->approved_by);
+    }
+
+    public function test_automatic_drafting_prioritizes_the_lowest_current_topic_number(): void
+    {
+        config(['answer_ai.automatic' => true]);
+        foreach (['A' => '10. Later', 'B' => '2. Next', 'C' => '1. First'] as $old => $topic) {
+            // Keep the source binding intact while simulating existing correctly processed topics.
+            Lesson::where('topic', $old)->update(['topic' => $topic]);
+            LessonQuestionSource::where('topic', $old)->update(['topic' => $topic]);
+        }
+        QuestionReview::query()->update(['status' => 'pending', 'reviewer_id' => $this->tutor->id]);
+        $first = hash('sha256', 'C:0');
+        $next = hash('sha256', 'B:0');
+        QuestionReview::whereIn('id', [$this->question, $first, $next])->update(['status' => 'approved']);
+        $this->artisan('assessments:generate-answer-drafts', ['--limit' => 1])->assertSuccessful();
+        $this->assertSame($first, QuestionAnswerKey::sole()->question_id);
+        $this->artisan('assessments:generate-answer-drafts', ['--limit' => 1])->assertSuccessful();
+        $this->assertEqualsCanonicalizing([$first, $next], QuestionAnswerKey::pluck('question_id')->all());
     }
 
     public function test_answer_review_only_lists_questions_without_a_current_approved_key(): void

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { questionRegions } from './pdf-question-core.mjs';
+import { questionRegions, sourcesInTopicOrder } from './pdf-question-core.mjs';
 
 const root = path.resolve(process.argv[2] || 'storage/app/ocr-samples/grade-8-mathematics');
 const output = path.join(root, 'extracted');
@@ -27,7 +27,7 @@ function crop(file, page, rect, name) {
     }
     execFileSync('pdftoppm', ['-f', String(page), '-l', String(page), '-r', String(dpi), '-x', String(Math.floor(rect.x * scale)), '-y', String(Math.floor(rect.y * scale)), '-W', String(Math.ceil(rect.width * scale)), '-H', String(Math.ceil(rect.height * scale)), '-singlefile', '-png', file, path.join(output, name)], { stdio: ['ignore', 'ignore', 'pipe'] });
 }
-for (const source of manifest) {
+for (const source of sourcesInTopicOrder(manifest)) {
     if (selectedIds && !selectedIds.includes(source.lesson_id)) continue;
     const file = path.resolve(root, source.local_pdf);
     if (!file.startsWith(root + path.sep)) throw new Error('Source must stay inside the local sample directory.');
