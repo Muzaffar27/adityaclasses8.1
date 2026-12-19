@@ -9,8 +9,8 @@ use Illuminate\Console\Command;
 
 class PublishPractice extends Command
 {
-    protected $signature = 'assessments:publish-practice {--apply : Publish validated variations for existing approved keys}';
-    protected $description = 'Preview or fill topic practice pools using current tutor-approved questions and answers';
+    protected $signature = 'assessments:publish-practice {--apply : Publish validated practice questions}';
+    protected $description = 'Preview or fill topic practice pools using approved answer keys and independently calculated questions';
 
     public function handle(TopicPractice $practice): int
     {

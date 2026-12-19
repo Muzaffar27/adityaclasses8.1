@@ -11,7 +11,8 @@ class TopicPractice
     private const CANDIDATES = self::TARGET * 2;
 
     public function __construct(private GenerationReport $report, private QuestionReviewService $reviews,
-        private QuestionAnswerKeyService $keys, private ExactMathAnswerService $maths, private ClassroomTopicAccess $access) {}
+        private QuestionAnswerKeyService $keys, private ExactMathAnswerService $maths, private ClassroomTopicAccess $access,
+        private IndependentTopicPractice $independent) {}
 
     public static function pool(int $grade, int $subject, string $topic): string
     {
@@ -61,6 +62,8 @@ class TopicPractice
     public function lessonCounts(): array
     {
         $groups = $this->groups();
+        $independent = $this->independent->pools();
+        foreach ($independent as $pool => $entry) $groups[$pool] ??= [];
         $all = [];
         foreach ($groups as $group) $all += $group;
         $approved = $this->approved($all);
@@ -69,9 +72,8 @@ class TopicPractice
         $lessons = [];
         foreach ($groups as $pool => $group) {
             $questions = array_intersect_key($group, $approved, $keys);
-            if (!$questions) continue;
             $records = ($saved[$pool] ?? collect())->keyBy('id');
-            foreach ($this->buildRows($pool, $questions, $keys, $records) as $row) {
+            foreach ($this->withIndependent($pool, $this->buildRows($pool, $questions, $keys, $records), $records, $independent[$pool] ?? null) as $row) {
                 $lesson = $row['snapshot']['lesson'];
                 $lessons[$lesson] ??= ['pool' => $pool, 'pending' => 0, 'approved' => 0];
                 $lessons[$lesson][$row['status']]++;
@@ -106,8 +108,9 @@ class TopicPractice
             $reviewers = \App\Models\QuestionAnswerKey::whereIn('id', array_column($rows, 'key'))
                 ->where('status', 'approved')->pluck('approved_by', 'id');
             foreach ($rows as $row) {
-                $reviewer = $reviewers[$row['key']] ?? null;
-                if (!$reviewer) continue;
+                $independent = $row['key'] === IndependentTopicPractice::VERSION;
+                $reviewer = $independent ? 0 : ($reviewers[$row['key']] ?? null);
+                if ($reviewer === null) continue;
                 if ($row['status'] !== 'pending' || !empty($row['snapshot']['content']['diagrams'])) continue;
                 $snapshot = $row['snapshot'] + ['auto_approved' => true];
                 $added += DB::table('practice_variations')->insertOrIgnore([
@@ -126,7 +129,26 @@ class TopicPractice
         $questions = $this->approved($group);
         $keys = $this->keys->approvedFor($questions);
         $saved = DB::table('practice_variations')->where('pool', $pool)->get()->keyBy('id');
-        return $this->buildRows($pool, array_intersect_key($questions, $keys), $keys, $saved);
+        $rows = $this->buildRows($pool, array_intersect_key($questions, $keys), $keys, $saved);
+        return $this->withIndependent($pool, $rows, $saved, $this->independent->pools()[$pool] ?? null);
+    }
+
+    private function withIndependent(string $pool, array $rows, $saved, ?array $entry): array
+    {
+        if (!$entry) return $rows;
+        $candidates = $this->independent->rows($pool, $entry);
+        $approved = array_filter($rows, fn ($row) => $row['status'] === 'approved');
+        $pending = array_diff_key($rows, $approved);
+        foreach ($candidates as $id => $row) {
+            $record = $saved->get($id);
+            if (!$record) continue;
+            unset($candidates[$id]);
+            if ($record->status !== 'approved' || $record->parent !== $row['parent'] || $record->key_version !== $row['key']) continue;
+            $snapshot = json_decode($record->snapshot, true, 512, JSON_THROW_ON_ERROR);
+            if (array_diff_key($snapshot, ['auto_approved' => true]) != $row['snapshot']) continue;
+            $approved[$id] = array_replace($row, ['status' => 'approved', 'snapshot' => $snapshot]);
+        }
+        return $approved + array_slice($pending + $candidates, 0, max(0, self::TARGET - count($approved)), true);
     }
 
     private function buildRows(string $pool, array $questions, array $keys, $saved): array
@@ -200,14 +222,23 @@ class TopicPractice
     {
         $rows = DB::table('practice_variations')->where('status', 'approved')->when($pool, fn ($q) => $q->where('pool', $pool))->get();
         if ($rows->isEmpty()) return [];
-        $questions = $this->approved($this->reviews->currentQuestions(questionIds: $rows->pluck('parent')->unique()->values()->all()));
+        $questions = $this->approved($this->reviews->currentQuestions(questionIds: $rows->where('key_version', '!=', IndependentTopicPractice::VERSION)->pluck('parent')->unique()->values()->all()));
         $keys = $this->keys->approvedFor($questions);
+        $independent = $this->independent->pools();
+        $catalog = [];
         $groups = $access = $allowed = [];
         foreach ($rows as $row) {
-            $q = $questions[$row->parent] ?? null;
-            if (!$q || (string) ($keys[$row->parent]->id ?? '') !== $row->key_version) continue;
             $item = json_decode($row->snapshot, true, 512, JSON_THROW_ON_ERROR);
-            if (!in_array($item['lesson'], array_column($q['origins'], 'lesson_id'), true)) continue;
+            if ($row->key_version === IndependentTopicPractice::VERSION) {
+                if (!isset($independent[$row->pool])) continue;
+                $catalog[$row->pool] ??= $this->independent->rows($row->pool, $independent[$row->pool]);
+                $candidate = $catalog[$row->pool][$row->id] ?? null;
+                if (!$candidate || $row->parent !== $candidate['parent'] || array_diff_key($item, ['auto_approved' => true]) != $candidate['snapshot']) continue;
+            } else {
+                $q = $questions[$row->parent] ?? null;
+                if (!$q || (string) ($keys[$row->parent]->id ?? '') !== $row->key_version
+                    || !in_array($item['lesson'], array_column($q['origins'], 'lesson_id'), true)) continue;
+            }
             $lesson = $access[$item['lesson']] ??= Lesson::with(['grade','subject'])->where('is_active', true)->find($item['lesson']);
             if (!$lesson || self::pool($lesson->grade_id, $lesson->subject_id, $lesson->topic ?? '') !== $row->pool) continue;
             $allowed[$row->pool] ??= $this->mayPractise($user, $lesson);

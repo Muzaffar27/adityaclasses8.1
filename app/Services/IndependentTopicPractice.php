@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Lesson;
+
+/** Original numeric practice, independently authored and reviewed in the generated bank. */
+class IndependentTopicPractice
+{
+    public const VERSION = 'independent-v1';
+
+    public function pools(): array
+    {
+        $pools = [];
+        foreach (Lesson::with('subject')->where('is_active', true)->whereNotNull('topic')->orderBy('id')->get() as $lesson) {
+            $topic = preg_replace('/^\s*\d+\s*\.\s*/', '', $lesson->topic);
+            $subject = $lesson->subject?->name ?? '';
+            $rule = match (true) {
+                in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Cash Book' => 'cash_book',
+                in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Income Statement (Simple)' => 'income_statement',
+                in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Statement of Financial Position (SOFP) [Simple]' => 'financial_position',
+                $subject === 'Mathematics' && strcasecmp($topic, 'Coordinates Geometry') === 0 => 'coordinates',
+                $subject === 'Mathematics' && $topic === 'Trigonometry' && preg_match('/sine rule.*angle/i', $lesson->title) => 'sine_angle',
+                default => null,
+            };
+            if (!$rule) continue;
+            $pool = TopicPractice::pool($lesson->grade_id, $lesson->subject_id, $lesson->topic);
+            $pools[$pool] ??= ['lesson' => $lesson, 'rule' => $rule];
+        }
+        return $pools;
+    }
+
+    public function rows(string $pool, array $entry): array
+    {
+        $lesson = $entry['lesson'];
+        $rule = $entry['rule'];
+        $rows = [];
+        $parent = hash('sha256', self::VERSION.':'.$pool);
+        // Additional deterministic candidates replace rejected drafts without changing reviewed IDs.
+        for ($n = 1; $n <= 60; $n++) {
+            [$text, $answer, $working] = $this->question($rule, $n);
+            $snapshot = ['content' => ['instructions' => '', 'text' => $text], 'answer' => (string) $answer,
+                'working' => [$working], 'form' => 'equivalent_numeric', 'lesson' => $lesson->id,
+                'topic' => $lesson->topic, 'rule' => 'independent_'.$rule, 'version' => 1];
+            $key = self::VERSION;
+            $id = hash('sha256', json_encode([$pool, $parent, $key, $snapshot], JSON_THROW_ON_ERROR));
+            $rows[$id] = compact('id', 'parent', 'key', 'snapshot') + ['status' => 'pending'];
+        }
+        return $rows;
+    }
+
+    private function question(string $rule, int $n): array
+    {
+        if ($rule === 'cash_book') {
+            $opening = 500 + 37 * $n; $sale = 200 + 13 * $n; $expense = 80 + 7 * $n;
+            $debt = 400 + 20 * $n; $discount = 20 + $n; $paid = $debt - $discount;
+            return match ($n % 3) {
+                0 => ["A trader starts with \$$opening cash, receives \$$sale in cash sales and pays \$$expense cash expenses. Calculate the closing cash balance in dollars.", $opening + $sale - $expense, "$opening + $sale - $expense = ".($opening + $sale - $expense)],
+                1 => ["A bank account has an opening debit balance of \$$opening. Cheques of \$$sale are received and \$$expense is paid by bank transfer. Calculate the closing bank balance in dollars.", $opening + $sale - $expense, "$opening + $sale - $expense = ".($opening + $sale - $expense)],
+                2 => ["A customer owes \$$debt and pays \$$paid in full settlement. Calculate the discount allowed in dollars.", $discount, "$debt - $paid = $discount"],
+            };
+        }
+        if ($rule === 'income_statement') {
+            $sales = 8000 + 173 * $n; $opening = 600 + 11 * $n; $purchases = 3000 + 31 * $n;
+            $closing = 700 + 17 * $n; $expenses = 900 + 19 * $n;
+            $cost = $opening + $purchases - $closing; $gross = $sales - $cost; $profit = $gross - $expenses;
+            $data = "Sales \$$sales, opening inventory \$$opening, purchases \$$purchases, closing inventory \$$closing and expenses \$$expenses.";
+            $working = "Cost of sales = $opening + $purchases - $closing = $cost. Gross profit = $sales - $cost = $gross.";
+            return match ($n % 3) {
+                0 => ["$data Calculate cost of sales in dollars.", $cost, $working],
+                1 => ["$data Calculate gross profit in dollars.", $gross, $working],
+                2 => ["$data Calculate profit for the year in dollars.", $profit, "$working Profit = $gross - $expenses = $profit."],
+            };
+        }
+        if ($rule === 'financial_position') {
+            $equipment = 4000 + 83 * $n; $inventory = 800 + 17 * $n; $receivables = 600 + 11 * $n;
+            $bank = 300 + 7 * $n; $loan = 1000 + 19 * $n; $payables = 400 + 9 * $n;
+            $current = $inventory + $receivables + $bank; $assets = $equipment + $current; $equity = $assets - $loan - $payables;
+            $data = "Equipment \$$equipment, inventory \$$inventory, trade receivables \$$receivables, bank \$$bank, long-term loan \$$loan and trade payables \$$payables.";
+            $working = "Current assets = $inventory + $receivables + $bank = $current. Total assets = $equipment + $current = $assets.";
+            return match ($n % 3) {
+                0 => ["$data Calculate total current assets in dollars.", $current, $working],
+                1 => ["$data Calculate total assets in dollars.", $assets, $working],
+                2 => ["$data Calculate equity in dollars.", $equity, "$working Equity = $assets - $loan - $payables = $equity."],
+            };
+        }
+        if ($rule === 'coordinates') {
+            $x = $n - 15; $y = 2 * $n - 35; $d = 2 + $n % 7; $m = 1 + $n % 5;
+            $x2 = $x + 2 * $d; $y2 = $y + 2 * $d * $m;
+            return match ($n % 3) {
+                0 => ["A($x, $y) and B($x2, $y2). Calculate the gradient of AB.", $m, "Gradient = ($y2 - ($y)) / ($x2 - ($x)) = $m."],
+                1 => ["A($x, $y) and B($x2, $y2). Find the x-coordinate of the midpoint of AB.", $x + $d, "Midpoint x = ($x + $x2) / 2 = ".($x + $d).'.'],
+                2 => ["A($x, $y) and B($x2, $y2). Find the y-coordinate of the midpoint of AB.", $y + $d * $m, "Midpoint y = ($y + $y2) / 2 = ".($y + $d * $m).'.'],
+            };
+        }
+        // A is acute and b < a, so the specified acute angle B is uniquely determined.
+        $angle = 25 + $n % 30; $a = 20 + $n; $b = 10 + $n;
+        $ratio = $b * sin(deg2rad($angle)) / $a;
+        $answer = number_format(rad2deg(asin($ratio)), 1, '.', '');
+        return ["In triangle ABC, BC = $a cm, AC = $b cm and angle BAC = $angle degrees. Angle ABC is acute. Calculate angle ABC to one decimal place in degrees.",
+            $answer, "sin B = $b × sin({$angle}°) / $a. B = {$answer}°."];
+    }
+}

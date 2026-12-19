@@ -124,6 +124,43 @@ class QuestionAnswerKeyTest extends TestCase
         }
     }
 
+    public function test_independent_practice_publishes_without_pdf_and_can_be_marked_by_a_student(): void
+    {
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $example = Lesson::firstOrFail();
+        $lesson = Lesson::create(['grade_id' => $example->grade_id, 'subject_id' => $example->subject_id,
+            'topic' => '18. Coordinates Geometry', 'title' => 'Coordinates Geometry (Introduction)',
+            'vimeo_url' => 'https://player.vimeo.com/video/1', 'is_active' => true]);
+        $pool = \App\Services\TopicPractice::pool($lesson->grade_id, $lesson->subject_id, $lesson->topic);
+        $sourceCount = LessonQuestionSource::count();
+        $reviewCount = QuestionReview::count();
+        $this->artisan('assessments:publish-practice')->assertSuccessful();
+        $this->assertDatabaseCount('practice_variations', 0);
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $this->assertDatabaseCount('practice_variations', 30);
+        $this->assertSame($sourceCount, LessonQuestionSource::count());
+        $this->assertSame($reviewCount, QuestionReview::count());
+        $this->assertNull($lesson->fresh()->question_pdf_path);
+        $this->getJson('/api/admin/generation-report/'.$pool)->assertOk()->assertJsonCount(30, 'rows');
+        Sanctum::actingAs($this->student);
+        $url = '/api/test-papers/practice';
+        $this->getJson($url.'/topics')->assertOk()->assertJsonFragment(['id' => $pool, 'size' => 10]);
+        $test = $this->postJson($url.'/'.$pool.'/start')->assertOk()->assertJsonCount(10, 'questions')->json();
+        $answers = [];
+        foreach ($test['questions'] as $question) {
+            preg_match('/A\((-?\d+), (-?\d+)\) and B\((-?\d+), (-?\d+)\)/', $question['text'], $matches);
+            [, $x1, $y1, $x2, $y2] = $matches;
+            $answer = str_contains($question['text'], 'gradient') ? ($y2 - $y1) / ($x2 - $x1)
+                : (str_contains($question['text'], 'x-coordinate') ? ($x1 + $x2) / 2 : ($y1 + $y2) / 2);
+            $answers[] = ['answer' => (string) $answer, 'working' => ''];
+        }
+        $submitted = $this->putJson($url.'/'.$test['id'], ['answers' => $answers, 'revision' => 0, 'submit' => true])->assertOk()->json();
+        $this->assertSame(10, collect($submitted['results'])->where('correct', true)->count());
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->postJson($url.'/'.$pool.'/start')->assertForbidden();
+    }
+
     public function test_practice_backfill_publishes_pending_pools_in_topic_number_order(): void
     {
         $lessons = Lesson::orderBy('id')->get();
