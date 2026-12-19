@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Rules\Handwriting;
 use App\Services\{ExactMathAnswerService, QuestionAnswerKeyService, TopicPractice};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -119,8 +120,9 @@ class TopicPracticeController extends Controller
         $user = $request->user();
         abort_unless(in_array($user->role, ['student', 'tutor', 'admin'], true), 403);
         $input = $request->validate(['revision' => 'required|integer|min:0', 'submit' => 'required|boolean',
-            'answers' => 'required|array|min:5|max:10', 'answers.*' => 'array:answer,working',
-            'answers.*.answer' => 'present|nullable|string|max:1000', 'answers.*.working' => 'present|nullable|string|max:8000']);
+            'answers' => 'required|array|min:5|max:10', 'answers.*' => 'array:answer,working,working_ink',
+            'answers.*.answer' => 'present|nullable|string|max:1000', 'answers.*.working' => 'present|nullable|string|max:8000',
+            'answers.*.working_ink' => ['sometimes', 'nullable', new Handwriting]]);
         abort_unless(array_is_list($input['answers']), 422);
         return DB::transaction(function () use ($user, $input, $id, $practice, $maths) {
             $test = DB::table('topic_practice_tests')->where('student_id', $user->id)->where('id', $id)->lockForUpdate()->first();
@@ -130,10 +132,14 @@ class TopicPracticeController extends Controller
             abort_unless(count($input['answers']) === count($questions), 422, 'Answer every question in this test.');
             if ($test->results) return $this->payload($test);
             abort_unless($test->revision == $input['revision'], 409, 'This test changed in another tab. Reopen it before continuing.');
+            $previousAnswers = $test->answers ? json_decode($test->answers, true, flags: JSON_THROW_ON_ERROR) : [];
             $answers = $results = [];
             foreach (array_values($questions) as $i => $question) {
-                $answer = (string) $input['answers'][$i]['answer'];
-                $answers[] = ['answer' => $answer, 'working' => (string) $input['answers'][$i]['working']];
+                $response = $input['answers'][$i];
+                $answer = (string) $response['answer'];
+                $ink = array_key_exists('working_ink', $response) ? $response['working_ink'] : ($previousAnswers[$i]['working_ink'] ?? null);
+                $answers[] = ['answer' => $answer, 'working' => (string) $response['working'],
+                    'working_ink' => empty($ink['strokes']) ? null : $ink];
                 if (!$input['submit']) continue;
                 if (str_starts_with($question['rule'], 'factor_')) {
                     $correct = $maths->practiceTermMatches($answer, $question['answer']);
