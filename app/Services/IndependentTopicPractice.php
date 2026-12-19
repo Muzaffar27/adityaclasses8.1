@@ -53,6 +53,22 @@ class IndependentTopicPractice
                 $subject === 'Pure Mathematics' && $topic === 'Arithmetic and Geometric progression' => 'progression',
                 $subject === 'Add Maths' && strcasecmp($topic, 'Coordinates Geometry') === 0 => 'coordinates',
                 $subject === 'Mathematics' && $topic === 'Rates' => 'rates',
+                $subject === 'Mathematics' && $topic === 'Indices' => 'indices',
+                $subject === 'Add Maths' && $topic === 'Logarithm' => 'logarithm',
+                $subject === 'Mathematics' && $topic === 'Ratio' => 'ratio',
+                $subject === 'Mathematics' && str_starts_with($topic, 'Simultaneous Equation') => 'simultaneous_equations',
+                in_array($subject, ['Pure Mathematics', 'Add Maths'], true) && in_array($topic, ['Function', 'Functions'], true) => 'functions',
+                $subject === 'Add Maths' && $topic === 'Binomial Theorem' => 'binomial_theorem',
+                $subject === 'Mathematics' && in_array($topic, ['Area', 'Areas'], true) => 'areas',
+                $subject === 'Mathematics' && $topic === 'Proportion' => 'proportion',
+                $subject === 'Add Maths' && strcasecmp($topic, 'Equation of circle') === 0 => 'circle_equation',
+                $subject === 'Add Maths' && $topic === 'Trigonometry' => 'trigonometry',
+                $subject === 'Pure Mathematics' && $topic === 'Differentiation' => 'differentiation',
+                $subject === 'Mathematics' && $topic === 'Real Numbers' => 'signed_numbers',
+                $subject === 'Mathematics' && $topic === 'Trigonometry' && TopicWorkOrder::number($lesson->topic) === 15 => 'trigonometry',
+                $subject === 'Mathematics' && $topic === 'Standard Form' => 'standard_form',
+                $subject === 'Add Maths' && $topic === 'Arithmetic Progression' => 'arithmetic_progression',
+                $subject === 'Mathematics' && $topic === 'Conversion' => 'conversion',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Cash Book' => 'cash_book',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Income Statement (Simple)' => 'income_statement',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Statement of Financial Position (SOFP) [Simple]' => 'financial_position',
@@ -100,6 +116,8 @@ class IndependentTopicPractice
         if ($topicFive->supports($rule)) return $topicFive->question($rule, $n);
         $next = new TopicSixToTenPracticeQuestions();
         if ($next->supports($rule)) return $next->question($rule, $n);
+        $later = new TopicElevenToFifteenPracticeQuestions();
+        if ($later->supports($rule)) return $later->question($rule, $n);
         if ($rule === 'cash_book') {
             $opening = 500 + 37 * $n; $sale = 200 + 13 * $n; $expense = 80 + 7 * $n;
             $debt = 400 + 20 * $n; $discount = 20 + $n; $paid = $debt - $discount;
