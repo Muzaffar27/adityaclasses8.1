@@ -24,6 +24,11 @@ class IndependentTopicPractice
                 $subject === 'Statistics 2' && $topic === 'Poisson Distribution' => 'poisson',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Introduction' => 'accounting_intro',
                 $subject === 'Biology' && $topic === 'Blood Circulatory System' => 'circulation',
+                $subject === 'Mathematics' && str_starts_with($topic, 'Fractions') => 'fraction_operations',
+                in_array($subject, ['Add Maths', 'Pure Mathematics'], true) && in_array($topic, ['Simultaneous Equation', 'Simultaneous Equations'], true) => 'simultaneous_equations',
+                in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Double Entry' => 'double_entry',
+                $subject === 'Statistics 2' && $topic === 'Linear Combination of Random Variables' => 'random_variables',
+                $subject === 'Mechanics' && $topic === 'Motion in a Straight Line' => 'straight_line_motion',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Cash Book' => 'cash_book',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Income Statement (Simple)' => 'income_statement',
                 in_array($subject, ['Accounts', 'Accounting'], true) && $topic === 'Statement of Financial Position (SOFP) [Simple]' => 'financial_position',
@@ -61,6 +66,8 @@ class IndependentTopicPractice
     {
         $topicOne = new TopicOnePracticeQuestions();
         if ($topicOne->supports($rule)) return $topicOne->question($rule, $n);
+        $topicTwo = new TopicTwoPracticeQuestions();
+        if ($topicTwo->supports($rule)) return $topicTwo->question($rule, $n);
         if ($rule === 'cash_book') {
             $opening = 500 + 37 * $n; $sale = 200 + 13 * $n; $expense = 80 + 7 * $n;
             $debt = 400 + 20 * $n; $discount = 20 + $n; $paid = $debt - $discount;
