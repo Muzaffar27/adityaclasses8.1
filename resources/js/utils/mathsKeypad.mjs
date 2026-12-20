@@ -6,9 +6,10 @@ const digits = [...'7894561230'].map(digit => key(digit, digit));
 export const mathsKeys = [
     operation('+', 'Add'), operation('−', 'Subtract'), operation('×', 'Multiply'),
     operation('÷', 'Divide'), operation('=', 'Equals'), operation('%', 'Percent'),
-    operation('/', 'Fraction'), key('^', 'Power: x superscript', '^', 'Power'), operation('√', 'Root', '√('),
+    operation('/', 'Fraction'), key('mixed', 'Mixed number', 'mixed', 'Mixed number'), key('^', 'Power: x superscript', '^', 'Power'), operation('√', 'Root', '√('),
     key('( )', 'Round brackets', 'round'), key('[ ]', 'Square brackets', 'square'), key('{ }', 'Braces', 'braces'),
 ];
+export const quickMathsKeys = mathsKeys.filter(item => ['+', '×', '÷', '=', '/', 'mixed'].includes(item.value));
 const variables = [
     ...[...'xyabc'].map(variable), theta, key('α', 'Alpha', '\\alpha'),
     key('π', 'Pi: π'), variable('e'), key('°', 'Degrees: °'), variable('n'), key('ABC', 'More letters', 'letters'),
@@ -30,6 +31,7 @@ export const keyGroups = {
 
 // MathLive replaces #0 with the selection (or a slot), and #? with a fresh slot.
 export const templates = {
+    mixed: '#?\\frac{#?}{#?}',
     round: '\\left(#0\\right)', square: '\\left[#0\\right]', braces: '\\left\\{#0\\right\\}',
     sin: '\\sin\\left(#0\\right)', cos: '\\cos\\left(#0\\right)', tan: '\\tan\\left(#0\\right)',
     cot: '\\cot\\left(#0\\right)', sec: '\\sec\\left(#0\\right)', cosec: '\\operatorname{cosec}\\left(#0\\right)',

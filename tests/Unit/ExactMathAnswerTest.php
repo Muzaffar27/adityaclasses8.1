@@ -18,6 +18,8 @@ class ExactMathAnswerTest extends TestCase
         }
         $this->assertTrue($maths->compareFinalAnswer('\(\theta\)', ['final_answer' => '\theta']));
         $this->assertFalse($maths->compareFinalAnswer('1/3', ['final_answer' => '1/2']));
+        $this->assertTrue($maths->compareFinalAnswer('\(2\frac{1}{3}\)', ['final_answer' => '7/3']));
+        $this->assertTrue($maths->compareFinalAnswer('\(-2\frac{1}{3}\)', ['final_answer' => '-7/3']));
     }
 
     public function test_generated_rule_families_validate_originals_and_variations(): void

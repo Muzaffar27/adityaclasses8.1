@@ -234,13 +234,17 @@
                 </section>
                 <div v-if="visibleQuestions.length" class="page-summary" ref="pageSummary" tabindex="-1">
                     <h2>Questions {{ questionOffset + 1 }}–{{ questionOffset + visibleQuestions.length }}</h2>
-                    <span>Page {{ questionPage }} of {{ questionPageCount }}</span>
+                    <span>{{ questionPage }} / {{ questionPageCount }}</span>
                 </div>
-                <article v-for="(question, index) in visibleQuestions" :key="question.number" class="question"
+                <article v-for="(question, index) in visibleQuestions" :key="question.number" class="question" :class="{ 'answer-workspace': canEdit }"
                     :data-result="question.result && (question.result.correct ? 'correct' : 'incorrect')">
                     <div class="question-prompt">
                         <div class="question-heading">
                             <h3>Question {{ questionOffset + index + 1 }}</h3>
+                            <nav v-if="canEdit && questionPageCount > 1" class="question-nav-top" aria-label="Question navigation">
+                                <button type="button" :disabled="busy || questionPage === 1" @click="goToPage(questionPage - 1)">Previous</button>
+                                <button type="button" :disabled="busy || questionPage === questionPageCount" @click="goToPage(questionPage + 1)">Next</button>
+                            </nav>
                             <span v-if="question.result" class="result-label">
                                 <CheckCircleIcon v-if="question.result.correct" aria-hidden="true" />
                                 <XCircleIcon v-else aria-hidden="true" />
@@ -328,14 +332,14 @@ const paperStatusNote = computed(() => {
     if (reviewing.value) return 'Tutor view — student responses are read-only.';
     return '';
 });
-const questionsPerPage = 5;
+const questionsPerPage = computed(() => canEdit.value ? 1 : 5);
 const pageSummary = ref(null);
 const savePanel = ref(null);
 const showMissingAnswers = ref(false);
-const questionPageCount = computed(() => Math.ceil((paper.value?.questions.length || 0) / questionsPerPage));
-const questionOffset = computed(() => (questionPage.value - 1) * questionsPerPage);
+const questionPageCount = computed(() => Math.ceil((paper.value?.questions.length || 0) / questionsPerPage.value));
+const questionOffset = computed(() => (questionPage.value - 1) * questionsPerPage.value);
 const visibleQuestions = computed(() =>
-    paper.value?.questions.slice(questionOffset.value, questionOffset.value + questionsPerPage) || []
+    paper.value?.questions.slice(questionOffset.value, questionOffset.value + questionsPerPage.value) || []
 );
 const answerEditors = [];
 const missingAnswers = computed(() => (paper.value?.questions || []).flatMap((question, index) =>
@@ -459,7 +463,7 @@ function setPaper(data) { paper.value = data; revision.value = data.responses?.r
 function editAnswer(number, value) { if (!canEdit.value) return; drafts.value[number] = value; dirty.value.add(number); confirmSubmission.value = false; clearTimeout(saveTimer); saveTimer = setTimeout(() => flushAnswers().catch(() => {}), 1500); }
 function sameDraft(first, second) {
     return first.answer === second.answer && first.working === second.working
-        && JSON.stringify(first.working_ink?.strokes ?? []) === JSON.stringify(second.working_ink?.strokes ?? []);
+        && JSON.stringify(first.working_ink ?? null) === JSON.stringify(second.working_ink ?? null);
 }
 function flushAnswers() {
     clearTimeout(saveTimer);
@@ -496,10 +500,10 @@ async function prepareSubmit() {
     showMissingAnswers.value = true;
     if (missingAnswers.value.length) {
         const first = missingAnswers.value[0] - 1;
-        const target = Math.floor(first / questionsPerPage) + 1;
+        const target = Math.floor(first / questionsPerPage.value) + 1;
         if (target !== questionPage.value) await goToPage(target);
         await nextTick();
-        if (questionPage.value === target) answerEditors[first % questionsPerPage]?.focusAnswer();
+        if (questionPage.value === target) answerEditors[first % questionsPerPage.value]?.focusAnswer();
         return;
     }
     try {
@@ -957,7 +961,7 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .answer-review summary { width: fit-content; padding: .3rem 0; cursor: pointer; color: var(--app-text); font-weight: 650; }
 .answer-review ul { list-style: disc; margin: .4rem 0 0 1.25rem; }
 @media (min-width: 900px) {
-    .paper .question:has(.answer-editor, .answer-review) {
+    .paper .question:not(.answer-workspace):has(.answer-editor, .answer-review) {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         align-items: start;
@@ -990,4 +994,12 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .paper .question :deep(math-field) { --placeholder-color: #526479; }
 .paper .error { color: #fda4af; }
 .paper .question :deep(.response-sheet) { color-scheme: light; }
+.question-nav-top{display:flex;gap:6px;margin-left:auto}.question-nav-top button{min-height:44px;padding:6px 10px;font-size:13px;background:#f5f8fa;color:#172a44;border-color:#bac4d2}
+.paper .question.answer-workspace{scroll-margin-top:85px;padding:0;display:block;background:#fffefa;border-color:#c7d4df;--app-text:#172a44;--app-muted:#526479}
+.answer-workspace .question-prompt{padding:12px 14px;border-bottom:1px solid #c7d4df;color:#172a44}
+.paper .question.answer-workspace h3{color:#244f73}
+.paper .question.answer-workspace :deep(.answer-editor){margin-top:0}
+.paper .question.answer-workspace :deep(.response-sheet){border:0;border-radius:0;box-shadow:none}
+@media(max-width:640px){.paper .question.answer-workspace{margin-inline:-4px}.reader-nav{margin:12px 0}}
+
 </style>

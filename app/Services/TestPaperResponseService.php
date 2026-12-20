@@ -50,7 +50,7 @@ class TestPaperResponseService
                 if ($handwritingReady) {
                     foreach (['answer_ink', 'working_ink'] as $field) {
                         $row[$field] = array_key_exists($field, $answer)
-                            ? (empty($answer[$field]['strokes']) ? null : json_encode($answer[$field], JSON_THROW_ON_ERROR))
+                            ? (empty($answer[$field]['strokes']) && empty($answer[$field]['pages']) ? null : json_encode($answer[$field], JSON_THROW_ON_ERROR))
                             : ($existing->get($question->id)?->$field);
                     }
                 }

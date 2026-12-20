@@ -31,7 +31,12 @@
                 </div>
             </template>
             <p v-if="error" role="alert">{{ error }}</p>
-            <article v-for="(question,i) in test?.questions" :key="test.id + i">
+            <nav v-if="test && !test.results" class="question-nav" aria-label="Question navigation">
+                <button :disabled="questionIndex === 0" @click="goToQuestion(questionIndex - 1)">Previous</button>
+                <span>Question {{ questionIndex + 1 }} / {{ test.questions.length }}</span>
+                <button :disabled="questionIndex === test.questions.length - 1" @click="goToQuestion(questionIndex + 1)">Next</button>
+            </nav>
+            <article v-for="(question,i) in test?.questions" v-show="test.results || i === questionIndex" :key="test.id + i">
                 <h3>Question {{ i+1 }}</h3>
                 <StructuredQuestion :content="question" />
                 <MathsAnswerEditor :number="i+1" :model-value="test.answers[i]" :read-only="!!test.results || submitting" handwriting-available @update:model-value="edit(i,$event)" />
@@ -40,11 +45,16 @@
                     <p v-for="(step,j) in test.results[i].working" :key="j">{{ step }}</p>
                 </template>
             </article>
+            <nav v-if="test && !test.results" class="question-nav" aria-label="Question navigation">
+                <button :disabled="questionIndex === 0" @click="goToQuestion(questionIndex - 1)">Previous</button>
+                <span>{{ questionIndex + 1 }} / {{ test.questions.length }}</span>
+                <button :disabled="questionIndex === test.questions.length - 1" @click="goToQuestion(questionIndex + 1)">Next</button>
+            </nav>
         </main>
     </Layout>
 </template>
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import api from '../api';
 import Layout from './common/Layout.vue';
@@ -54,6 +64,12 @@ import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 
 const topics = ref([]), pool = ref(''), test = ref(null), error = ref('');
 const route = useRoute();
+const questionIndex = ref(0);
+async function goToQuestion(index) {
+    questionIndex.value = index;
+    await nextTick();
+    document.querySelector('.practice article:not([style*="display: none"])')?.scrollIntoView({block:'start'});
+}
 const loading = ref(false), saving = ref(false), submitting = ref(false), dirty = ref(false);
 let timer, version = 0;
 async function load() {
@@ -74,6 +90,7 @@ async function start() {
     loading.value = true; error.value = '';
     try {
         test.value = (await api.post('/test-papers/practice/' + pool.value + '/start', {}, { timeout: 60000 })).data;
+        questionIndex.value = 0;
         window.scrollTo(0,0);
     } catch { error.value = 'Could not start the test. Check your access and try again.'; }
     finally { loading.value = false; }
@@ -123,4 +140,9 @@ button,select{max-width:100%;min-height:44px;padding:10px 14px;border-radius:10p
 select{display:block;width:100%;background:var(--app-inset);color:inherit}
 button{background:#354da5;color:white;cursor:pointer;margin-right:6px}button:disabled{opacity:.65}
 [role=alert]{color:#fc8297}strong{display:block}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.practice article{padding:0;background:#fffefa;color:#172a44;--app-text:#172a44;--app-muted:#526479;scroll-margin-top:80px}
+.practice article>h3,.practice article>:deep(.structured-question){margin:12px}
+.practice article :deep(.answer-editor){margin-top:0}
+.practice article :deep(.response-sheet){border:0;box-shadow:none}
+.question-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
 </style>
