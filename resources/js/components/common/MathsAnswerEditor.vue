@@ -45,16 +45,15 @@
                 <div class="keyboard-tabs" role="group" aria-label="Choose keypad keys">
                     <button v-for="tab in tabs" :key="tab" type="button" :aria-pressed="page === tab || (tab === 'Vars' && page === 'ABC')"
                             @pointerdown.prevent @click="selectPage(tab)">{{ tab === 'Vars' && page === 'ABC' ? '‹ Vars' : tab }}</button>
-                    <button v-if="suggestedGroups" type="button" class="all-keys-toggle" :aria-pressed="showAllKeys" @pointerdown.prevent @click="toggleAllKeys">{{ showAllKeys ? 'Suggested' : 'All keys' }}</button>
                 </div>
                 <div ref="grid" class="maths-keypad" :class="{ functions: page === 'Trig' || page === 'More' }" :style="{ '--columns': columns }">
                     <button v-for="key in visibleKeys" :key="key.name" type="button" :aria-label="key.name" @pointerdown.prevent @click="insert(key.value)">
                         <span v-if="key.label === 'Power'" class="power-icon" aria-hidden="true">x<sup>□</sup></span><span v-else-if="key.value === 'mixed'" class="mixed-icon" aria-hidden="true"><span>□</span><span class="fraction-icon"><span>□</span><span>□</span></span></span><span v-else-if="key.label === 'Fraction'" class="fraction-icon" aria-hidden="true"><span>□</span><span>□</span></span><span v-else>{{ key.symbol }}</span><small v-if="key.label">{{ key.label }}</small>
                     </button>
                 </div>
-                <div v-if="page === '123'" class="quick-maths" role="group" aria-label="Common maths symbols" :style="{ '--quick-columns': visibleQuickKeys.length }">
-                    <button v-for="key in visibleQuickKeys" :key="key.name" type="button" :aria-label="key.name" @pointerdown.prevent @click="insert(key.value)">
-                        <span v-if="key.label === 'Power'" class="power-icon" aria-hidden="true">x<sup>□</sup></span><span v-else-if="key.value === 'mixed'" class="mixed-icon" aria-hidden="true"><span>□</span><span class="fraction-icon"><span>□</span><span>□</span></span></span>
+                <div v-if="page === '123'" class="quick-maths" role="group" aria-label="Common maths symbols">
+                    <button v-for="key in quickMathsKeys" :key="key.name" type="button" :aria-label="key.name" @pointerdown.prevent @click="insert(key.value)">
+                        <span v-if="key.value === 'mixed'" class="mixed-icon" aria-hidden="true"><span>□</span><span class="fraction-icon"><span>□</span><span>□</span></span></span>
                         <span v-else-if="key.label === 'Fraction'" class="fraction-icon" aria-hidden="true"><span>□</span><span>□</span></span>
                         <span v-else>{{ key.symbol }}</span>
                     </button>
@@ -79,13 +78,13 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ChevronDownIcon } from '@heroicons/vue/24/outline';
-import { keyGroups, quickMathsKeys, suggestedKeyGroups } from '../../utils/mathsKeypad.mjs';
+import { keyGroups, quickMathsKeys } from '../../utils/mathsKeypad.mjs';
 import { usePressRepeat } from '../../composables/pressRepeat';
 
 import MathsEntryField from './MathsEntryField.vue';
 import HandwritingPad from './HandwritingPad.vue';
 
-const props = defineProps({ modelValue: { type: Object, required: true }, number: { type: Number, required: true }, question: { type: Object, default: null }, readOnly: Boolean, handwritingAvailable: Boolean });
+const props = defineProps({ modelValue: { type: Object, required: true }, number: { type: Number, required: true }, readOnly: Boolean, handwritingAvailable: Boolean });
 const emit = defineEmits(['update:modelValue']);
 const field = ref('working');
 const inputs = { answer: null, working: null };
@@ -95,15 +94,7 @@ const typingMode = ref(false);
 const backspaceRepeat = usePressRepeat(65);
 const page = ref('123');
 const editor = ref(null), panel = ref(null), grid = ref(null), answerBody = ref(null), pad = ref(null);
-const showAllKeys = ref(false);
-const suggestedGroups = computed(() => suggestedKeyGroups(props.question));
-const activeGroups = computed(() => showAllKeys.value ? keyGroups : suggestedGroups.value ?? keyGroups);
-const tabs = computed(() => ['123', 'Maths', 'Vars', 'Trig', 'More'].filter(tab => activeGroups.value[tab]));
-const visibleQuickKeys = computed(() => {
-    if (showAllKeys.value || !suggestedGroups.value) return quickMathsKeys;
-    const relevant = activeGroups.value.Maths.filter(item => ['mixed', '^', '√(', '%'].includes(item.value));
-    return [...relevant, ...quickMathsKeys.filter(item => activeGroups.value.Maths.includes(item) && !relevant.includes(item))].slice(0, 6);
-});
+const tabs = ['123', 'Maths', 'Vars', 'Trig', 'More'];
 const slice = ref(0), gridWidth = ref(320), panelHeight = ref(0);
 const hasSlots = computed(() => props.modelValue[field.value]?.includes('\\placeholder'));
 const columns = computed(() => {
@@ -112,18 +103,12 @@ const columns = computed(() => {
     return Math.max(1, Math.min(max, Math.floor((gridWidth.value + 3) / (target + 3))));
 });
 const capacity = computed(() => columns.value * 2);
-const currentKeys = computed(() => activeGroups.value[page.value] ?? activeGroups.value['123']);
-const pageCount = computed(() => Math.ceil(currentKeys.value.length / capacity.value));
-const visibleKeys = computed(() => currentKeys.value.slice(slice.value * capacity.value, (slice.value + 1) * capacity.value));
+const pageCount = computed(() => Math.ceil(keyGroups[page.value].length / capacity.value));
+const visibleKeys = computed(() => keyGroups[page.value].slice(slice.value * capacity.value, (slice.value + 1) * capacity.value));
 watch(capacity, () => { slice.value = 0; });
 function selectPage(tab) {
     page.value = tab;
     slice.value = 0;
-}
-function toggleAllKeys() {
-    showAllKeys.value = !showAllKeys.value;
-    if (!activeGroups.value[page.value]) selectPage('123');
-    else slice.value = 0;
 }
 
 function typed(name, value) {
@@ -300,13 +285,12 @@ onUnmounted(() => {
 .maths-keypad button{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;box-shadow:0 1px 1px #10224a14}
 .maths-keypad span{font-size:21px;font-weight:600;line-height:1.1}
 .maths-keypad.functions span{font:600 18px/1.15 Georgia,serif}
-.power-icon{display:inline-flex;align-items:center;gap:2px;font-family:Georgia,serif;font-style:italic}.power-icon sup{font:14px/1 system-ui;align-self:flex-start;color:#356ba2;background:#e6f0fb;border-radius:3px;padding:1px 2px}
+.maths-keypad .power-icon{display:inline-flex;align-items:center;gap:2px;font-family:Georgia,serif;font-style:italic}.maths-keypad .power-icon sup{font:14px/1 system-ui;align-self:flex-start;color:#356ba2;background:#e6f0fb;border-radius:3px;padding:1px 2px}
 .fraction-icon{display:inline-flex;flex-direction:column;line-height:1;width:22px;position:relative;gap:3px}
 .fraction-icon span,.mixed-icon>span:first-child{font:12px/13px system-ui;color:#356ba2;background:#e6f0fb;border-radius:3px;margin:1px 2px}
 .fraction-icon::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px solid #356ba2}
 .mixed-icon{display:inline-flex;align-items:center;gap:1px}
-.quick-maths{display:grid;grid-template-columns:repeat(var(--quick-columns,6),minmax(0,1fr));gap:3px;margin-top:4px}
-.keyboard-tabs .all-keys-toggle{font-size:12px;background:#dfe9f5;border-color:#c8d6e8;color:#254f86;white-space:nowrap;padding-inline:5px}
+.quick-maths{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin-top:4px}
 .quick-maths button{display:flex;align-items:center;justify-content:center;min-width:0;background:#dfe9f5;border-color:#c8d6e8;font-size:20px}
 .maths-keypad small{font-size:10px;line-height:1.3}
 .keyboard-footer{margin-top:5px}

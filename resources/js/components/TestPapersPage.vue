@@ -285,7 +285,7 @@
                             </details>
                         </div>
                     </section>
-                    <MathsAnswerEditor v-else-if="drafts[question.number] && (paper.status !== 'available' || reviewing)" :ref="el => { answerEditors[index] = el }" :key="`${paper.id}-${question.number}`" :model-value="drafts[question.number]" :number="questionOffset + index + 1" :question="question.content" :read-only="!canEdit || busy" :handwriting-available="Boolean(paper.handwriting_available)" @update:model-value="editAnswer(question.number, $event)" />
+                    <MathsAnswerEditor v-else-if="drafts[question.number] && (paper.status !== 'available' || reviewing)" :ref="el => { answerEditors[index] = el }" :key="`${paper.id}-${question.number}`" :model-value="drafts[question.number]" :number="questionOffset + index + 1" :read-only="!canEdit || busy" :handwriting-available="Boolean(paper.handwriting_available)" @update:model-value="editAnswer(question.number, $event)" />
                 </article>
                 <nav v-if="questionPageCount > 1 || canEdit" class="reader-nav" aria-label="Question pages" :class="{ 'reader-actions': canEdit }">
                     <button type="button" :disabled="busy || questionPage === 1" @click="goToPage(questionPage - 1)">← Previous</button>

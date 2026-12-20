@@ -29,45 +29,6 @@ export const keyGroups = {
         ...[...'()[]{}'].map(char => key(char, 'Insert ' + char, char === '{' || char === '}' ? '\\' + char : char))],
 };
 
-// Use public prompt content only. A question may admit other methods, so the full keypad remains available.
-export function suggestedKeyGroups(question) {
-    if (!question) return null;
-    const text = `${question.instructions ?? ''} ${question.text ?? ''}`;
-    const math = JSON.stringify(question.math ?? {});
-    const has = pattern => pattern.test(text);
-    const fractions = /"type":"fraction"/.test(math) || has(/\bfractions?\b|\bmixed numbers?\b|\d\s*\/\s*\d/i);
-    const algebra = /"type":"variable"/.test(math) || has(/\b(solve|algebra|equations?|factoris\w*|factoriz\w*|expand|expressions?|inequalit\w*|formulae?|variables?|function\w*|quadratic\w*|polynomial\w*)\b|\b[a-z]\s*[=+−-]/i);
-    const geometry = has(/\b(angles?|triangles?|circles?|radius|diameter|circumference|area|volume|pythagoras|bearing\w*)\b|[°π]/i);
-    const trig = has(/\b(trigonometry|trigonometric|sine|cosine|tangent|sin|cos|tan|hypotenuse|opposite|adjacent|bearing\w*)\b/i);
-    const powers = /"type":"power"/.test(math) || algebra || geometry || has(/\b(powers?|indices|exponents?|squares?|cubes?|standard form|scientific notation|growth)\b|[²³^]/i);
-    const roots = /"type":"root"/.test(math) || geometry || algebra || has(/\b(roots?|surds?|square root)\b|√/i);
-    const percent = has(/\b(percent\w*|discount\w*|interest|profit|loss|rate of change)\b|%/i);
-    const logarithms = has(/\b(log\w*|exponential\w*)\b/i);
-    const calculus = has(/\b(differentiat\w*|derivative\w*|integrat\w*|gradient function|calculus)\b|dy\s*\/\s*dx|∫/i);
-    const counting = has(/\b(probabilit\w*|combinations?|permutations?|binomial|arrangements?)\b/i);
-    const letters = has(/\b(explain|describe|name|state|identify|justify|write|give a reason)\b/i);
-    if (!question.math && !has(/\d|\b(calculate|evaluate|compute|simplify)\b/i)
-        && !fractions && !algebra && !geometry && !trig && !powers && !roots && !percent && !logarithms && !calculus && !counting && !letters) return null;
-
-    const common = ['+', '−', '×', '÷', '=', '/', 'round'];
-    const maths = mathsKeys.filter(item => common.includes(item.value)
-        || (fractions && item.value === 'mixed') || (powers && item.value === '^')
-        || (roots && item.value === '√(') || (percent && item.value === '%'));
-    const groups = { '123': keyGroups['123'], Maths: maths };
-    if (algebra || geometry || trig || logarithms || calculus || counting || letters) {
-        groups.Vars = variables.filter(item => ['x', 'y', 'a', 'b', 'c', 'n', 'letters'].includes(item.value)
-            || ((geometry || trig) && ['\\theta', '\\alpha', 'π', '°'].includes(item.value))
-            || (logarithms && item.value === 'e'));
-        groups.ABC = keyGroups.ABC;
-    }
-    if (trig) groups.Trig = keyGroups.Trig;
-    if (logarithms || calculus || counting) {
-        groups.More = more.filter(item => (logarithms && ['ln', 'lg', 'log', 'eˣ'].includes(item.value))
-            || (calculus && ['∫', 'dy/dx'].includes(item.value)) || (counting && ['nCr', 'nPr'].includes(item.value)));
-    }
-    return groups;
-}
-
 // MathLive replaces #0 with the selection (or a slot), and #? with a fresh slot.
 export const templates = {
     mixed: '#?\\frac{#?}{#?}',
