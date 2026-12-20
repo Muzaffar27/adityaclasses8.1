@@ -16,4 +16,13 @@ class TrimStrings extends Middleware
         'password',
         'password_confirmation',
     ];
+
+    protected function transform($key, $value)
+    {
+        if (preg_match('/^answers\.\d+\.working_ink\.pages\.\d+\.blocks\.\d+\.value$/', $key)) {
+            return $value;
+        }
+
+        return parent::transform($key, $value);
+    }
 }

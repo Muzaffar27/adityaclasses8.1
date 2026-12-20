@@ -546,7 +546,7 @@ class SavedTestPaperTest extends TestCase
         $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('responses.answers.0.working_ink', $ink);
         $mixed = ['v' => 3, 'last' => ['page' => 1, 'y' => 0.45, 'block' => 0], 'pages' => [
             ['strokes' => $ink['pages'][0], 'blocks' => [['x' => 0.1, 'y' => 0.2, 'value' => '\(2+3\)']]],
-            ['strokes' => [], 'blocks' => [['x' => 0.2, 'y' => 0.4, 'value' => '\(5\)']]],
+            ['strokes' => [], 'blocks' => [['x' => 0.2, 'y' => 0.4, 'value' => '\(5\)'], ['x' => 0.2, 'y' => 0.6, 'value' => '']]],
             ['strokes' => $ink['pages'][2], 'blocks' => []],
         ]];
         $body['revision'] = 2;
