@@ -218,11 +218,46 @@ class TopicPractice
             || ($user->role === 'student' && $this->access->allowsLesson($user->id, $lesson));
     }
 
-    public function allowed(User $user, ?string $pool = null): array
+    public function availableTopics(User $user, ?array $pools = null): array
     {
-        $rows = DB::table('practice_variations')->where('status', 'approved')->when($pool, fn ($q) => $q->where('pool', $pool))->get();
+        if (!DB::getSchemaBuilder()->hasTable('practice_variations') || !DB::getSchemaBuilder()->hasTable('topic_practice_tests')) return [];
+
+        // A pool with fewer than five published records cannot provide a practice test.
+        $candidates = DB::table('practice_variations')->where('status', 'approved')
+            ->when($pools !== null, fn ($query) => $query->whereIn('pool', $pools))
+            ->groupBy('pool')->havingRaw('COUNT(*) >= 5')->pluck('pool')->all();
+        if (!$candidates) return [];
+
+        $groups = $this->allowed($user, pools: $candidates, verifyFiles: false);
+        $drafts = DB::table('topic_practice_tests')->where('student_id', $user->id)
+            ->whereIn('pool', array_keys($groups))->whereNull('results')
+            ->orderByDesc('created_at')->orderByDesc('id')->get(['pool', 'questions'])->groupBy('pool');
+        $topics = [];
+        foreach ($groups as $pool => $group) {
+            $items = $group['items'];
+            if (count($items) < 5) continue;
+            $size = count($items) >= 10 ? 10 : 5;
+            $resume = false;
+            foreach ($drafts[$pool] ?? [] as $draft) {
+                $questions = json_decode($draft->questions, true);
+                if (!array_diff_key($questions, $items)) {
+                    $size = count($questions);
+                    $resume = true;
+                    break;
+                }
+            }
+            unset($group['items']);
+            $topics[] = ['id' => $pool, 'size' => $size, 'resume' => $resume] + $group;
+        }
+        return $topics;
+    }
+
+    public function allowed(User $user, ?string $pool = null, ?array $pools = null, bool $verifyFiles = true): array
+    {
+        $rows = DB::table('practice_variations')->where('status', 'approved')->when($pool, fn ($q) => $q->where('pool', $pool))
+            ->when($pools !== null, fn ($q) => $q->whereIn('pool', $pools))->get();
         if ($rows->isEmpty()) return [];
-        $questions = $this->approved($this->reviews->currentQuestions(questionIds: $rows->where('key_version', '!=', IndependentTopicPractice::VERSION)->pluck('parent')->unique()->values()->all()));
+        $questions = $this->approved($this->reviews->currentQuestions(verifyFiles: $verifyFiles, questionIds: $rows->where('key_version', '!=', IndependentTopicPractice::VERSION)->pluck('parent')->unique()->values()->all()));
         $keys = $this->keys->approvedFor($questions);
         $independent = $this->independent->pools();
         $catalog = [];

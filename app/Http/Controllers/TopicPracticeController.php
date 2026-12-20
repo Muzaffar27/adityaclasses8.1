@@ -50,28 +50,12 @@ class TopicPracticeController extends Controller
     {
         $user = $request->user();
         abort_unless(in_array($user->role, ['student', 'tutor', 'admin'], true), 403);
-        $topics = [];
-        $groups = $practice->allowed($user);
-        $drafts = DB::table('topic_practice_tests')->where('student_id', $user->id)
-            ->whereIn('pool', array_keys($groups))->whereNull('results')
-            ->orderByDesc('created_at')->orderByDesc('id')->get(['pool', 'questions'])->groupBy('pool');
-        foreach ($groups as $pool => $group) {
-            $items = $group['items'];
-            if (count($items) < 5) continue;
-            $size = $this->practiceSize($items);
-            $resume = false;
-            foreach ($drafts[$pool] ?? [] as $draft) {
-                $questions = json_decode($draft->questions, true);
-                if (!array_diff_key($questions, $items)) {
-                    $size = count($questions);
-                    $resume = true;
-                    break;
-                }
-            }
-            unset($group['items']);
-            $topics[] = ['id' => $pool, 'size' => $size, 'resume' => $resume] + $group;
-        }
-        return $this->json(compact('topics'));
+        $scope = $request->validate(['grade_id' => 'required_with:subject_id|integer', 'subject_id' => 'required_with:grade_id|integer']);
+        $pools = isset($scope['grade_id'], $scope['subject_id'])
+            ? \App\Models\Lesson::where($scope)->where('is_active', true)->whereNotNull('topic')->distinct()->pluck('topic')
+                ->map(fn ($topic) => TopicPractice::pool($scope['grade_id'], $scope['subject_id'], $topic))->all()
+            : null;
+        return $this->json(['topics' => $practice->availableTopics($user, $pools)]);
     }
 
     private function practiceSize(array $items): int
