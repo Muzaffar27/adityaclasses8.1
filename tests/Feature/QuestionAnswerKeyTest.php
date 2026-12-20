@@ -211,6 +211,8 @@ class QuestionAnswerKeyTest extends TestCase
         $review = '/api/admin/generation-report/'.$pool;
         $practice = '/api/test-papers/practice';
         $start = "$practice/$pool/start";
+        $courseQuery = http_build_query(['grade_id' => $this->input['grade_id'], 'subject_id' => $this->input['subject_id']]);
+        $lessonUrl = '/api/lessons?'.$courseQuery;
         $tiles = $this->getJson('/api/admin/generation-report/lessons')->assertOk()->json('lessons');
         $this->assertSame([['pool'=>$pool,'pending'=>30,'approved'=>0]], array_values($tiles));
         $drafts = $this->getJson($review)->assertOk()->assertJsonCount(30, 'rows')->json('rows');
@@ -219,6 +221,7 @@ class QuestionAnswerKeyTest extends TestCase
         $this->getJson($review)->assertForbidden();
         $this->getJson('/api/admin/generation-report/lessons')->assertForbidden();
         $this->getJson("$practice/topics")->assertJsonCount(0, 'topics');
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links', []);
         $this->postJson($start)->assertForbidden();
         Sanctum::actingAs($this->tutor);
         $this->postJson($review, ['ids'=>[$drafts[0]['id']], 'decision'=>'rejected'])->assertOk();
@@ -231,18 +234,23 @@ class QuestionAnswerKeyTest extends TestCase
         $this->getJson("$practice/topics")->assertOk()->assertJsonCount(1, 'topics')
             ->assertJsonPath('topics.0.size', 5)->assertJsonPath('topics.0.resume', false)
             ->assertJsonMissingPath('topics.0.items');
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.id', $pool)
+            ->assertJsonPath('practice_links.0.resume', false)->assertJsonMissingPath('practice_links.0.items');
+        $this->getJson("$practice/topics?$courseQuery")->assertOk()->assertJsonPath('topics.0.id', $pool);
         $test = $this->postJson($start)->assertOk()->assertJsonCount(5, 'questions')->assertJsonMissingPath('questions.0.answer')->json();
         $url = "$practice/".$test['id'];
         Sanctum::actingAs($this->tutor);
         $this->postJson($review, ['ids'=>array_slice($ids, 5), 'decision'=>'approved'])->assertOk();
         Sanctum::actingAs($this->student);
         $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 5)->assertJsonPath('topics.0.resume', true);
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.resume', true);
         $this->postJson($start)->assertJsonPath('id',$test['id']);
         $body = ['answers'=>$test['answers'], 'revision'=>0, 'submit'=>true];
         $this->putJson($url,$body)->assertUnprocessable();
         $body['submit'] = false;
         $body['answers'][0]['answer'] = '0';
-        $ink = ['v' => 1, 'strokes' => [[[0.1, 0.2], [0.3, 0.4]]]];
+        $ink = ['v' => 3, 'pages' => [['strokes' => [[[0.1, 0.2], [0.3, 0.4]]],
+            'blocks' => [['x' => 0.1, 'y' => 0.3, 'value' => '']]]]];
         $body['answers'][0]['working_ink'] = ['v' => 1, 'strokes' => [[[1.1, 0.2]]]];
         $this->putJson($url,$body)->assertUnprocessable();
         $body['answers'][0]['working_ink'] = $ink;
@@ -291,6 +299,7 @@ class QuestionAnswerKeyTest extends TestCase
         Sanctum::actingAs($this->student);
         QuestionAnswerKey::query()->update(['status'=>'revoked']);
         $this->getJson("$practice/topics")->assertJsonCount(0,'topics');
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links', []);
     }
 
     public function test_generation_report_rechecks_approved_keys_without_saving_samples(): void

@@ -488,9 +488,21 @@ class LessonController extends Controller
             ? app(\App\Services\AutomaticAssessmentService::class)->lessonPaperLinks($user, $data['grade_id'], $data['subject_id'])
             : [];
         $links = array_intersect_key($links, array_flip($lessons->pluck('topic')->filter()->all()));
+        $practiceLinks = [];
+        if ($hasAccess || $staff) {
+            $pools = $lessons->pluck('topic')->filter()->unique()->map(fn ($topic) =>
+                \App\Services\TopicPractice::pool($data['grade_id'], $data['subject_id'], $topic))->values()->all();
+            try {
+                $practiceLinks = app(\App\Services\TopicPractice::class)->availableTopics($user, $pools);
+            } catch (\Throwable $exception) {
+                report($exception);
+                $practiceLinks = null;
+            }
+        }
         return response()->json([
             'lessons' => $lessons,
             'paper_links' => (object) $links,
+            'practice_links' => $practiceLinks,
             'access' => [
                 'has_access' => $hasAccess,
                 'status' => $access->status ?? null,

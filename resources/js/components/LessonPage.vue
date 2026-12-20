@@ -3,29 +3,13 @@
         <div v-if="!loading && lessons.length > 0">
             <div class="lesson-finder glass-card mb-4">
                 <div class="finder-main">
-                    <div class="finder-summary">
-                        <p>
-                            Showing <strong>{{ filteredLessons.length }}</strong> of <strong>{{ lessons.length
-                                }}</strong>
-                            lessons
-                        </p>
-                        <button v-if="hasActiveFilters" class="button is-small is-dark-accent" @click="clearFilters">
-                            Clear
-                        </button>
-                    </div>
-
                     <div class="search-control">
                         <MagnifyingGlassIcon class="search-icon" />
                         <input class="input finder-input" v-model="searchQuery"
                             placeholder="Search topics or subtopics">
                     </div>
+                    <button v-if="hasActiveFilters" class="button is-small is-dark-accent" @click="clearFilters">Clear</button>
                 </div>
-            </div>
-
-            <div v-if="assessmentStatus?.enabled" class="next-paper-progress glass-card mb-4">
-                <span>Next paper</span>
-                <progress :value="assessmentStatus.counted" max="3" aria-label="Topics counted toward the next paper"></progress>
-                <span>{{ assessmentStatus.counted }} of 3 topics</span>
             </div>
 
             <div v-if="filteredLessons.length === 0" class="empty-results glass-card p-4 has-text-centered">
@@ -36,20 +20,36 @@
             <button v-if="practiceFailed" class="button is-small mb-2" @click="loadPractice">Retry loading practice tests</button>
             <div v-for="group in paginatedTopics" :key="group.topic">
 
-                <div class="glass-card topic-header p-4 mb-2 clickable-card"
-                    :class="{ 'topic-completed': group.isCompleted }" @click.stop="toggleTopic(group.topic)">
+                <div class="topic-header mb-3">
                     <div class="topic-header-row">
-                        <h2 class="title is-6 has-text-white mb-0 header-list-title">{{ group.topic }}</h2>
-                        <span class="tag is-dark-accent lesson-count-tag">
-                            {{ group.lessons.length }} lessons
-                        </span>
-                        <div class="topic-badges">
-                            <span v-if="group.isCompleted" class="topic-complete-badge">
-                                <CheckCircleIcon /> Topic completed
-                            </span>
+                        <div class="topic-main clickable-card" role="button" tabindex="0"
+                            :title="group.topic" :aria-label="group.topic + (group.isCompleted ? ', completed' : '')"
+                            :aria-expanded="isTopicOpen(group.topic)" @click.stop="toggleTopic(group.topic)"
+                            @keydown.enter.prevent="toggleTopic(group.topic)" @keydown.space.prevent="toggleTopic(group.topic)">
+                            <h2 class="topic-name">{{ group.topic }}</h2>
+                        </div>
+                        <span v-if="group.isCompleted" class="topic-completed-tick" aria-hidden="true"><CheckIcon /></span>
+                        <div class="topic-practice-zone" @click.stop>
+                            <router-link v-if="group.practice" class="topic-practice"
+                                :to="{ name: 'topicPractice', query: { pool: group.practice.id } }">
+                                <PencilSquareIcon aria-hidden="true" />
+                                <span>{{ group.practice.resume ? 'Resume practice' : 'Start practice' }}</span>
+                            </router-link>
+                            <button v-else type="button" class="topic-practice" disabled :title="practiceUnavailable">
+                                <PencilSquareIcon aria-hidden="true" />
+                                <span>Practice unavailable</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="accordion-wrapper" :class="{ open: isTopicOpen(group.topic) }">
+                    <div class="accordion-inner">
+                        <div class="expanded-topic-heading" v-if="isTopicOpen(group.topic)">
+                            <h3 class="expanded-topic-name">{{ group.topic }}</h3>
                             <template v-if="group.paperStatus">
                                 <router-link v-if="group.paperStatus.paper_id" class="topic-paper-chip"
-                                    :to="{ name: 'testPaper', params: { paper: group.paperStatus.paper_id } }" @click.stop>
+                                    :to="{ name: 'testPaper', params: { paper: group.paperStatus.paper_id } }">
                                     <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
                                     <ArrowRightIcon aria-hidden="true" />
                                 </router-link>
@@ -57,28 +57,7 @@
                                     <DocumentTextIcon aria-hidden="true" /> {{ paperStatusLabel(group.paperStatus) }}
                                 </span>
                             </template>
-                            <router-link v-if="group.practice" class="topic-practice"
-                                :to="{ name: 'topicPractice', query: { pool: group.practice.id } }" @click.stop>
-                                <PencilSquareIcon aria-hidden="true" />
-                                {{ group.practice.resume ? 'Resume' : 'Start' }} practice test
-                                <span>{{ group.practice.size }} questions</span>
-                            </router-link>
-                            <button v-else type="button" class="topic-practice" disabled>
-                                <PencilSquareIcon aria-hidden="true" />
-                                Start practice test
-                                <span>{{ practiceUnavailable }}</span>
-                            </button>
                         </div>
-
-                        <div class="header-arrow">
-                            <ChevronRightIcon class="hero-icon-sm arrow-icon"
-                                :class="{ 'is-open': isTopicOpen(group.topic) }" />
-                        </div>
-                    </div>
-                </div>
-
-                <div class="accordion-wrapper" :class="{ open: isTopicOpen(group.topic) }">
-                    <div class="accordion-inner">
                         <div v-if="group.hasSubTopics" class="subtopic-list px-2 py-3">
                             <div v-for="subtopic in group.subtopics" :key="subtopic.key" class="subtopic-block">
                                 <div class="glass-card subtopic-header clickable-card"
@@ -329,7 +308,7 @@ import { computed, ref, onMounted, onBeforeUnmount, nextTick, watch } from "vue"
 import api from "../api";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "../stores/auth";
-import { PencilSquareIcon, ArrowRightIcon } from '@heroicons/vue/24/outline';
+import { PencilSquareIcon, ArrowRightIcon, CheckIcon } from '@heroicons/vue/24/outline';
 import Layout from "./common/Layout.vue";
 import LessonPdfResources from "./LessonPdfResources.vue";
 import LessonProgressStatus from "./Lesson/LessonProgressStatus.vue";
@@ -337,7 +316,7 @@ import LessonCompletionCheckbox from "./Lesson/LessonCompletionCheckbox.vue";
 import { showAlert } from '../composables/dialog';
 import { getVimeoPlayerUrl } from "../utils/vimeo";
 import { createPlaybackDiagnostics } from "../utils/playbackDiagnostics";
-import { PlayIcon, LockClosedIcon, ChevronRightIcon, CheckCircleIcon, XMarkIcon, MagnifyingGlassIcon, DocumentTextIcon } from '@heroicons/vue/24/outline';
+import { PlayIcon, LockClosedIcon, ChevronRightIcon, XMarkIcon, MagnifyingGlassIcon, DocumentTextIcon } from '@heroicons/vue/24/outline';
 
 const route = useRoute();
 const subjectId = route.params.subjectId;
@@ -349,14 +328,14 @@ const practiceFailed = ref(false);
 const practiceUnavailable = computed(() => {
     if (!canPractise.value) return 'Locked';
     if (practiceFailed.value) return 'Unavailable';
-    return practiceTopics.value ? 'Not enough questions' : 'Checking…';
+    return practiceTopics.value ? 'Not enough questions' : 'Practice availability unavailable';
 });
 
 async function loadPractice() {
     if (!canPractise.value) return;
     practiceFailed.value = false;
     try {
-        const { data } = await api.get('/test-papers/practice/topics', { timeout: 60000 });
+        const { data } = await api.get('/test-papers/practice/topics', { params: { grade_id: gradeId, subject_id: subjectId }, timeout: 60000 });
         practiceTopics.value = new Map(data.topics
             .filter(item => String(item.grade_id) === gradeId && String(item.subject_id) === subjectId)
             .map(item => [item.topic, item]));
@@ -396,8 +375,11 @@ let assessmentHeartbeat = null;
 
 const paginatedTopics = computed(() => {
     const statuses = assessmentStatus.value?.topics ?? {};
+    const completedTopics = filteredLessons.value.length === lessons.value.length ? null
+        : new Set(groupLessons(lessons.value).filter(group => group.isCompleted).map(group => group.topic));
     return groupLessons(filteredLessons.value).map(group => ({
         ...group,
+        isCompleted: completedTopics ? completedTopics.has(group.topic) : group.isCompleted,
         paperStatus: Object.hasOwn(statuses, group.topic) ? statuses[group.topic] : null,
         practice: practiceTopics.value?.get(group.topic),
     }));
@@ -517,8 +499,15 @@ async function fetchLessons() {
         assessmentRequest++;
         assessmentStatus.value = { topics: data.paper_links ?? {} };
         if (hasAccess.value) void refreshAssessmentStatus();
-        if (canPractise.value) void loadPractice();
-        else practiceTopics.value = null;
+        practiceFailed.value = false;
+        if (canPractise.value) {
+            if (Array.isArray(data.practice_links)) {
+                practiceTopics.value = new Map(data.practice_links.map(item => [item.topic, item]));
+            } else {
+                practiceTopics.value = null;
+                void loadPractice();
+            }
+        } else practiceTopics.value = null;
 
         const resumeLessonId = Number(route.query.resume);
         const resumeLesson = rawLessons.find(lesson => lesson.id === resumeLessonId);
@@ -1238,30 +1227,19 @@ function getVimeoThumbnail(url) {
     background: var(--app-glass) !important;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px;
-    padding: 1rem;
+    padding: .6rem .75rem;
 }
 
 .finder-main {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
-    gap: 0.75rem;
-    align-items: center;
-}
-
-.finder-summary {
     display: flex;
+    gap: .5rem;
     align-items: center;
-    gap: 0.75rem;
-    color: rgba(226, 232, 240, 0.78);
-    font-size: 0.82rem;
-}
-
-.finder-summary strong {
-    color: #fff;
 }
 
 .search-control {
     position: relative;
+    flex: 1;
+    min-width: 0;
 }
 
 .search-icon {
@@ -1307,14 +1285,14 @@ function getVimeoThumbnail(url) {
 }
 
 .topic-header {
-    background: var(--app-glass) !important;
-    border-radius: 12px;
-}
-
-.topic-header.topic-completed {
-    background: linear-gradient(125deg, rgba(6, 78, 59, 0.5), rgba(15, 23, 42, 0.82)) !important;
-    border-color: rgba(110, 231, 183, 0.52);
-    box-shadow: 0 0 0 1px rgba(110, 231, 183, 0.12), 0 12px 28px rgba(6, 78, 59, 0.2);
+    --topic-height: 56px;
+    --diagonal: var(--topic-height);
+    --topic-outline: #6b819f;
+    --practice-outline: #9b80a4;
+    --topic-surface: linear-gradient(115deg, #8297b82b, #5874a00a 85%);
+    --practice-surface: linear-gradient(135deg, #b48dab30, #876e9c13);
+    --topic-ink: #e4edf8;
+    --practice-ink: #ebcbe7;
 }
 
 .topic-header-row,
@@ -1325,36 +1303,23 @@ function getVimeoThumbnail(url) {
 }
 
 .topic-header-row {
-    grid-template-columns: minmax(0, 18rem) auto minmax(0, 1fr) auto;
-    row-gap: 0.35rem;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 19%);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: 7px;
+    height: var(--topic-height);
+    align-items: stretch;
 }
-
-.next-paper-progress {
-    align-items: center;
-    color: #e2e8f0;
-    display: flex;
-    flex-wrap: wrap;
-    font-size: 0.8rem;
-    gap: 0.6rem;
-    padding: 0.65rem 1rem;
-}
-
-.next-paper-progress progress {
-    accent-color: #a5b4fc;
-    flex: 1 1 3rem;
-    max-width: 16rem;
-    min-width: 0;
-}
-
-.topic-badges {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem 0.65rem;
-}
-
-.topic-badges:empty { display: none; }
-.topic-header-row .header-arrow { grid-column: -2; grid-row: 1; }
+.topic-main { position: relative; display: flex; align-items: center; min-width: 0; min-height: 0; padding: 4px calc(var(--diagonal) + 3px) 4px 23px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--diagonal)) 100%, 0 100%); border-radius: 10px 0 0 10px; overflow: hidden; background: var(--topic-surface); box-shadow: inset 0 1px 0 #ffffff08; }
+.topic-main::before { content: ''; position: absolute; pointer-events: none; inset: 0; border: 1.5px solid var(--topic-outline); border-right: 0; border-radius: 10px 0 0 10px; }
+.topic-main::after { content: ''; position: absolute; pointer-events: none; right: 0; top: 0; bottom: 0; width: 1.5px; background: var(--topic-outline); transform: skewX(-45deg); transform-origin: top right; }
+.topic-main:hover, .topic-main:focus-visible { filter: brightness(1.12); }
+.topic-main:focus-visible { --topic-outline: #b9c9f7; }
+.topic-name { color: var(--topic-ink); font-size: .95rem; font-weight: 700; line-height: 1.3; margin: 0; min-width: 0; max-height: 100%; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
+.topic-completed-tick { position: absolute; z-index: 3; top: 0; left: 0; transform: translate(-50%, -50%); width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; border: 2px solid #142031; background: linear-gradient(145deg, #6cddb0, #36ac82); color: #08382c; box-shadow: 0 1px 5px #02061788; pointer-events: none; }
+.topic-completed-tick svg { width: 13px; height: 13px; stroke-width: 3; }
+.expanded-topic-heading { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; padding: 5px 8px; }
+.expanded-topic-name { min-width: 0; flex: 1 1 16rem; font-size: .875rem; color: var(--app-text); font-weight: 600; overflow-wrap: anywhere; }
 
 .topic-paper-chip {
     align-items: center;
@@ -1369,13 +1334,13 @@ function getVimeoThumbnail(url) {
 }
 
 .topic-paper-chip[data-status="counted"] { background: #1e3a5f; }
-a.topic-paper-chip, .topic-practice {
+a.topic-paper-chip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: .4rem;
-    min-height: 2.6rem;
-    padding: .45rem .7rem;
+    min-height: 26px;
+    padding: .2rem .5rem;
     border: 1px solid #a5b4fc66;
     border-radius: .75rem;
     background: #373578;
@@ -1384,34 +1349,21 @@ a.topic-paper-chip, .topic-practice {
     font-size: .78rem;
     font-weight: 700;
 }
-.topic-practice {
-    margin-left: auto;
-    flex-wrap: wrap;
-    background: #99f6e4;
-    border-color: #ccfbf1;
-    color: #073c38;
-}
-.topic-practice span {
-    background: #0f766e22;
-    border-radius: .5rem;
-    padding: .15rem .4rem;
-    font-size: .7rem;
-}
-.topic-practice svg { width: 1.1rem; height: 1.1rem; }
-.topic-practice:disabled {
-    background: #263d41;
-    border-color: #54716f;
-    color: #c2d6d3;
-    cursor: not-allowed;
-    font-family: inherit;
-}
-.topic-practice:disabled > * { pointer-events: none; }
-.topic-practice:disabled span { background: #142b30; }
-a.topic-practice:hover, a.topic-practice:focus-visible { background: #ccfbf1; color: #073c38; }
-.topic-badges a:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.topic-practice-zone { position: relative; display: flex; min-width: 0; min-height: 0; margin-left: calc(-1 * var(--diagonal)); clip-path: polygon(var(--diagonal) 0, 100% 0, 100% 100%, 0 100%); border-radius: 0 10px 10px 0; overflow: hidden; background: var(--practice-surface); box-shadow: inset 0 1px 0 #ffffff08; }
+.topic-practice-zone::before { content: ''; pointer-events: none; position: absolute; inset: 0; z-index: 1; border: 1.5px solid var(--practice-outline); border-left: 0; border-radius: 0 10px 10px 0; }
+.topic-practice-zone::after { content: ''; pointer-events: none; position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--diagonal); width: 1.5px; background: var(--practice-outline); transform: skewX(-45deg); transform-origin: top left; }
+.topic-practice { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 5px 7px 5px calc(var(--diagonal) / 2 + 7px); background: transparent; color: var(--practice-ink); border: 0; font-family: inherit; font-size: .85rem; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none; transition: background .2s, color .2s; }
+.topic-practice span { min-width: 0; overflow-wrap: normal; }
+.topic-practice svg { width: 1.15rem; height: 1.15rem; flex: none; }
+.topic-practice:disabled { background: transparent; color: #a2acc1; cursor: default; opacity: 1; }
+a.topic-practice:hover, a.topic-practice:focus-visible { background: rgba(129, 153, 214, .08); color: white; }
+.topic-practice-zone:has(a:focus-visible) { --practice-outline: #b9c9f7; }
 @media (max-width: 600px) {
-    .topic-practice { width: 100%; min-height: 44px; }
-    .topic-badges { margin-top: .4rem; }
+    .topic-name { font-size: .8rem; line-height: 1.2; -webkit-line-clamp: 3; }
+    .topic-main { padding: 4px calc(var(--diagonal) - 2px) 4px 21px; }
+    .topic-practice { font-size: .75rem; padding-right: 6px; gap: 4px; }
+    .topic-practice svg { width: 1rem; height: 1rem; }
+    .expanded-topic-name { flex-basis: 100%; }
 }
 a.topic-paper-chip:hover, a.topic-paper-chip:focus-visible { color: white; background: #4338ca; }
 .topic-paper-chip svg { width: 0.85rem; height: 0.85rem; }
@@ -1430,19 +1382,6 @@ a.topic-paper-chip:hover, a.topic-paper-chip:focus-visible { color: white; backg
     margin: 0;
     white-space: nowrap;
 }
-
-.topic-complete-badge {
-    align-items: center;
-    color: #a7f3d0;
-    display: inline-flex;
-    font-size: 0.7rem;
-    font-weight: 800;
-    gap: 0.32rem;
-    justify-self: start;
-    white-space: nowrap;
-}
-
-.topic-complete-badge svg { height: 17px; width: 17px; }
 
 .header-arrow {
     display: flex;
@@ -1759,27 +1698,11 @@ a.topic-paper-chip:hover, a.topic-paper-chip:focus-visible { color: white; backg
 
 @media (max-width: 768px) {
     .lesson-finder {
-        padding: 0.85rem;
+        padding: .5rem;
         position: sticky;
         top: 0.5rem;
         z-index: 15;
         backdrop-filter: blur(14px);
-    }
-
-    .finder-main {
-        grid-template-columns: 1fr;
-        gap: 0.6rem;
-    }
-
-    .finder-summary {
-        align-items: flex-start;
-        flex-direction: column;
-        font-size: 0.76rem;
-        order: 2;
-    }
-
-    .finder-summary .button {
-        width: 100%;
     }
 
     .subtopic-block {
@@ -1800,19 +1723,14 @@ a.topic-paper-chip:hover, a.topic-paper-chip:focus-visible { color: white; backg
     }
 
     .topic-header-row {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-    }
-
-    .topic-header-row .topic-badges {
-        grid-column: 1 / -1;
-        grid-row: 2;
+        grid-template-columns: minmax(0, 1fr) minmax(6.3rem, 30%);
+        column-gap: 6px;
     }
 
     .subtopic-header-row {
         grid-template-columns: 3px minmax(0, 1fr) auto auto;
     }
 
-    .topic-header-row .header-arrow,
     .subtopic-header-row .header-arrow {
         grid-column: -2;
     }
