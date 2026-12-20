@@ -1,9 +1,11 @@
 <template>
     <Layout title="">
         <main class="practice">
-            <router-link :to="{name:'testPapers'}">← Test papers</router-link>
-            <h1>Practise a topic</h1>
-            <p>Your practice score stays separate from your grades.</p>
+            <header class="practice-header">
+                <router-link :to="{name:'testPapers'}">← Test papers</router-link>
+                <div><p class="eyebrow">Topic practice</p><h1>{{ test ? topics.find(t => t.id === pool)?.name : 'Practise a topic' }}</h1></div>
+                <p v-if="!test">Your practice score stays separate from your grades.</p>
+            </header>
             <section v-if="!test">
                 <p v-if="loading" role="status">Loading…</p>
                 <p v-else-if="!topics.length && !error">No practice tests are available for your courses yet.</p>
@@ -18,43 +20,54 @@
                 <button v-if="error" @click="load">Reload topics</button>
             </section>
             <template v-else>
-                <h2>{{ topics.find(t => t.id === pool)?.name }}</h2>
-                <div v-if="test.results" role="status">
+                <div v-if="test.results" class="result-panel" role="status">
                     <h2>Practice score · {{ test.results.filter(r => r.correct).length }} / {{ test.questions.length }}</h2>
                     <button :disabled="loading" @click="start">Try again</button>
                     <button @click="test = null">Change topic</button>
                 </div>
-                <div v-else class="actions">
-                    <button :disabled="saving" @click="submit">Submit practice test</button>
-                    <span role="status">{{ saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved' }}</span>
-                    <button v-if="error" :disabled="saving" @click="save(false)">Save draft</button>
-                </div>
+                <section v-else ref="actionPanel" class="action-panel" aria-label="Answer saving and submission">
+                    <div class="actions">
+                        <div class="progress-summary"><strong>{{ test.questions.length - missing.length }} / {{ test.questions.length }} answered</strong><span role="status">{{ saving ? 'Saving…' : error && dirty ? 'Draft needs saving' : dirty ? 'Unsaved changes' : 'Draft saved' }}</span><progress :value="test.questions.length - missing.length" :max="test.questions.length" /></div>
+                        <div class="action-buttons"><button class="secondary" :disabled="saving" @click="save(false)">Save draft</button><button class="primary" :disabled="saving" @click="submit">Submit practice test</button></div>
+                    </div>
+                    <p v-if="showMissing && missing.length" role="alert">Complete the final answers for questions {{ missing.join(', ') }}.</p>
+                    <div v-if="confirmSubmission" class="confirmation"><p>Ready to submit your answers and see your practice score?</p><button class="primary" :disabled="saving" @click="save(true)">Submit now</button><button class="secondary" @click="confirmSubmission = false">Keep working</button></div>
+                    <p v-if="error" role="alert">{{ error }}</p>
+                </section>
             </template>
-            <p v-if="error" role="alert">{{ error }}</p>
+            <p v-if="error && (!test || test.results)" role="alert">{{ error }}</p>
+            <nav v-if="test && !test.results" class="question-picker" aria-label="Jump to question">
+                <div class="picker-heading"><strong>Questions</strong><span>● Answered</span></div>
+                <div class="question-numbers"><button v-for="number in test.questions.length" :key="number" :class="{ answered: !missing.includes(number) }" :aria-current="number === questionIndex + 1 ? 'step' : undefined" :aria-label="`Question ${number}, ${missing.includes(number) ? 'unanswered' : 'answered'}`" :disabled="submitting" @click="goToQuestion(number - 1, false)">{{ number }}</button></div>
+            </nav>
             <nav v-if="test && !test.results" class="question-nav" aria-label="Question navigation">
                 <button :disabled="questionIndex === 0" @click="goToQuestion(questionIndex - 1)">Previous</button>
                 <span>Question {{ questionIndex + 1 }} / {{ test.questions.length }}</span>
                 <button :disabled="questionIndex === test.questions.length - 1" @click="goToQuestion(questionIndex + 1)">Next</button>
             </nav>
-            <article v-for="(question,i) in test?.questions" v-show="test.results || i === questionIndex" :key="test.id + i">
-                <h3>Question {{ i+1 }}</h3>
-                <StructuredQuestion :content="question" />
-                <MathsAnswerEditor :number="i+1" :model-value="test.answers[i]" :read-only="!!test.results || submitting" handwriting-available @update:model-value="edit(i,$event)" />
+            <template v-for="(question,i) in test?.questions" :key="test.id + i">
+            <article v-if="test.results || i === questionIndex" :class="{ 'answer-workspace': !test.results }">
+                <div class="question-prompt"><div class="question-heading"><h3>Question {{ i+1 }}</h3><span v-if="!test.results" :class="{ complete: !missing.includes(i+1) }">{{ missing.includes(i+1) ? 'Unanswered' : 'Answered' }}</span></div>
+                    <StructuredQuestion :content="question" />
+                    <button v-if="!test.results" class="answer-shortcut" :disabled="submitting" @click="answerEditors[i]?.focusAnswer()">{{ missing.includes(i+1) ? 'Enter final answer' : 'Edit final answer' }} →</button>
+                </div>
+                <MathsAnswerEditor :ref="el => { answerEditors[i] = el }" :number="i+1" :question="question" :model-value="test.answers[i]" :read-only="!!test.results || submitting" handwriting-available @update:model-value="edit(i,$event)" />
                 <template v-if="test.results">
                     <strong>{{ test.results[i].correct ? 'Correct' : 'Correct answer · ' + test.results[i].answer }}</strong>
                     <p v-for="(step,j) in test.results[i].working" :key="j">{{ step }}</p>
                 </template>
             </article>
-            <nav v-if="test && !test.results" class="question-nav" aria-label="Question navigation">
+            </template>
+            <nav v-if="test && !test.results" class="question-nav question-actions" aria-label="Question actions">
                 <button :disabled="questionIndex === 0" @click="goToQuestion(questionIndex - 1)">Previous</button>
-                <span>{{ questionIndex + 1 }} / {{ test.questions.length }}</span>
+                <button class="primary" :disabled="saving" @click="submit">Submit test</button>
                 <button :disabled="questionIndex === test.questions.length - 1" @click="goToQuestion(questionIndex + 1)">Next</button>
             </nav>
         </main>
     </Layout>
 </template>
 <script setup>
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
+import { computed, ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import api from '../api';
 import Layout from './common/Layout.vue';
@@ -65,8 +78,13 @@ import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 const topics = ref([]), pool = ref(''), test = ref(null), error = ref('');
 const route = useRoute();
 const questionIndex = ref(0);
-async function goToQuestion(index) {
+const answerEditors = [];
+const actionPanel = ref(null), confirmSubmission = ref(false), showMissing = ref(false);
+const missing = computed(() => (test.value?.answers || []).flatMap((answer, i) => completeFinalAnswer(answer.answer) ? [] : [i + 1]));
+async function goToQuestion(index, scrollToQuestion = true) {
+    if (submitting.value || index < 0 || index >= test.value.questions.length) return;
     questionIndex.value = index;
+    if (!scrollToQuestion) return;
     await nextTick();
     document.querySelector('.practice article:not([style*="display: none"])')?.scrollIntoView({block:'start'});
 }
@@ -91,6 +109,7 @@ async function start() {
     try {
         test.value = (await api.post('/test-papers/practice/' + pool.value + '/start', {}, { timeout: 60000 })).data;
         questionIndex.value = 0;
+        showMissing.value = false; confirmSubmission.value = false; dirty.value = false;
         window.scrollTo(0,0);
     } catch { error.value = 'Could not start the test. Check your access and try again.'; }
     finally { loading.value = false; }
@@ -98,6 +117,7 @@ async function start() {
 function edit(i, value) {
     test.value.answers[i] = value;
     dirty.value = true; version++; error.value = '';
+    confirmSubmission.value = false;
     clearTimeout(timer);
     timer = setTimeout(() => save(false), 800);
 }
@@ -118,10 +138,16 @@ async function save(submit) {
         error.value = [409,422].includes(e.response?.status) ? e.response.data.message : 'Save failed. Keep this page open and retry.';
     } finally { saving.value = false; submitting.value = false; }
 }
-function submit() {
-    const missing = test.value.answers.flatMap((a,i) => completeFinalAnswer(a.answer) ? [] : [i+1]);
-    if (missing.length) { error.value = 'Complete questions ' + missing.join(', ') + '.'; return; }
-    save(true);
+async function submit() {
+    showMissing.value = true;
+    if (missing.value.length) {
+        await goToQuestion(missing.value[0] - 1);
+        await answerEditors[questionIndex.value]?.focusAnswer();
+        return;
+    }
+    confirmSubmission.value = true;
+    await nextTick();
+    actionPanel.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 function warn(e) { if (dirty.value) { e.preventDefault(); e.returnValue = ''; } }
 onBeforeRouteLeave(async () => {
@@ -133,7 +159,7 @@ onMounted(() => { load(); window.addEventListener('beforeunload', warn); });
 onBeforeUnmount(() => { clearTimeout(timer); window.removeEventListener('beforeunload', warn); });
 </script>
 <style scoped>
-.practice{max-width:720px;margin:auto;color:var(--app-text);overflow-wrap:anywhere}
+.practice{max-width:1280px;margin:auto;color:var(--app-text);overflow-wrap:anywhere;min-width:0;padding-bottom:24px}
 a{color:inherit}h1,h2,h3,strong{color:inherit;font-weight:700;margin:14px 0}h1{font-size:1.65rem}h2{font-size:1.15rem}
 article,section{margin:16px 0;border:1px solid var(--app-border);border-radius:14px;background:var(--app-panel);padding:clamp(10px,3vw,22px)}
 button,select{max-width:100%;min-height:44px;padding:10px 14px;border-radius:10px;font:inherit;border:1px solid var(--app-border);margin:8px 0}
@@ -145,4 +171,17 @@ button{background:#354da5;color:white;cursor:pointer;margin-right:6px}button:dis
 .practice article :deep(.answer-editor){margin-top:0}
 .practice article :deep(.response-sheet){border:0;box-shadow:none}
 .question-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.practice-header{display:grid;gap:8px;padding:12px 18px;border:1px solid #f472b64d;border-radius:14px;background:linear-gradient(120deg,#3b192d,#231c30 75%);color:#fff2fa}
+.practice-header a{font-size:.85rem;color:#fbcfe8;font-weight:650;width:fit-content;min-height:32px;display:flex;align-items:center}
+.practice-header h1,.practice-header p{margin:0}.practice-header h1{font-size:clamp(1.25rem,3vw,1.8rem);line-height:1.25}.practice-header .eyebrow{font-size:.78rem;color:#f9a8d4;font-weight:700}
+.practice-header>p{color:#e6cad9;font-size:.85rem}
+.action-panel,.result-panel,.question-picker{margin:10px 0;padding:12px;border:1px solid var(--app-border);border-radius:14px;background:var(--app-panel);scroll-margin-top:16px}
+.actions{justify-content:space-between;gap:10px}.progress-summary{flex:1 1 160px;display:grid;gap:4px}.progress-summary strong{margin:0;font-size:1rem}.progress-summary span{font-size:.8rem;color:var(--app-muted)}.progress-summary progress{width:100%;height:5px;accent-color:#f9a8d4}
+.action-buttons{display:flex;gap:8px}.practice button{margin:0;background:var(--app-raised);color:var(--app-text);font-weight:650}.practice button.primary{background:#f9a8d4;color:#40152c}.practice button.secondary{border-color:#a78ba4}.practice section>button{margin-top:10px}.confirmation{margin-top:10px;background:var(--app-inset);border-radius:10px;padding:12px}.confirmation button{margin:8px 6px 0 0}.action-panel [role=alert]{margin-top:8px;font-size:.875rem}
+.picker-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:.875rem}.picker-heading strong{margin:0}.picker-heading span{color:#65c9a4;font-size:.75rem}.question-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(40px,1fr));gap:6px}.question-numbers button{padding:4px;min-height:42px}.question-numbers button.answered{background:#d9f3e8;color:#12543c;border-color:#77bda1}.question-numbers button[aria-current]{background:#f9a8d4;color:#40152c;outline:2px solid #f9a8d4;outline-offset:2px}
+.question-nav{margin:8px 0}.question-nav span{font-size:.875rem;color:var(--app-muted)}
+.question-nav.question-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:8px;align-items:stretch}.question-actions button{min-height:44px;padding:8px 4px;font-size:.875rem;white-space:nowrap}
+.practice article.answer-workspace{display:grid;gap:12px;background:transparent;border:0;margin:8px 0;scroll-margin-top:16px}.question-prompt{min-width:0;padding:clamp(16px,2.5vw,24px);background:#fffefa;color:#172a44;border:1px solid #c7d4df;border-radius:12px}.question-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #dce4eb;padding-bottom:12px;margin-bottom:12px}.question-heading h3{margin:0;color:#244f73;font-size:1rem}.question-heading span{font-size:.75rem;padding:3px 9px;background:#edf1f5;color:#526479;border-radius:6px}.question-heading span.complete{background:#d9f3e8;color:#12543c}.practice .question-prompt :deep(.question-maths){padding-block:9px}.practice .answer-shortcut{margin-top:16px;background:#edf3f9;color:#244f73;border-color:#c7d4df}.practice article.answer-workspace :deep(.response-sheet){border:1px solid #c7d4df;border-radius:12px}
+@media(min-width:1100px){.practice-header{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px 24px}.practice-header>p{grid-column:2}.practice article.answer-workspace{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}.answer-workspace .question-prompt{position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow:auto}}
+@media(max-width:640px){.action-buttons{width:100%}.action-buttons button{flex:1;padding-inline:8px}.question-numbers{grid-template-columns:repeat(auto-fit,minmax(36px,1fr))}.question-nav button{padding-inline:8px}.practice article.answer-workspace{gap:8px}}
 </style>

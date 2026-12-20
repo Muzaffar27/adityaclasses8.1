@@ -9,7 +9,7 @@
                 <button type="button" class="page-tool" aria-label="Next writing page" :title="'Page ' + (pageIndex + 1) + ' of ' + pages.length" :disabled="pageIndex === pages.length - 1" @click="changePage(pageIndex + 1)"><ChevronRightIcon /><span>{{ pageIndex + 1 }}/{{ pages.length }}</span></button>
             </div>
             <template v-if="writing && controls.arrowsVisible">
-                <button type="button" class="pad-control scroll-up" :style="{ top: controls.up + 'px', left: controls.left + 'px' }"
+                <button type="button" class="pad-control scroll-up" :style="{ top: controls.up + 'px', left: (controls.upLeft ?? controls.left) + 'px' }"
                     aria-label="Scroll up" title="Scroll up" @pointerdown="startScroll($event, -1)"
                     @pointerup="stopScroll" @pointercancel="stopScroll" @lostpointercapture="stopScroll"
                     @contextmenu.prevent @click="scrollRepeat.click($event, () => scrollPage(-1))"><ChevronUpIcon /></button>
@@ -49,7 +49,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { PencilIcon, ArrowUturnLeftIcon, ChevronUpIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@heroicons/vue/24/outline';
-import { eraseInk } from '../../utils/handwriting.mjs';
+import { eraseInk, scrollArrowPositions } from '../../utils/handwriting.mjs';
 import MathsEntryField from './MathsEntryField.vue';
 import { usePressRepeat } from '../../composables/pressRepeat';
 
@@ -394,14 +394,15 @@ function updateControls() {
         const top = Math.max(0, (toolbar?.bottom ?? 0) - rect.top);
         const bottom = Math.min(rect.height, availableHeight - rect.top);
         const height = bottom - top;
-        const upper = Math.max(68, availableHeight * 0.22 - 22);
-        const lower = Math.min(availableHeight - 48, Math.max(upper + 52, availableHeight * 0.78 - 22));
+        const positions = scrollArrowPositions(availableHeight, toolbar);
+        const left = Math.max(rect.left, rect.right - 48);
         controls.value = {
             visible: height >= 56,
-            arrowsVisible: Boolean(heldScroll || (workspace && workspace.bottom > 60 && workspace.top < availableHeight - 60)) && availableHeight >= 170,
-            left: Math.max(rect.left, rect.right - 48),
-            up: upper,
-            down: lower,
+            arrowsVisible: Boolean(positions && (heldScroll || (workspace && workspace.bottom > 60 && workspace.top < availableHeight - 60))),
+            left,
+            upLeft: positions?.sideBySide ? Math.max(rect.left, left - 52) : left,
+            up: positions?.up ?? 0,
+            down: positions?.down ?? 0,
             bottom: Math.max(top + 4, bottom - 52),
         };
     });
@@ -477,7 +478,7 @@ onMounted(() => {
 .typed-block :deep(math-field){min-width:18px;width:auto;max-width:100%;min-height:28px;font-size:23px;line-height:1.5;padding:2px 3px;background:transparent;border-radius:0;outline:none!important;box-shadow:none!important}
 .scroll-rail{position:absolute;top:0;right:0;bottom:0;width:48px;z-index:4;touch-action:none;user-select:none}
 .typing-mode canvas{touch-action:none;cursor:text}
-canvas{display:block;box-sizing:border-box;width:100%;height:clamp(420px,72dvh,720px);border:0;border-radius:0;background:repeating-linear-gradient(to bottom,#fff 0,#fff 39px,#e7eff7 39px,#e7eff7 40px);touch-action:pan-y}
+canvas{display:block;box-sizing:border-box;width:100%;height:clamp(420px,72vh,720px);height:clamp(420px,72svh,720px);border:0;border-radius:0;background:repeating-linear-gradient(to bottom,#fff 0,#fff 39px,#e7eff7 39px,#e7eff7 40px);touch-action:pan-y}
 canvas.writing{touch-action:none;cursor:crosshair}
 canvas.erasing{cursor:cell}
 .ink-tools button[aria-pressed=true]{background:#dceafa;border-color:#729ac0;font-weight:700}
