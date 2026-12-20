@@ -1,1 +1,0 @@
-import{h as t,i as a,L as e,o,q as r}from"./app-DqAtfi_r.js";import s from"./RegistrationPanel-DFy7y26V.js";const p={__name:"RegistrationPage",setup(n){return(c,i)=>(o(),t(e,null,{default:a(()=>[r(s)]),_:1}))}};export{p as default};
