@@ -51,7 +51,7 @@
                     <StructuredQuestion :content="question" />
                     <button v-if="!test.results" class="answer-shortcut" :disabled="submitting" @click="answerEditors[i]?.focusAnswer()">{{ missing.includes(i+1) ? 'Enter final answer' : 'Edit final answer' }} →</button>
                 </div>
-                <MathsAnswerEditor :ref="el => { answerEditors[i] = el }" :number="i+1" :question="question" :model-value="test.answers[i]" :read-only="!!test.results || submitting" handwriting-available @update:model-value="edit(i,$event)" />
+                <MathsAnswerEditor :ref="el => { answerEditors[i] = el }" :number="i+1" :model-value="test.answers[i]" :read-only="!!test.results || submitting" handwriting-available @update:model-value="edit(i,$event)" />
                 <template v-if="test.results">
                     <strong>{{ test.results[i].correct ? 'Correct' : 'Correct answer · ' + test.results[i].answer }}</strong>
                     <p v-for="(step,j) in test.results[i].working" :key="j">{{ step }}</p>
