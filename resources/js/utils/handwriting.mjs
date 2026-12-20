@@ -45,3 +45,30 @@ export function eraseInk(strokes, point, width, height, radius = 12) {
         return fragments;
     });
 }
+
+// Reserve space for the sticky writing toolbar and the docked keyboard.
+export function scrollArrowPositions(height, toolbar) {
+    const size = 44;
+    const gap = 8;
+    const last = height - size - 4;
+    const ranges = toolbar && toolbar.bottom > 0 && toolbar.top < height
+        ? [[4, Math.min(last, toolbar.top - size - gap)], [Math.max(4, toolbar.bottom + gap), last]]
+        : [[4, last]];
+    const usable = ranges.filter(([start, end]) => end >= start);
+    if (!usable.length) return null;
+
+    const nearest = (target, minimum, maximum) => {
+        const candidates = usable.map(([start, end]) => [Math.max(start, minimum), Math.min(end, maximum)])
+            .filter(([start, end]) => end >= start)
+            .map(([start, end]) => Math.max(start, Math.min(end, target)));
+        return candidates.sort((a, b) => Math.abs(a - target) - Math.abs(b - target))[0];
+    };
+    const preferredUp = Math.max(68, height * .22 - size / 2);
+    const preferredDown = height * .78 - size / 2;
+    const up = nearest(preferredUp, 4, usable.at(-1)[1] - size - gap);
+    if (up === undefined) {
+        const top = nearest(preferredDown, 4, last);
+        return { up: top, down: top, sideBySide: true };
+    }
+    return { up, down: nearest(preferredDown, up + size + gap, last), sideBySide: false };
+}
