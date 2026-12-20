@@ -531,6 +531,35 @@ class SavedTestPaperTest extends TestCase
         $this->postJson("/api/test-papers/$id/submit", ['revision' => 2])->assertOk();
     }
 
+    public function test_handwriting_continuation_pages_are_saved_and_retained(): void
+    {
+        $id = $this->issue();
+        Sanctum::actingAs($this->student);
+        $this->postJson("/api/test-papers/$id/start")->assertOk();
+        $ink = ['v' => 2, 'pages' => [[[[0.1, 0.2], [0.4, 0.5]]], [], [[[0.8, 0.9]]]]];
+        $body = ['revision' => 0, 'answers' => [['number' => 1, 'answer' => '', 'working' => '', 'working_ink' => $ink]]];
+        $this->putJson("/api/test-papers/$id/answers", $body)->assertOk();
+        $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('responses.answers.0.working_ink', $ink);
+        $body['revision'] = 1;
+        unset($body['answers'][0]['working_ink']);
+        $this->putJson("/api/test-papers/$id/answers", $body)->assertOk();
+        $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('responses.answers.0.working_ink', $ink);
+        $mixed = ['v' => 3, 'last' => ['page' => 1, 'y' => 0.45, 'block' => 0], 'pages' => [
+            ['strokes' => $ink['pages'][0], 'blocks' => [['x' => 0.1, 'y' => 0.2, 'value' => '\(2+3\)']]],
+            ['strokes' => [], 'blocks' => [['x' => 0.2, 'y' => 0.4, 'value' => '\(5\)']]],
+            ['strokes' => $ink['pages'][2], 'blocks' => []],
+        ]];
+        $body['revision'] = 2;
+        $body['answers'][0]['working_ink'] = $mixed;
+        $body['answers'][0]['working'] = "\\(2+3\\)\n\\(5\\)";
+        $this->putJson("/api/test-papers/$id/answers", $body)->assertOk();
+        $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('responses.answers.0.working_ink', $mixed);
+        $body['revision'] = 3;
+        unset($body['answers'][0]['working_ink']);
+        $this->putJson("/api/test-papers/$id/answers", $body)->assertOk();
+        $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('responses.answers.0.working_ink', $mixed);
+    }
+
     public function test_handwriting_rejects_images_invalid_coordinates_and_excessive_strokes_or_points(): void
     {
         $id = $this->issue();
@@ -538,6 +567,9 @@ class SavedTestPaperTest extends TestCase
         $this->postJson("/api/test-papers/$id/start")->assertOk();
         $invalid = [
             'data:image/png;base64,picture', ['v' => 2, 'strokes' => []],
+            ['v' => 2, 'pages' => array_fill(0, 6, [])], ['v' => 2, 'pages' => [[[[1.1, 0.2]]]]],
+            ['v' => 3, 'pages' => [['strokes' => [], 'blocks' => [['x' => 1.1, 'y' => 0.2, 'value' => '5']]]]],
+            ['v' => 3, 'pages' => [['strokes' => [], 'blocks' => []]], 'last' => ['page' => 3, 'y' => 0.2, 'block' => null]],
             ['v' => 1, 'strokes' => [[[1.01, 0.2]]]], ['v' => 1, 'strokes' => [[['0.1', 0.2]]]],
             ['v' => 1, 'strokes' => [[['x' => 0.1, 'y' => 0.2]]]], ['v' => 1, 'strokes' => [[]]],
             ['v' => 1, 'strokes' => array_fill(0, 201, [[0.1, 0.2]])],

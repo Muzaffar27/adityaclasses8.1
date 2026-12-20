@@ -139,7 +139,7 @@ class TopicPracticeController extends Controller
                 $answer = (string) $response['answer'];
                 $ink = array_key_exists('working_ink', $response) ? $response['working_ink'] : ($previousAnswers[$i]['working_ink'] ?? null);
                 $answers[] = ['answer' => $answer, 'working' => (string) $response['working'],
-                    'working_ink' => empty($ink['strokes']) ? null : $ink];
+                    'working_ink' => empty($ink['strokes']) && empty($ink['pages']) ? null : $ink];
                 if (!$input['submit']) continue;
                 if (str_starts_with($question['rule'], 'factor_')) {
                     $correct = $maths->practiceTermMatches($answer, $question['answer']);

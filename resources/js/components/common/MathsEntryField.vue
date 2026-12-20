@@ -1,5 +1,5 @@
 <template>
-    <div ref="host" class="maths-entry" @click.capture="$emit('activate')"></div>
+    <div ref="host" class="maths-entry" @click.capture="$emit('activate', $event)"></div>
 </template>
 
 <script setup>
@@ -17,6 +17,7 @@ const props = defineProps({
     label: { type: String, required: true },
     maximum: { type: Number, required: true },
     readOnly: Boolean,
+    multiline: Boolean,
 });
 const emit = defineEmits(['update:modelValue', 'activate', 'limit']);
 const host = ref(null);
@@ -24,15 +25,25 @@ let mathfield;
 let acceptedLatex = '';
 let acceptedResponse = props.modelValue;
 
+const workingStart = '\\begin{array}{l}';
+const workingEnd = '\\end{array}';
+
+function alignWorking(value) {
+    if (props.multiline && value.startsWith('\\begin{gathered}') && value.endsWith('\\end{gathered}')) {
+        return workingStart + value.slice('\\begin{gathered}'.length, -'\\end{gathered}'.length) + workingEnd;
+    }
+    return value;
+}
+
 function decodeResponse(value) {
     // Standard LaTeX delimiters distinguish new structured entries from old text.
-    if (value.startsWith('\\(') && value.endsWith('\\)')) return value.slice(2, -2);
+    if (value.startsWith('\\(') && value.endsWith('\\)')) return alignWorking(value.slice(2, -2));
     const lines = value.split('\n').map(line => {
         const words = line.match(/[A-Za-z]{2,}/g) ?? [];
         const prose = words.some(word => !['sqrt', 'pi', 'sin', 'cos', 'tan', 'log', 'ln'].includes(word.toLowerCase()));
         return convertAsciiMathToLatex(prose ? JSON.stringify(line) : line);
     });
-    return lines.length > 1 ? `\\begin{gathered}${lines.join('\\\\')}\\end{gathered}` : lines[0];
+    return lines.length > 1 ? alignWorking(`\\begin{gathered}${lines.join('\\\\')}\\end{gathered}`) : lines[0];
 }
 function responseValue() {
     const latex = mathfield.getValue('latex');
@@ -72,7 +83,15 @@ function insert(key) {
     }
     else if (key === '^') mathfield.insert(mathfield.lastOffset === 0 ? '\\placeholder{}^{\\placeholder{}}' : '^{#?}', { format: 'latex', selectionMode: 'placeholder' });
     else if (key === '\n') {
-        if (!mathfield.getValue('latex').startsWith('\\begin{gathered}')) {
+        if (props.multiline) {
+            const latex = alignWorking(mathfield.getValue('latex'));
+            const rows = latex.startsWith(workingStart) && latex.endsWith(workingEnd)
+                ? latex.slice(workingStart.length, -workingEnd.length)
+                : latex;
+            mathfield.setValue(workingStart + rows + '\\\\\\placeholder{}' + workingEnd, { silenceNotifications: true });
+            mathfield.position = mathfield.lastOffset;
+            mathfield.executeCommand('moveToPreviousPlaceholder');
+        } else if (!mathfield.getValue('latex').startsWith('\\begin{gathered}')) {
             mathfield.executeCommand('selectAll');
             mathfield.insert('\\begin{gathered}#0\\\\\\placeholder{}\\end{gathered}', { format: 'latex', selectionMode: 'placeholder' });
         } else mathfield.executeCommand('addRowAfter');
@@ -92,7 +111,7 @@ watch(() => props.modelValue, value => {
 });
 function setReadOnly(value) {
     mathfield.readOnly = value;
-    mathfield.placeholder = value ? '\\text{No answer entered}' : '\\text{Tap to answer}';
+    mathfield.placeholder = value ? '\\text{No answer entered}' : '';
 }
 watch(() => props.readOnly, value => { if (mathfield) setReadOnly(value); });
 onMounted(() => {
@@ -104,6 +123,7 @@ onMounted(() => {
     mathfield.setAttribute('inputmode', 'none');
     mathfield.addEventListener('input', changed);
     host.value.append(mathfield);
+    if (props.multiline) mathfield.registers.arraystretch = 1.45;
     setReadOnly(props.readOnly);
     mathfield.menuItems = [];
     load(props.modelValue);
@@ -114,12 +134,33 @@ onUnmounted(() => {
 function focus() {
     mathfield?.focus({ preventScroll: true });
 }
+function offsetAt(x, y) {
+    const offset = mathfield?.getOffsetFromPoint(x, y);
+    return Number.isInteger(offset) && offset >= 0 ? offset : null;
+}
+function nearText(x, y) {
+    const offset = offsetAt(x, y);
+    if (offset === null) return false;
+    const nearby = [offset, offset + 1, offset - 1].filter(i => i >= 0 && i <= mathfield.lastOffset)
+        .map(i => mathfield.getElementInfo(i)).filter(info => info?.bounds && !info.latex?.startsWith('\\begin{'));
+    return nearby.length === 0 || nearby.some(({ bounds }) =>
+        x >= bounds.left - 12 && x <= bounds.right + 12 && y >= bounds.top - 10 && y <= bounds.bottom + 10);
+}
+function focusAt(x, y) {
+    focus();
+    const offset = offsetAt(x, y);
+    if (offset !== null) mathfield.position = offset;
+}
+function atStart() {
+    return mathfield?.position === 0
+        && mathfield.selection.ranges.every(([start, end]) => start === end);
+}
 function activeBounds() {
     const bounds = mathfield.getBoundingClientRect();
     const caret = mathfield.getElementInfo(mathfield.position)?.bounds;
-    return bounds.height > 140 && caret?.height ? caret : bounds;
+    return caret?.height && caret.top >= bounds.top - 2 && caret.bottom <= bounds.bottom + 2 ? caret : bounds;
 }
-defineExpose({ insert, navigate, focus, activeBounds });
+defineExpose({ insert, navigate, focus, focusAt, nearText, activeBounds, atStart });
 </script>
 
 <style scoped>

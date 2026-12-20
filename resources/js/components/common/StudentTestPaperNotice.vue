@@ -21,8 +21,8 @@ import { useTestPaperAttentionStore } from '../../stores/testPaperAttention';
 const auth = useAuthStore();
 const route = useRoute();
 const attention = useTestPaperAttentionStore();
-const visible = computed(() => auth.isLoggedIn && attention.next && route.name !== 'dashboard'
-    && !(route.name === 'testPaper' && route.params.paper === attention.next.id));
+const visible = computed(() => auth.isLoggedIn && attention.next
+    && !['dashboard', 'testPaper', 'testPaperDemo', 'topicPractice'].includes(route.name));
 let interval;
 function refresh() {
     if (auth.isLoggedIn && !document.hidden && navigator.onLine) attention.refresh();
