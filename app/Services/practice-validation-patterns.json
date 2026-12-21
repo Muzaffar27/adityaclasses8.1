@@ -1,0 +1,365 @@
+{
+  "templates": {
+    "nature_roots": [
+      "For the quadratic #x² + #x + # = #, calculate the discriminant.",
+      "How many distinct real roots does #x² + #x + # = # have?"
+    ],
+    "poisson": [
+      "X has a Poisson distribution with mean #. Find P(X = #) to # decimal places.",
+      "X has a Poisson distribution with mean #. Find P(X > #) to # decimal places.",
+      "X has a Poisson distribution with mean #. Find P(X ≤ #) to # decimal places."
+    ],
+    "percentage": [
+      "A price of $# is reduced by #%. Find the new price in dollars.",
+      "Calculate #% of #.",
+      "Express # as a percentage of #. Give the percentage as a number.",
+      "Increase # by #%."
+    ],
+    "straight_line_motion": [
+      "A particle accelerates uniformly from # m/s to # m/s in # seconds. Find its acceleration in m/s².",
+      "A particle starts at # m/s and accelerates uniformly at # m/s² for # seconds. Find its displacement in metres.",
+      "A particle starts at # m/s and accelerates uniformly at # m/s² for # seconds. Find its final speed in m/s.",
+      "A stone is dropped from rest. Take g = # m/s² and neglect air resistance. Find its speed after # seconds, in m/s.",
+      "A velocity–time graph shows a constant velocity of # m/s for # seconds. Find the displacement in metres."
+    ],
+    "decimal_arithmetic": [
+      "Calculate # + #.",
+      "Calculate # × #.",
+      "Calculate # ÷ #.",
+      "Calculate # − #."
+    ],
+    "common_factor": [
+      "Factorise #x + #y by taking out the highest common numerical factor. Write the factorisation as k(#x + #y). Find k."
+    ],
+    "simultaneous_equations": [
+      "Solve the simultaneous equations #x + #y = # and #x − #y = #. Enter the value of x.",
+      "Solve the simultaneous equations #x + #y = # and #x − #y = #. Enter the value of y."
+    ],
+    "binomial_theorem": [
+      "For sufficiently small |x|, expand (# + #x)^(#). Find the coefficient of x^#."
+    ],
+    "physics_motion": [
+      "An object accelerates uniformly from # m/s to # m/s in # seconds. Find its acceleration in m/s².",
+      "An object moves at constant speed # m/s for # seconds. Find the distance travelled in metres.",
+      "An object travels # metres in # seconds. Find its average speed in m/s.",
+      "On a speed-time graph, the speed increases uniformly from zero to # m/s over # seconds. Find the distance in metres."
+    ],
+    "sine_angle": [
+      "In triangle ABC, BC = # cm, AC = # cm and angle BAC = # degrees. Angle ABC is acute. Calculate angle ABC to one decimal place in degrees."
+    ],
+    "indices": [
+      "If #^# × #^# = #^k, find k.",
+      "If #^# ÷ #^# = #^k, find k.",
+      "If (#^#)^# = #^k, find k."
+    ],
+    "chemistry_atoms": [
+      "A neutral atom has atomic number # and mass number #. How many electrons does it contain?",
+      "An atom has # protons and # neutrons. Find its mass number.",
+      "An atom has atomic number # and mass number #. How many neutrons does it contain?"
+    ],
+    "binomial_expansion": [
+      "Expand (x + #)^#. Find the coefficient of x^#."
+    ],
+    "hcf_lcm": [
+      "Find the highest common factor (HCF) of # and #.",
+      "Find the lowest common multiple (LCM) of # and #."
+    ],
+    "areas": [
+      "A circle has radius # cm. Find its area in cm², rounded to # decimal places.",
+      "A rectangle has length # cm and width # cm. Find its area in cm².",
+      "A sector of radius # cm has central angle # degrees. Find its area in cm², rounded to # decimal places.",
+      "A trapezium has parallel sides # cm and # cm and perpendicular height # cm. Find its area in cm².",
+      "A triangle has base # cm and perpendicular height # cm. Find its area in cm²."
+    ],
+    "subject_formula": [
+      "Make x the subject of y = #/(x + #), then find x when y = #/#.",
+      "Make x the subject of y = #x + #, then find x when y = #.",
+      "Make x the subject of y = (x + #)/#, then find x when y = #."
+    ],
+    "fraction_operations": [
+      "Calculate #/# + #/#. Give your answer as a fraction.",
+      "Calculate #/# × #/#. Give your answer as a fraction.",
+      "Calculate #/# ÷ #/#. Give your answer as a fraction.",
+      "Calculate #/# − #/#. Give your answer as a fraction."
+    ],
+    "pythagoras": [
+      "A right-angled triangle has hypotenuse # cm and one perpendicular side # cm. Find the other perpendicular side in cm.",
+      "A right-angled triangle has perpendicular sides # cm and # cm. Find the hypotenuse in cm."
+    ],
+    "trigonometry": [
+      "A right-angled triangle has adjacent side # cm and acute angle # degrees. Find the opposite side to # decimal places in cm.",
+      "A right-angled triangle has adjacent side # cm and opposite side # cm relative to its acute angle A. Find tan A as a decimal.",
+      "A right-angled triangle has hypotenuse # cm and acute angle # degrees. Find the side opposite that angle to # decimal places in cm.",
+      "A right-angled triangle has hypotenuse # cm and opposite side # cm relative to its acute angle A. Find sin A as a decimal."
+    ],
+    "completing_square": [
+      "Write x² + #x + # in the form (x + p)² + q. Find p.",
+      "Write x² + #x + # in the form (x + p)² + q. Find q."
+    ],
+    "polynomial_division": [
+      "Divide #x² + #x + # by (x − #). Find the constant remainder."
+    ],
+    "coordinates": [
+      "A(#, #) and B(#, #). Calculate the gradient of AB.",
+      "A(#, #) and B(#, #). Find the x-coordinate of the midpoint of AB.",
+      "A(#, #) and B(#, #). Find the y-coordinate of the midpoint of AB."
+    ],
+    "differentiation": [
+      "Differentiate y = #x^# + #x with respect to x, then find dy/dx at x = #.",
+      "Find the gradient of y = #x² + #x at x = #.",
+      "For y = (#x + #)x², find dy/dx at x = #."
+    ],
+    "bodmas": [
+      "Calculate # + # × # using the order of operations.",
+      "Calculate # × # − #² using the order of operations.",
+      "Calculate (# + #) × # using the order of operations."
+    ],
+    "trial_balance": [
+      "A trial balance has cash $#, purchases $# and equipment $# as its only debit balances. Find the debit column total in dollars.",
+      "A trial balance has credit balances for sales $# and capital $# only. Find its credit column total in dollars.",
+      "A trial balance has debit balances: cash $#, purchases $# and equipment $#. Its credit balances are sales $# and capital. Find capital in dollars."
+    ],
+    "functions": [
+      "The function f(x) = #x + #. Find f(#).",
+      "The function f(x) = #x + #. Find the inverse function value f inverse(#).",
+      "The functions f(x) = #x + # and g(x) = x². Find f(g(#))."
+    ],
+    "financial_position": [
+      "Equipment $#, inventory $#, trade receivables $#, bank $#, long-term loan $# and trade payables $#. Calculate equity in dollars.",
+      "Equipment $#, inventory $#, trade receivables $#, bank $#, long-term loan $# and trade payables $#. Calculate total assets in dollars.",
+      "Equipment $#, inventory $#, trade receivables $#, bank $#, long-term loan $# and trade payables $#. Calculate total current assets in dollars."
+    ],
+    "linear_equation": [
+      "Solve #x + # = #x + (#). Find x."
+    ],
+    "surds": [
+      "Rationalise #/√# to the form k√#. Find k.",
+      "Simplify #√# + #√# to the form k√#. Find k.",
+      "Simplify √# to the form k√#. Find k."
+    ],
+    "inequality": [
+      "Solve #x + # < #. Express the solution as x < p and enter p.",
+      "Solve −#x + # < #. Express the solution as x > p and enter p."
+    ],
+    "circle_equation": [
+      "The circle has equation (x − #)² + (y + #)² = #. Find its radius.",
+      "The circle has equation (x − #)² + (y + #)² = #. Find its x-coordinate of the centre.",
+      "The circle has equation (x − #)² + (y + #)² = #. Find its y-coordinate of the centre."
+    ],
+    "conversion": [
+      "Convert # L to mL. Enter the numerical value.",
+      "Convert # h to min. Enter the numerical value.",
+      "Convert # kg to g. Enter the numerical value.",
+      "Convert # km to m. Enter the numerical value.",
+      "Convert # m/s to km/h. Enter the numerical value.",
+      "Convert # m² to cm². Enter the numerical value."
+    ],
+    "cubic_equation": [
+      "Given that x = # is a root of x³ − #x² + #x − # = #, find the largest real root."
+    ],
+    "logarithm": [
+      "Evaluate log base # of # minus log base # of #.",
+      "Evaluate log base # of # plus log base # of #.",
+      "Evaluate log base # of #."
+    ],
+    "signed_numbers": [
+      "Calculate # − (−#).",
+      "Calculate −# + #.",
+      "Calculate −# × (−#).",
+      "Calculate −# ÷ #."
+    ],
+    "rates": [
+      "A cyclist travels # km in # hours. Find the average speed in km/h.",
+      "A printer prints # pages per minute. How many minutes are needed to print # pages?",
+      "A tap fills a tank at # litres per minute. How many litres flow in # minutes?"
+    ],
+    "factorisation": [
+      "Factorise #x² + #x + #. One factor is (#x + #). The other factor is (x + k). Find k."
+    ],
+    "decimal_multiply_divide": [
+      "Calculate # × #.",
+      "Calculate # ÷ #."
+    ],
+    "ratio": [
+      "Divide # in the ratio #:#. Find the smaller share.",
+      "Simplify the ratio #:# to #:k. Find k.",
+      "Two quantities are in the ratio #:#. The first quantity is #. Find the second quantity."
+    ],
+    "progression": [
+      "A geometric progression has first term # and common ratio #. Find term number #.",
+      "A geometric progression has first term # and common ratio #. Find the sum of the first # terms.",
+      "An arithmetic progression has first term # and common difference #. Find term number #.",
+      "An arithmetic progression has first term # and common difference #. Find the sum of the first # terms."
+    ],
+    "partial_fraction": [
+      "Write (#x + #) / ((x + #)(x + #)) as A/(x + #) + B/(x + #). Find A.",
+      "Write (#x + #) / ((x + #)(x + #)) as A/(x + #) + B/(x + #). Find B."
+    ],
+    "standard_form": [
+      "Calculate (# × #^#) × (# × #^#) in standard form. Find the exponent of #.",
+      "Calculate (# × #^#) ÷ (# × #^#) in standard form. Find the exponent of #.",
+      "Write # in standard form a × #^#. Find a."
+    ],
+    "proportion": [
+      "y is directly proportional to x. When x = #, y = #. Find y when x = #.",
+      "y is inversely proportional to x. When x = #, y = #. Find y when x = #."
+    ],
+    "accounting_intro": [
+      "A business has assets of $# and capital of $#. Calculate its liabilities in dollars.",
+      "A business has assets of $# and liabilities of $#. Calculate its capital in dollars.",
+      "A business has capital of $# and liabilities of $#. Calculate total assets in dollars.",
+      "A sole trader has capital of $# and withdraws $# cash for personal use. Assuming no other changes, find the new capital in dollars.",
+      "A trader has $# cash and buys goods for resale for $# in cash. Find the cash remaining in dollars."
+    ],
+    "physics_measurement": [
+      "A balance reading is # g with a positive zero error of # g. Find the corrected mass in grams.",
+      "A measuring cylinder reads # mL before an object is submerged and # mL afterwards. Find the object's volume in cm³.",
+      "A pendulum completes # oscillations in # seconds. Find its period in seconds.",
+      "A rectangular block measures # cm by # cm by # cm. Find its volume in cm³.",
+      "Convert # cm to metres."
+    ],
+    "double_entry": [
+      "Bought goods for resale for $# in cash. Which account should be credited?",
+      "Bought office equipment for $# by bank transfer. Which account should be credited?",
+      "Paid rent of $# in cash. Which account should be debited?",
+      "Sold goods for $# in cash under the periodic inventory system. Which account should be debited?",
+      "The owner introduced $# in cash into the business. Which account should be credited?",
+      "The owner withdrew $# in business cash for personal use. Which account should be debited?"
+    ],
+    "random_variables": [
+      "E(X) = # and E(Y) = #. Find E(#X − #Y).",
+      "X and Y are independent Poisson variables with means # and #. Find the mean of X + Y.",
+      "X and Y are independent normal variables with variances # and #. Find the variance of #X − #Y.",
+      "X and Y are independent with Var(X) = # and Var(Y) = #. Find Var(#X + #Y).",
+      "X has a binomial distribution with # trials and success probability #. Find E(#X)."
+    ],
+    "forces": [
+      "A # kg box rests on a horizontal surface. Take g = # m/s². Find the normal contact force in N.",
+      "A block has normal reaction # N and coefficient of friction #. Find the limiting friction in N.",
+      "A particle is in equilibrium under horizontal forces of # N east, # N west and a third westward force. Find the third force in N.",
+      "Two blocks of masses # kg and # kg are connected by a light inextensible string on a smooth horizontal surface. A horizontal force of # N pulls the first block away from the second. Find their acceleration in m/s² to # decimal places.",
+      "Two horizontal forces of # N east and # N west act on a particle. Find the magnitude of the resultant in N."
+    ],
+    "quadratics": [
+      "The curve y = x² + #x + # crosses the x-axis twice. Find the larger x-coordinate of these intersections.",
+      "The curve y = x² + #x + # has a minimum point. Find its x-coordinate.",
+      "The curve y = x² + #x + # has a minimum point. Find its y-coordinate."
+    ],
+    "cash_book": [
+      "A bank account has an opening debit balance of $#. Cheques of $# are received and $# is paid by bank transfer. Calculate the closing bank balance in dollars.",
+      "A customer owes $# and pays $# in full settlement. Calculate the discount allowed in dollars.",
+      "A trader starts with $# cash, receives $# in cash sales and pays $# cash expenses. Calculate the closing cash balance in dollars."
+    ],
+    "arithmetic_progression": [
+      "An arithmetic progression has first term # and common difference #. Find term number #.",
+      "An arithmetic progression has first term # and common difference #. Find the sum of the first # terms."
+    ],
+    "depreciation": [
+      "Equipment costs $# with residual value $# and useful life # years. Find annual straight-line depreciation in dollars.",
+      "Equipment costs $# with residual value $# and useful life # years. Find its carrying amount after # complete years using straight-line depreciation, in dollars."
+    ],
+    "income_statement": [
+      "Sales $#, opening inventory $#, purchases $#, closing inventory $# and expenses $#. Calculate cost of sales in dollars.",
+      "Sales $#, opening inventory $#, purchases $#, closing inventory $# and expenses $#. Calculate gross profit in dollars.",
+      "Sales $#, opening inventory $#, purchases $#, closing inventory $# and expenses $#. Calculate profit for the year in dollars."
+    ]
+  },
+  "facts": {
+    "chemistry_air": {
+      "Why may fish die during severe eutrophication?": "Dissolved oxygen can become too low",
+      "What is eutrophication?": "Excess nutrient enrichment of water",
+      "Which practice helps reduce fertiliser runoff?": "Applying appropriate amounts of fertiliser",
+      "Which greenhouse gas is associated with livestock and landfills?": "Methane",
+      "Which noble gas is the most abundant in air?": "Argon",
+      "Which atmospheric gas supports combustion?": "Oxygen",
+      "What is a source of water pollution?": "Untreated industrial wastewater",
+      "Which activity reduces fossil fuel carbon emissions?": "Replacing fossil electricity with wind power",
+      "Which gas do plants absorb during photosynthesis?": "Carbon dioxide",
+      "What is global warming?": "Long-term rise in Earth’s average surface temperature",
+      "What often happens to sunlight below a dense algal bloom?": "Less sunlight reaches submerged plants",
+      "What happens when bacteria decompose large quantities of dead algae?": "Dissolved oxygen is consumed",
+      "Which atmospheric gas is required for aerobic respiration?": "Oxygen",
+      "Which gas forms about 21% of dry air?": "Oxygen",
+      "Which process can remove carbon dioxide from the atmosphere?": "Photosynthesis",
+      "Which gas can contribute to acid rain?": "Sulfur dioxide",
+      "Which nutrients commonly cause eutrophication?": "Nitrates and phosphates",
+      "What type of radiation do greenhouse gases absorb and re-emit?": "Infrared radiation",
+      "Which action can reduce nutrient pollution?": "Treating sewage before discharge",
+      "Which gas is produced by complete combustion of carbon?": "Carbon dioxide",
+      "Which gas forms about 78% of dry air?": "Nitrogen",
+      "Which gas is commonly produced when sulfur-containing fuels burn?": "Sulfur dioxide",
+      "What does climate change describe?": "Long-term changes in climate patterns",
+      "Which activity can contribute nutrients to waterways?": "Fertiliser runoff from fields",
+      "Which property makes carbon monoxide dangerous to humans?": "It interferes with oxygen transport in blood",
+      "What can develop rapidly in nutrient-rich water?": "Algal bloom",
+      "Which change is a likely consequence of sustained global warming?": "Rising mean sea level",
+      "Which poisonous gas can form during incomplete combustion of carbon fuels?": "Carbon monoxide",
+      "Which action reduces air pollutants from unnecessary car use?": "Walking for suitable short journeys",
+      "Which gas is a major greenhouse gas released by burning fossil fuels?": "Carbon dioxide"
+    },
+    "circulation": {
+      "Which chamber receives blood from the pulmonary veins?": "Left atrium",
+      "Which vessels return blood from the body to the right atrium?": "Venae cavae",
+      "Where does most exchange between blood and tissues occur?": "Capillaries",
+      "Which chamber receives blood returning from the body?": "Right atrium",
+      "What do coronary arteries supply?": "Oxygenated blood to heart muscle",
+      "Which blood component helps form clots?": "Platelets",
+      "Which feature makes capillaries suitable for diffusion?": "Walls one cell thick",
+      "What is a pulse?": "Pressure wave in an artery caused by heartbeats",
+      "What helps prevent backflow in many veins?": "Valves",
+      "Which chamber pumps blood into the aorta?": "Left ventricle",
+      "What is pulmonary circulation?": "Blood flow between heart and lungs",
+      "Which feature of a red blood cell helps gas exchange?": "Biconcave shape provides a large surface area",
+      "Why is the left ventricular wall thicker than the right?": "It pumps blood around the body at higher pressure",
+      "Which vessels normally carry blood away from the heart?": "Arteries",
+      "What is the main role of heart valves?": "Prevent backflow of blood",
+      "What is the liquid component of blood?": "Plasma",
+      "Which vessel carries blood away from the right ventricle?": "Pulmonary artery",
+      "Which part of blood transports most oxygen?": "Red blood cells",
+      "Which protein binds oxygen in red blood cells?": "Haemoglobin",
+      "Which vessel carries blood away from the left ventricle?": "Aorta",
+      "Which blood component helps defend against pathogens?": "White blood cells",
+      "What is systemic circulation?": "Blood flow between heart and the rest of the body",
+      "Which vessels normally carry blood towards the heart?": "Veins",
+      "Which chamber pumps blood towards the lungs?": "Right ventricle",
+      "Why are artery walls relatively thick and elastic?": "To withstand and smooth high blood pressure",
+      "Which gas is released from blood into the alveoli?": "Carbon dioxide",
+      "What is double circulation in humans?": "Blood passes through the heart twice in one complete circuit",
+      "Which vessels return oxygenated blood from the lungs?": "Pulmonary veins",
+      "What structure separates the left and right sides of the heart?": "Septum",
+      "What gas enters the blood from the alveoli?": "Oxygen"
+    },
+    "chemistry_states": {
+      "Where does evaporation occur in a liquid?": "At the surface",
+      "Which change releases energy to the surroundings?": "Freezing",
+      "How do particles in a solid move?": "Vibrate about fixed positions",
+      "How do gas particles move?": "Rapidly and randomly",
+      "Which state has a fixed shape and volume?": "Solid",
+      "What is the direct change from gas to solid called?": "Deposition",
+      "Where does boiling occur in a liquid at its boiling point?": "Throughout the liquid",
+      "What is supplied energy used for during melting?": "Overcoming some attractions between particles",
+      "Which state spreads to fill its entire container?": "Gas",
+      "Which process explains perfume spreading across a room?": "Diffusion",
+      "How are particles arranged in a typical solid?": "Close together",
+      "What happens to average particle kinetic energy when temperature increases?": "It increases",
+      "Which state has fixed volume but takes the shape of its container?": "Liquid",
+      "What is the direct change from solid to gas called?": "Sublimation",
+      "What is the change from gas to liquid called?": "Condensation",
+      "What happens to diffusion rate when temperature increases?": "It generally increases",
+      "What happens to temperature during the melting of a pure solid at constant pressure?": "It stays constant until melting is complete",
+      "A sealed gas at constant volume is heated. What happens to pressure?": "It increases",
+      "What is the change from solid to liquid called?": "Melting",
+      "Which condition increases the evaporation rate of water?": "A larger exposed surface area",
+      "What happens to the volume of a fixed amount of gas when it is heated at constant pressure?": "It increases",
+      "Which change absorbs energy from the surroundings?": "Melting",
+      "What is the change from liquid to solid called?": "Freezing",
+      "Does a physical change of state change the chemical identity of a pure substance?": "No",
+      "What is the temperature at which a pure solid melts at a stated pressure?": "Melting point",
+      "A fixed amount of gas is compressed at constant temperature. What happens to pressure?": "It increases",
+      "Which state is generally most easily compressed?": "Gas",
+      "Why does evaporation cool the remaining liquid?": "Higher-energy particles escape",
+      "How do particles in a liquid move?": "Slide past one another",
+      "What causes pressure of a gas in a sealed container?": "Particle collisions with the container walls"
+    }
+  }
+}

@@ -311,7 +311,7 @@ import StructuredQuestion from './common/StructuredQuestion.vue';
 import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 import MathsAnswerEditor from './common/MathsAnswerEditor.vue';
 import MathsEntryField from './common/MathsEntryField.vue';
-import AnswerMathText from './tutor/AnswerMathText.vue';
+import AnswerMathText from './common/AnswerMathText.vue';
 import { useAuthStore } from '../stores/auth';
 import { useTestPaperAttentionStore } from '../stores/testPaperAttention';
 import api from '../api';

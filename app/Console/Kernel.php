@@ -18,6 +18,7 @@ class Kernel extends ConsoleKernel
         if (config('services.assessments.scheduler_enabled', false)) {
             $schedule->command('assessments:reconcile --limit=20')->everyMinute()->withoutOverlapping(10);
         }
+        $schedule->command('assessments:audit-approved --save')->weeklyOn(1, '03:00')->withoutOverlapping(30);
         if (config('answer_ai.automatic')) {
             $schedule->command('assessments:generate-answer-drafts --limit=5')->everyFiveMinutes()->withoutOverlapping(4);
         }

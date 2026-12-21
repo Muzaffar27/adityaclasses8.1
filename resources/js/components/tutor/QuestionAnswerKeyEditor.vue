@@ -93,7 +93,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import api from '../../api';
-import AnswerMathText from './AnswerMathText.vue';
+import AnswerMathText from '../common/AnswerMathText.vue';
 import { answerKeyPath as endpoint } from '../../composables/answerReview';
 
 const props = defineProps({

@@ -99,6 +99,24 @@ class GenerationReport
         return $this->maths->suggest($c);
     }
 
+    /** Recheck the final variation itself with the same source rule and exact solver. */
+    public function verifyVariation(array $snapshot): ?bool
+    {
+        $rule = $snapshot['rule'];
+        $content = $snapshot['content'];
+        if (!isset(self::RULES[$rule])) return null;
+        if (in_array($rule, ['increase', 'sale', 'equation', 'like_terms'], true)) {
+            $sample = $this->wordOrEquation($content, $rule, 1);
+            if (!$sample) return null;
+            return $this->maths->matchesFinalAnswer($snapshot['answer'], [
+                'final_answer' => $sample['answer'], 'answer_form' => $sample['form'],
+            ]);
+        }
+        $expected = $this->calculate($content);
+        if (!$expected['supported']) return null;
+        return $this->maths->matchesFinalAnswer($snapshot['answer'], $expected['answer']);
+    }
+
     public function samples(array $c, string $rule, array $scales): array
     {
         $samples = [];

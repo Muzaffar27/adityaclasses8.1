@@ -107,14 +107,17 @@ class QuestionAnswerKeyService
         return [$published, $draft];
     }
 
-    public function draft(User $actor, string $id, string $request, string $expectedHash, array $answer): QuestionAnswerKey
+    public function draft(User $actor, string $id, string $request, string $expectedHash, array $answer, ?string $importGenerator = null): QuestionAnswerKey
     {
         $this->authorize($actor);
-        return DB::transaction(function () use ($actor, $id, $request, $expectedHash, $answer) {
+        return DB::transaction(function () use ($actor, $id, $request, $expectedHash, $answer, $importGenerator) {
             QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
             $q = $this->currentQuestion($id);
             abort_unless(hash_equals($this->contentHash($q['content']), $expectedHash), 409, 'The question changed. Reload it before saving.');
-            return $this->create($actor, $q, $answer, $request, 'tutor');
+            if ($importGenerator !== null) {
+                abort_if(QuestionAnswerKey::where('question_id', $id)->exists(), 409, 'An answer key already exists. Preserve its history.');
+            }
+            return $this->create($actor, $q, $answer, $request, $importGenerator ?? 'tutor');
         }, 3);
     }
 

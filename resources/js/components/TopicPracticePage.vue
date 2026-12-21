@@ -53,8 +53,9 @@
                 </div>
                 <MathsAnswerEditor :ref="el => { answerEditors[i] = el }" :number="i+1" :model-value="test.answers[i]" :read-only="!!test.results || submitting" handwriting-available @update:model-value="edit(i,$event)" />
                 <template v-if="test.results">
-                    <strong>{{ test.results[i].correct ? 'Correct' : 'Correct answer · ' + test.results[i].answer }}</strong>
-                    <p v-for="(step,j) in test.results[i].working" :key="j">{{ step }}</p>
+                    <strong v-if="test.results[i].correct">Correct</strong>
+                    <strong v-else>Correct answer · <AnswerMathText :text="String(test.results[i].answer ?? '')" /></strong>
+                    <p v-for="(step,j) in practiceWorking(question, test.results[i].working)" :key="j"><AnswerMathText :text="step" /></p>
                 </template>
             </article>
             </template>
@@ -73,7 +74,9 @@ import api from '../api';
 import Layout from './common/Layout.vue';
 import MathsAnswerEditor from './common/MathsAnswerEditor.vue';
 import StructuredQuestion from './common/StructuredQuestion.vue';
+import AnswerMathText from './common/AnswerMathText.vue';
 import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
+import { practiceWorking } from '../utils/mathPresentation.mjs';
 
 const topics = ref([]), pool = ref(''), test = ref(null), error = ref('');
 const route = useRoute();
