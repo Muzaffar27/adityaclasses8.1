@@ -59,4 +59,15 @@ class SourceMathAnswerRulesTest extends TestCase
             self::assertFalse($maths->suggest(compact('instructions', 'text'))['supported'], $text);
         }
     }
+
+    public function test_unrecognised_symbolic_answers_are_not_marked_wrong_automatically(): void
+    {
+        $maths = new ExactMathAnswerService();
+        $key = $maths->suggest(['instructions' => 'Factorise.', 'text' => 'x^2+5x+6'])['answer'];
+        self::assertTrue($maths->compareFinalAnswer($key['final_answer'], $key));
+        self::assertNull($maths->compareFinalAnswer('(x+3)(x+2)', $key));
+        self::assertTrue($maths->matchesFinalAnswer('Rs 62500', [
+            'final_answer' => '62500', 'unit' => 'Rs', 'answer_form' => 'equivalent_numeric',
+        ]));
+    }
 }

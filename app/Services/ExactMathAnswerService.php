@@ -197,6 +197,8 @@ REGEX;
     {
         if (!$this->completeFinalAnswer($response)) return null;
         if ($this->matchesFinalAnswer($response, $key)) return true;
+        // A verified symbolic key can still require a tutor to assess a different form of the answer.
+        if (($key['marking_method'] ?? null) === 'tutor_review') return null;
         $advanced = <<<'REGEX'
 ~\\(?:sin|cos|tan|cot|sec|ln|lg|log|int|alpha|theta|operatorname|left|right)\b|\\mathrm\{[dCP]\}|\\[{}]|[αθ∫\[\]]|\b(?:sin|cos|tan|cot|sec|cosec|ln|lg|log|dy/dx|nCr|nPr)\b|(?<![a-z])e(?![a-z])~u
 REGEX;
@@ -211,8 +213,9 @@ REGEX;
         $response = $this->answerText($response);
         $unit = $this->answerText($key['unit'] ?? '');
         if ($unit !== '') {
-            if (!str_ends_with($response, $unit)) return false;
-            $response = rtrim(substr($response, 0, -strlen($unit)));
+            if (str_ends_with($response, $unit)) $response = rtrim(substr($response, 0, -strlen($unit)));
+            elseif ($unit === 'Rs' && str_starts_with($response, $unit)) $response = ltrim(substr($response, strlen($unit)));
+            else return false;
         }
         if ($response === '') return false;
 
