@@ -12,7 +12,7 @@ class TopicPractice
 
     public function __construct(private GenerationReport $report, private QuestionReviewService $reviews,
         private QuestionAnswerKeyService $keys, private ExactMathAnswerService $maths, private ClassroomTopicAccess $access,
-        private IndependentTopicPractice $independent) {}
+        private IndependentTopicPractice $independent, private PracticeQuestionValidation $validation) {}
 
     public static function pool(int $grade, int $subject, string $topic): string
     {
@@ -112,6 +112,7 @@ class TopicPractice
                 $reviewer = $independent ? 0 : ($reviewers[$row['key']] ?? null);
                 if ($reviewer === null) continue;
                 if ($row['status'] !== 'pending' || !empty($row['snapshot']['content']['diagrams'])) continue;
+                if (!in_array($row['validation']['status'], ['verified', 'option_consistent', 'source_validated'], true)) continue;
                 $snapshot = $row['snapshot'] + ['auto_approved' => true];
                 $added += DB::table('practice_variations')->insertOrIgnore([
                     'id' => $row['id'], 'pool' => $pool, 'parent' => $row['parent'], 'key_version' => $row['key'],
@@ -130,7 +131,12 @@ class TopicPractice
         $keys = $this->keys->approvedFor($questions);
         $saved = DB::table('practice_variations')->where('pool', $pool)->get()->keyBy('id');
         $rows = $this->buildRows($pool, array_intersect_key($questions, $keys), $keys, $saved);
-        return $this->withIndependent($pool, $rows, $saved, $this->independent->pools()[$pool] ?? null);
+        $rows = $this->withIndependent($pool, $rows, $saved, $this->independent->pools()[$pool] ?? null);
+        foreach ($rows as &$row) {
+            $row['validation'] = $this->validation->inspect($row['snapshot']);
+        }
+        unset($row);
+        return $rows;
     }
 
     private function withIndependent(string $pool, array $rows, $saved, ?array $entry): array
@@ -148,7 +154,16 @@ class TopicPractice
             if (array_diff_key($snapshot, ['auto_approved' => true]) != $row['snapshot']) continue;
             $approved[$id] = array_replace($row, ['status' => 'approved', 'snapshot' => $snapshot]);
         }
-        return $approved + array_slice($pending + $candidates, 0, max(0, self::TARGET - count($approved)), true);
+        $seen = [];
+        foreach ($approved as $row) $seen[$this->keys->contentHash($row['snapshot']['content'])] = true;
+        $available = [];
+        foreach ($pending + $candidates as $id => $row) {
+            $fingerprint = $this->keys->contentHash($row['snapshot']['content']);
+            if (isset($seen[$fingerprint])) continue;
+            $seen[$fingerprint] = true;
+            $available[$id] = $row;
+        }
+        return $approved + array_slice($available, 0, max(0, self::TARGET - count($approved)), true);
     }
 
     private function buildRows(string $pool, array $questions, array $keys, $saved): array

@@ -19,6 +19,11 @@ class ExactMathAnswerService
         $this->nodes = 0; $this->steps = [];
         try {
             $instruction = $content['instructions'] ?? '';
+            if (empty($content['diagrams']) && !isset($content['math']) && is_string($content['text'] ?? null)
+                && preg_match('/^\s*(?:Evaluate|Calculate|Simplify|Work out)(?: the following)?\s*[:.]?\s*$/iu', $instruction)) {
+                $content['math'] = $this->arithmeticNodes($content['text']);
+                unset($content['text']);
+            }
             if (empty($content['diagrams']) && !isset($content['math']) && is_string($content['text'] ?? null) && $content['text'] !== ''
                 && preg_match('/\A\s*Find\s+(?:the\s+)?(HCF|LCM|highest common factor|lowest common multiple|least common multiple)\s+of(?:\s+the\s+following)?\s*[:.]?\s*\z/i', $instruction, $match)) {
                 $highestFactor = in_array(strtolower($match[1]), ['hcf', 'highest common factor'], true);
@@ -40,6 +45,23 @@ class ExactMathAnswerService
         } catch (DomainException $e) {
             return ['supported' => false, 'generator' => self::VERSION, 'reason' => $e->getMessage()];
         }
+    }
+
+    /** Convert wholly numeric text to the same bounded expression tree used for PDF maths. */
+    private function arithmeticNodes(string $text): array
+    {
+        $text = trim(strtr($text, ['−' => '-', '–' => '-', '×' => '*', '÷' => '/']));
+        if (strlen($text) > 300 || !preg_match('/^[\d.()+*\/=\s-]+$/D', $text)) {
+            throw new DomainException('This question needs tutor or reviewed AI interpretation.');
+        }
+        preg_match_all('/\d+(?:\.\d+)?|[()+*\/=\-]/', $text, $matches);
+        if (preg_replace('/\s+/', '', $text) !== implode('', $matches[0])) {
+            throw new DomainException('Malformed numeric expression.');
+        }
+        return ['type' => 'expression', 'children' => array_map(
+            fn ($token) => ['type' => is_numeric($token) ? 'number' : 'operator', 'value' => $token],
+            $matches[0]
+        )];
     }
 
     private function commonFactorAnswer(string $text, bool $highestFactor): array

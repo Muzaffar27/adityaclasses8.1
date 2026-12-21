@@ -14,16 +14,17 @@
                 <strong>Generated · {{ row.snapshot.auto_approved ? 'Auto-approved' : row.status === 'approved' ? 'Approved' : 'Pending' }}</strong>
                 <p>Lesson · {{ topic.lessons[row.snapshot.lesson] }}</p>
                 <StructuredQuestion :content="row.snapshot.content" />
-                <h4>Answer · {{ row.snapshot.answer }}</h4>
-                <details><summary>Working</summary><p v-for="(step,j) in row.snapshot.working" :key="j">{{ step }}</p></details>
+                <h4>Answer · <AnswerMathText :text="String(row.snapshot.answer)" /></h4>
+                <details><summary>Working</summary><p v-for="(step,j) in practiceWorking(row.snapshot.content, row.snapshot.working)" :key="j"><AnswerMathText :text="step" /></p></details>
+                <p v-if="row.validation" :role="row.validation.status === 'invalid' ? 'alert' : 'status'">{{ row.validation.reason }}</p>
                 <div v-if="row.status === 'pending'" class="actions">
-                    <button type="button" class="approve" :disabled="saving" @click="decide('approved')">Approve question and answer</button>
+                    <button type="button" class="approve" :disabled="saving || row.validation?.status === 'invalid'" @click="decide('approved')">Approve question and answer</button>
                     <button type="button" :disabled="saving" @click="decide('rejected')">Reject</button>
                 </div>
             </article>
             <p role="status">{{ saving ? 'Saving…' : pending.length + ' pending in this topic' }}</p>
-            <button v-if="pending.length > 1" type="button" :disabled="saving" @click="confirmAll = !confirmAll">Approve all pending ({{ pending.length }})</button>
-            <button v-if="confirmAll" type="button" :disabled="saving" @click="decide('approved', pending)">Confirm {{ pending.length }} questions and answers</button>
+            <button v-if="bulkEligible.length > 1" type="button" :disabled="saving" @click="confirmAll = !confirmAll">Approve validated pending ({{ bulkEligible.length }})</button>
+            <button v-if="confirmAll" type="button" :disabled="saving" @click="decide('approved', bulkEligible)">Confirm {{ bulkEligible.length }} questions and answers</button>
         </template>
         <p v-else-if="!loading && !error" role="status">No generated questions are available for this topic.</p>
     </section>
@@ -32,12 +33,15 @@
 import { computed, onMounted, ref } from 'vue';
 import api from '../../api';
 import StructuredQuestion from '../common/StructuredQuestion.vue';
+import AnswerMathText from '../common/AnswerMathText.vue';
+import { practiceWorking } from '../../utils/mathPresentation.mjs';
 
 const props = defineProps({ topic: { type: Object, required: true } });
 const emit = defineEmits(['back', 'changed']);
 const rows = ref([]), index = ref(0), loading = ref(false), saving = ref(false), error = ref('');
 const confirmAll = ref(false);
 const pending = computed(() => rows.value.filter(r => r.status === 'pending'));
+const bulkEligible = computed(() => pending.value.filter(r => ['verified', 'option_consistent', 'source_validated'].includes(r.validation?.status)));
 const row = computed(() => rows.value[index.value]);
 const url = '/admin/generation-report/' + props.topic.id;
 

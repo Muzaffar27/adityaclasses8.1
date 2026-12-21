@@ -33,6 +33,7 @@ class TopicPracticeController extends Controller
                 foreach ($input['ids'] as $id) {
                     $row = $rows[$id] ?? null;
                     abort_unless($row && $row['status'] === 'pending', 409, 'Refresh the draft list before reviewing.');
+                    abort_if($input['decision'] === 'approved' && $row['validation']['status'] === 'invalid', 422, $row['validation']['reason']);
                     $inserted = DB::table('practice_variations')->insertOrIgnore([
                         'id' => $id, 'pool' => $pool, 'parent' => $row['parent'], 'key_version' => $row['key'],
                         'snapshot' => json_encode($row['snapshot'], JSON_THROW_ON_ERROR), 'status' => $input['decision'],
