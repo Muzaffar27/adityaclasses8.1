@@ -75,15 +75,22 @@ class GenerationReport
             $expected = $g.'('.intdiv($a, $g).$v.' - '.intdiv($b, $g).')';
             return compact('rule') + ['status' => 'review', 'reason' => "Verify the approved factorisation by expanding it. Expected form: $expected. Symbolic factorisation marking is pending."];
         }
+        $unit = $key['unit'] ?? null;
         if (in_array($rule, ['increase','sale','equation','like_terms'], true)) {
             $original = $this->wordOrEquation($c, $rule, 1);
             $expected = $original['source_answer'] ?? null;
             $matches = $expected !== null && $expected === preg_replace('/[\s,]+/u', '', $key['final_answer']);
+            if ($original && $unit !== null && $unit === (['increase' => '%', 'sale' => 'Rs'][$rule] ?? null)) {
+                $matches = $this->maths->matchesFinalAnswer($key['final_answer'], [
+                    'final_answer' => $original['answer'], 'answer_form' => 'equivalent_numeric',
+                ]);
+                if ($matches) $unit = null; // The generated prompt asks for the numeric value only.
+            }
         } else {
             $original = $this->calculate($c);
             $matches = !empty($original['supported']) && $this->maths->matchesFinalAnswer($key['final_answer'], $original['answer']);
         }
-        if (!$matches || !empty($key['unit'])) {
+        if (!$matches || !empty($unit)) {
             return compact('rule') + ['status' => 'review', 'reason' => 'Check the approved answer, units or required form against the calculated result.'];
         }
 

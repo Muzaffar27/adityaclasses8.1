@@ -45,8 +45,11 @@ class AuditApprovedQuestions extends Command
                         : ($suggestion['supported'] ? 'missing_key_local_draft_available' : 'missing_key_tutor_review');
                     $issues[] = ['type' => 'source', 'id' => $id, 'status' => $status,
                         'suggested_answer' => $suggestion['answer'] ?? null, 'reason' => $hasDraft ? 'Current draft awaits approval.' : ($suggestion['reason'] ?? 'Local calculation available.')];
-                } elseif ($suggestion['supported'] && $key->answer['marking_method'] === 'exact_numeric') {
-                    $status = $maths->matchesFinalAnswer($key->answer['final_answer'], $suggestion['answer']) ? 'key_verified' : 'key_mismatch';
+                } elseif ($suggestion['supported'] && $key->answer['marking_method'] === $suggestion['answer']['marking_method']) {
+                    $expected = $suggestion['answer'];
+                    $unitMatches = ($key->answer['unit'] ?? null) === ($expected['unit'] ?? null);
+                    $expected['unit'] = null; // Check the separately stored unit and answer value/form.
+                    $status = $unitMatches && $maths->matchesFinalAnswer($key->answer['final_answer'], $expected) ? 'key_verified' : 'key_mismatch';
                     if ($status === 'key_mismatch') $issues[] = ['type' => 'source', 'id' => $id, 'status' => $status, 'suggested_answer' => $suggestion['answer']];
                 } else {
                     $status = 'key_tutor_review';

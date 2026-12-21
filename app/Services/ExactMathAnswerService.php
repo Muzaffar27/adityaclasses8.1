@@ -16,6 +16,7 @@ class ExactMathAnswerService
 
     public function suggest(array $content): array
     {
+        $source = $content;
         $this->nodes = 0; $this->steps = [];
         try {
             $instruction = $content['instructions'] ?? '';
@@ -43,6 +44,8 @@ class ExactMathAnswerService
                 'answer_form' => preg_match('/^\s*Simplify/i', $content['instructions']) ? 'lowest_terms_fraction' : 'equivalent_numeric',
                 'unit' => null, 'rubric' => []], 'exact_value' => ['numerator' => $value[0], 'denominator' => $value[1]]];
         } catch (DomainException $e) {
+            $extended = (new SourceMathAnswerRules($this))->suggest($source);
+            if ($extended !== null) return $extended;
             return ['supported' => false, 'generator' => self::VERSION, 'reason' => $e->getMessage()];
         }
     }
