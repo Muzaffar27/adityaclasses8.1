@@ -15,6 +15,9 @@ use Illuminate\Validation\ValidationException;
 
 class QuestionAnswerKeyService
 {
+    private const AUTO_APPROVAL_GENERATOR = 'auto-verified-exact-v1';
+    private const ONE_MARK_GENERATOR = 'one-mark-draft-v1';
+
     public function __construct(private QuestionReviewService $reviews, private ExactMathAnswerService $maths, private WorkersAiAnswerService $ai) {}
 
     public function authorize(User $actor): void
@@ -107,6 +110,57 @@ class QuestionAnswerKeyService
         return [$published, $draft];
     }
 
+    /** The exact solver supplies the answer, required form and working for automatic approval. */
+    public function oneMarkPlan(array $content, array $draft): array
+    {
+        $suggestion = $this->maths->suggest($content);
+        if ($suggestion['supported']) {
+            $answer = $suggestion['answer'];
+            $comparison = $answer;
+            if ($answer['marking_method'] === 'exact_numeric') $comparison['answer_form'] = 'equivalent_numeric';
+            if (empty($draft['unit']) && $this->maths->matchesFinalAnswer($draft['final_answer'], $comparison)) {
+                $answer['marks'] = '1.00';
+                if (isset($suggestion['rubric_description'])) {
+                    $answer['rubric'] = [['description' => $suggestion['rubric_description'], 'marks' => '1.00']];
+                }
+                return ['action' => 'approve', 'answer' => $answer];
+            }
+        }
+        if ((float) ($draft['marks'] ?? 0) !== 1.0 || ($draft['marking_method'] === 'tutor_review' && empty($draft['rubric']))) {
+            $draft['marks'] = '1.00';
+            if (!empty($draft['rubric'])) {
+                $description = implode(' / ', array_column($draft['rubric'], 'description'));
+                $draft['rubric'] = [['description' => mb_substr($description, 0, 500), 'marks' => '1.00']];
+            } elseif ($draft['marking_method'] === 'tutor_review') {
+                $draft['rubric'] = [['description' => 'Correct complete answer in the required form.', 'marks' => '1.00']];
+            }
+            return ['action' => 'normalize', 'answer' => $draft];
+        }
+        return ['action' => 'review'];
+    }
+
+    /** Recheck current source and draft under lock; preserve old versions and reviewed history. */
+    public function applyOneMarkPlan(User $actor, string $id, string $expectedHash, string $expectedDraft): ?array
+    {
+        $this->authorize($actor);
+        return DB::transaction(function () use ($actor, $id, $expectedHash, $expectedDraft) {
+            QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
+            $q = $this->currentQuestion($id);
+            if (!hash_equals($this->contentHash($q['content']), $expectedHash)) return null;
+            $latest = QuestionAnswerKey::where('question_id', $id)->orderByDesc('version')->lockForUpdate()->first();
+            if (!$latest || $latest->id !== $expectedDraft || $latest->status !== 'draft'
+                || !hash_equals($latest->question_content_hash, $expectedHash)
+                || QuestionAnswerKey::where('question_id', $id)->whereNotNull('approved_at')->exists()) return null;
+            $plan = $this->oneMarkPlan($q['content'], $latest->answer);
+            if ($plan['action'] === 'review') return null;
+            $generator = $plan['action'] === 'approve' ? self::AUTO_APPROVAL_GENERATOR : self::ONE_MARK_GENERATOR;
+            $request = hash('sha256', $generator.':'.$latest->id.':'.$expectedHash);
+            $key = $this->create($actor, $q, $plan['answer'], $request, $generator);
+            if ($plan['action'] === 'approve') $key = $this->approve($actor, $key->id, $expectedHash);
+            return ['action' => $plan['action'], 'key' => $key];
+        }, 3);
+    }
+
     public function draft(User $actor, string $id, string $request, string $expectedHash, array $answer, ?string $importGenerator = null): QuestionAnswerKey
     {
         $this->authorize($actor);
@@ -125,6 +179,10 @@ class QuestionAnswerKeyService
     {
         $answer = $this->validateAnswer($answer);
         $validation = $this->validateMaths($q['content'], $answer);
+        if ($generator === self::AUTO_APPROVAL_GENERATOR) {
+            $validation['method'] = 'independent_exact_solver_agrees';
+            $validation['human_approval_required'] = false;
+        }
         $hash = $this->contentHash($q['content']);
         $requestHash = $this->contentHash(['question' => $hash, 'answer' => $answer, 'generator' => $generator]);
         $existing = QuestionAnswerKey::where('question_id', $q['id'])->where('request_key', $request)->first();

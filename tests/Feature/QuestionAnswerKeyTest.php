@@ -95,6 +95,40 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson('/api/admin/question-answer-keys/'.$key['id'].'/approve', ['question_content_hash' => $key['question_content_hash']])->assertOk()->assertJsonPath('status', 'approved');
     }
 
+    public function test_verified_answer_automation_approves_a_new_one_mark_version_once(): void
+    {
+        $draft = $this->draft();
+        $this->artisan('assessments:approve-verified-answers')->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 1);
+        $this->artisan('assessments:approve-verified-answers', ['--apply' => true])->assertSuccessful();
+        $this->artisan('assessments:approve-verified-answers', ['--apply' => true])->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 2);
+        $original = QuestionAnswerKey::findOrFail($draft['id']);
+        $this->assertSame('draft', $original->status);
+        $this->assertSame('2.00', $original->answer['marks']);
+        $approved = QuestionAnswerKey::where('status', 'approved')->sole();
+        $this->assertSame('1.00', $approved->answer['marks']);
+        $this->assertSame('5/4', $approved->answer['final_answer']);
+        $this->assertSame('auto-verified-exact-v1', $approved->generator);
+        $this->assertFalse($approved->validation['human_approval_required']);
+    }
+
+    public function test_answer_automation_normalizes_but_does_not_approve_a_mismatched_draft(): void
+    {
+        $answer = array_replace($this->answer(), ['final_answer' => '7', 'accepted_answers' => ['7'], 'marks' => null,
+            'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review']);
+        $draft = $this->draft($answer);
+        $this->artisan('assessments:approve-verified-answers', ['--apply' => true])->assertSuccessful();
+        $this->artisan('assessments:approve-verified-answers', ['--apply' => true])->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 2);
+        $this->assertDatabaseMissing('question_answer_keys', ['status' => 'approved']);
+        $this->assertNull(QuestionAnswerKey::findOrFail($draft['id'])->answer['marks']);
+        $new = QuestionAnswerKey::where('question_id', $this->question)->orderByDesc('version')->firstOrFail();
+        $this->assertSame('1.00', $new->answer['marks']);
+        $this->assertSame('7', $new->answer['final_answer']);
+        $this->assertSame('draft', $new->status);
+    }
+
     public function test_answer_approval_publishes_verified_practice_once(): void
     {
         (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
