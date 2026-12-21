@@ -129,6 +129,26 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame('draft', $new->status);
     }
 
+    public function test_extended_solver_replaces_an_incorrect_draft_with_a_verified_answer(): void
+    {
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $question = &$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions'] = 'Calculating sales and usual price In a sale the price of all items decreases by 20%.';
+        $question['text'] = 'If the price of a laptop is Rs 50,000 during the sale, calculate its normal price.';
+        $disk->put('structured/bank.json', json_encode($bank));
+        $incorrect = $this->draft(array_replace($this->answer(), ['final_answer' => '40000', 'accepted_answers' => ['40000'],
+            'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'marks' => '1.00']));
+        $this->artisan('assessments:approve-verified-answers', ['--apply' => true])->assertSuccessful();
+        $approved = QuestionAnswerKey::where('status', 'approved')->sole();
+        $this->assertSame('62500', $approved->answer['final_answer']);
+        $this->assertSame('Rs', $approved->answer['unit']);
+        $this->assertSame('1.00', $approved->answer['marks']);
+        $this->assertSame('40000', QuestionAnswerKey::findOrFail($incorrect['id'])->answer['final_answer']);
+        $this->assertSame('draft', QuestionAnswerKey::findOrFail($incorrect['id'])->status);
+    }
+
     public function test_answer_approval_publishes_verified_practice_once(): void
     {
         (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();

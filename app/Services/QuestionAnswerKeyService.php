@@ -118,7 +118,10 @@ class QuestionAnswerKeyService
             $answer = $suggestion['answer'];
             $comparison = $answer;
             if ($answer['marking_method'] === 'exact_numeric') $comparison['answer_form'] = 'equivalent_numeric';
-            if (empty($draft['unit']) && $this->maths->matchesFinalAnswer($draft['final_answer'], $comparison)) {
+            // The extended source rules compute a new complete solution (including units and
+            // symbolic form), so a prior draft with different wording or an error can be superseded.
+            if ($suggestion['generator'] === SourceMathAnswerRules::VERSION
+                || (empty($draft['unit']) && $this->maths->matchesFinalAnswer($draft['final_answer'], $comparison))) {
                 $answer['marks'] = '1.00';
                 if (isset($suggestion['rubric_description'])) {
                     $answer['rubric'] = [['description' => $suggestion['rubric_description'], 'marks' => '1.00']];
