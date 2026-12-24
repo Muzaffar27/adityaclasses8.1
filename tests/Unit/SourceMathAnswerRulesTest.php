@@ -12,6 +12,7 @@ class SourceMathAnswerRulesTest extends TestCase
         $maths = new ExactMathAnswerService();
         foreach ([
             ['Factorise the following', '2x(x+2)+4(x+2)', '2(x+2)^2'],
+            ['Factorise the following', '2x²+4x+2', '2(x+1)(x+1)'],
             ['Expand and simplify.', '(x+3)(1+3x)', '3x^2+10x+3'],
             ['Solve the following equations:', 'x^2-36=0', 'x=-6 or x=6'],
             ['Solve the inequality.', '-2x+4>8', 'x<-2'],
@@ -76,7 +77,7 @@ class SourceMathAnswerRulesTest extends TestCase
             ['Solve the following simultaneous equations using substitution method.', "3x+2y=11\n3x+2y=1"],
             ['', 'The probability that it rains on any given day is 0.3. What is the probability that it rains on neither Monday nor Tuesday?'],
             ['', 'A basketball player has a 70% chance of making a free throw. If she takes two shots, what is the probability she misses both?'],
-            ['Factorise the following', '2x²+4x+2'],
+            ['Factorise the following', '2x²+4x+3'],
             ['Expand and simplify.', 'x^20'],
         ] as [$instructions, $text]) {
             self::assertFalse($maths->suggest(compact('instructions', 'text'))['supported'], $text);

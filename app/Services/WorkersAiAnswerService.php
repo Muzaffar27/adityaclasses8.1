@@ -32,6 +32,10 @@ PROMPT;
 
     public function eligibleFor(array $content): bool
     {
+        // Do not spend a request trying to infer which of two contradictory constants was intended.
+        $equations = preg_replace('/[ \t]+/', '', trim($content['text'] ?? ''));
+        if (preg_match('/^([0-9xy+−-]+)=(-?\d{1,8})\R\1=(-?\d{1,8})$/uD', $equations, $match)
+            && (int) $match[2] !== (int) $match[3]) return false;
         return empty($content['diagrams'])
             && (!empty($content['text']) || !empty($content['math']))
             && strlen($this->question($content)) <= 12000;

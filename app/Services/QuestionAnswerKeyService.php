@@ -15,6 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class QuestionAnswerKeyService
 {
+    public const RECOVERY_GENERATOR = 'local-recovery-v1';
     private const AUTO_APPROVAL_GENERATOR = 'auto-verified-exact-v1';
     private const ONE_MARK_GENERATOR = 'one-mark-draft-v1';
 
@@ -114,7 +115,7 @@ class QuestionAnswerKeyService
     public function oneMarkPlan(array $content, array $draft): array
     {
         $suggestion = $this->maths->suggest($content);
-        if ($suggestion['supported']) {
+        if ($suggestion['supported'] && empty($content['diagrams'])) {
             $answer = $suggestion['answer'];
             $comparison = $answer;
             if ($answer['marking_method'] === 'exact_numeric') $comparison['answer_form'] = 'equivalent_numeric';
@@ -151,7 +152,7 @@ class QuestionAnswerKeyService
             $q = $this->currentQuestion($id);
             if (!hash_equals($this->contentHash($q['content']), $expectedHash)) return null;
             $latest = QuestionAnswerKey::where('question_id', $id)->orderByDesc('version')->lockForUpdate()->first();
-            if (!$latest || $latest->id !== $expectedDraft || $latest->status !== 'draft'
+            if (!$latest || $latest->generator === self::RECOVERY_GENERATOR || $latest->id !== $expectedDraft || $latest->status !== 'draft'
                 || !hash_equals($latest->question_content_hash, $expectedHash)
                 || QuestionAnswerKey::where('question_id', $id)->whereNotNull('approved_at')->exists()) return null;
             $plan = $this->oneMarkPlan($q['content'], $latest->answer);

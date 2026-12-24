@@ -12,6 +12,7 @@ class IndependentTopicPractice
     public function pools(): array
     {
         $pools = [];
+        $fallback = [];
         foreach (Lesson::with(['subject', 'grade'])->where('is_active', true)->whereNotNull('topic')->orderBy('id')->get() as $lesson) {
             $topic = preg_replace('/^\s*\d+\s*\.\s*/', '', $lesson->topic);
             $subject = $lesson->subject?->name ?? '';
@@ -81,11 +82,16 @@ class IndependentTopicPractice
                 $subject === 'Mathematics' && $topic === 'Trigonometry' && preg_match('/sine rule.*angle/i', $lesson->title) => 'sine_angle',
                 default => null,
             };
-            if (!$rule) continue;
             $pool = TopicPractice::pool($lesson->grade_id, $lesson->subject_id, $lesson->topic);
+            if (!$rule) {
+                $rule = ExtendedTopicPractice::rule($subject, $topic, $lesson->grade?->name ?? '');
+                if ($rule) $fallback[$pool] ??= compact('lesson', 'rule');
+                continue;
+            }
             $pools[$pool] ??= ['lesson' => $lesson, 'rule' => $rule];
         }
-        return $pools;
+        // A later lesson can supply a more specific rule for the same topic.
+        return $pools + $fallback;
     }
 
     public function rows(string $pool, array $entry): array
@@ -109,6 +115,8 @@ class IndependentTopicPractice
 
     private function question(string $rule, int $n): array
     {
+        $extra = ExtendedTopicPractice::question($rule, $n);
+        if ($extra !== null) return $extra;
         $science = new ScienceFoundationPracticeQuestions();
         if ($science->supports($rule)) return $science->question($rule, $n);
         $topicOne = new TopicOnePracticeQuestions();

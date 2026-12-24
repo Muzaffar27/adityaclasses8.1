@@ -77,6 +77,30 @@ class QuestionAnswerKeyTest extends TestCase
 
     protected function tearDown(): void { $this->closeLearningDatabase(); parent::tearDown(); }
 
+    public function test_geometry_drafts_need_tutor_review_and_conflicting_equations_skip_ai(): void
+    {
+        $maths = app(ExactMathAnswerService::class);
+        $keys = app(QuestionAnswerKeyService::class);
+        $ai = app(WorkersAiAnswerService::class);
+        $content = ['instructions' => 'Direct Area Calculations', 'diagrams' => [['path' => 'example.png']]];
+        foreach ([
+            'Find the area of a square with a side length of 9 cm' => '81 cm²',
+            'Find the area of a triangle with a base of 7.5 cm and a height of 4.2 cm..' => '15.75 cm²',
+            'Calculate the area of a rectangle with a length of 14 m and a width of 6 m.' => '84 m²',
+        ] as $text => $expected) {
+            $question = $content + compact('text');
+            $answer = $maths->suggest($question)['answer'];
+            self::assertSame($expected, $answer['final_answer']);
+            self::assertSame('review', $keys->oneMarkPlan($question, $answer)['action']);
+            self::assertFalse($ai->eligibleFor($question));
+        }
+        foreach (['Diagram:', 'Find the area of a triangle with a base of 10 cm and a height of 6 m.'] as $text) {
+            self::assertFalse($maths->suggest($content + compact('text'))['supported']);
+        }
+        self::assertFalse($ai->eligibleFor(['text' => "3x + 2y = 11\n3x+2y = 1"]));
+        self::assertTrue($ai->eligibleFor(['text' => "3x + 2y = 11\n3x-2y = 1"]));
+    }
+
     private function answer(): array
     {
         return ['final_answer' => '5/4', 'accepted_answers' => ['1.25', '1 1/4'], 'working' => ['3/4 + 2/4 = 5/4'],

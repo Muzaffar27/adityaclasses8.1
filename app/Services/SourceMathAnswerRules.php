@@ -124,6 +124,22 @@ class SourceMathAnswerRules
                 if ($root ** 2 !== $discriminant || ($b + $root) % 2) return null;
                 $p = intdiv($b - $root, 2); $q = intdiv($b + $root, 2);
                 $answer = '('.BoundedPolynomial::format([$x => 1, '' => $p]).')('.BoundedPolynomial::format([$x => 1, '' => $q]).')';
+            } elseif (count($original) <= 3 && ($original[$x.$x] ?? 0) > 1 && !empty($original[''])
+                && !array_diff(array_keys($original), [$x.$x, $x, ''])) {
+                // Reduce each rational root separately so no common factor stays inside a bracket.
+                $a = intdiv($original[$x.$x], $gcd);
+                $b = intdiv($original[$x] ?? 0, $gcd);
+                $c = intdiv($original[''], $gcd);
+                if (max($a, abs($b), abs($c)) > 10000) return null;
+                $disc = $b ** 2 - 4 * $a * $c;
+                if ($disc < 0) return null;
+                $root = (int) sqrt($disc);
+                if ($root ** 2 !== $disc) return null;
+                $answer = $gcd === 1 ? '' : (string) $gcd;
+                foreach ([$b - $root, $b + $root] as $constant) {
+                    $divisor = BoundedPolynomial::gcd(2 * $a, abs($constant));
+                    $answer .= '('.BoundedPolynomial::format([$x => intdiv(2 * $a, $divisor), '' => intdiv($constant, $divisor)]).')';
+                }
             } elseif (count($original) === 2 && ($original[$x.$x] ?? 0) === -1 && ($original[''] ?? 0) > 0) {
                 $root = (int) sqrt($original['']);
                 if ($root ** 2 !== $original['']) return null;

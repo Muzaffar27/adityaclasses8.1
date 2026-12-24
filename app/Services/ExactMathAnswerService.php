@@ -16,6 +16,7 @@ class ExactMathAnswerService
 
     public function suggest(array $content): array
     {
+        if (!empty($content['diagrams']) && ($draft = $this->geometryDraft($content))) return $draft;
         $source = $content;
         $this->nodes = 0; $this->steps = [];
         try {
@@ -48,6 +49,32 @@ class ExactMathAnswerService
             if ($extended !== null) return $extended;
             return ['supported' => false, 'generator' => self::VERSION, 'reason' => $e->getMessage()];
         }
+    }
+
+    /** Only the printed prompt supplies dimensions. The tutor must compare the actual figure. */
+    private function geometryDraft(array $content): ?array
+    {
+        if (($content['instructions'] ?? '') !== 'Direct Area Calculations' || !empty($content['math'])) return null;
+        $text = trim($content['text'] ?? '');
+        $length = '([1-9]\d{0,3}(?:\.\d{1,2})?)';
+        $unit = '(mm|cm|m)';
+        if (preg_match("~^Find the area of a square with a side length of $length {$unit}[.]?$~D", $text, $m)) {
+            $value = $m[1] ** 2;
+            $work = "$m[1] × $m[1]";
+        } elseif (preg_match("~^(?:Find|Calculate) the area of a triangle with a base of $length $unit and a (?:perpendicular )?height of $length \\2[.]{1,2}$~D", $text, $m)) {
+            $value = $m[1] * $m[3] / 2;
+            $work = "$m[1] × $m[3] ÷ 2";
+        } elseif (preg_match("~^Calculate the area of a rectangle with a length of $length $unit and a width of $length \\2[.]$~D", $text, $m)) {
+            $value = $m[1] * $m[3];
+            $work = "$m[1] × $m[3]";
+        } else {
+            return null;
+        }
+        $answer = rtrim(rtrim(number_format($value, 5, '.', ''), '0'), '.').' '.$m[2].'²';
+        return ['supported' => true, 'generator' => 'geometry-prompt-draft-v1',
+            'answer' => ['final_answer' => $answer, 'accepted_answers' => [], 'working' => ["$work = $answer"],
+                'marks' => '1.00', 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'unit' => null,
+                'rubric' => [['description' => 'Check the dimensions against the diagram and award one mark for the correct area with units.', 'marks' => '1.00']]]];
     }
 
     /** Convert wholly numeric text to the same bounded expression tree used for PDF maths. */

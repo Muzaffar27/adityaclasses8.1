@@ -71,16 +71,6 @@ class GenerationReport
         $rule = $this->matchRule($c);
         if (!$key) return compact('rule') + ['status' => 'waiting', 'reason' => 'Approve the answer before testing generation.'];
         if (!$rule) return compact('rule') + ['status' => 'missing', 'reason' => 'No rule covers this question format.'];
-        if ($rule === 'common_factor') {
-            $nodes = $c['math']['children'];
-            $a = (int) $nodes[0]['value'];
-            $b = (int) $nodes[3]['value'];
-            $v = $nodes[1]['value'];
-            $g = $a;
-            for ($r = $b; $r; [$g, $r] = [$r, $g % $r]) {}
-            $expected = $g.'('.intdiv($a, $g).$v.' - '.intdiv($b, $g).')';
-            return compact('rule') + ['status' => 'review', 'reason' => "Verify the approved factorisation by expanding it. Expected form: $expected. Symbolic factorisation marking is pending."];
-        }
         $unit = $key['unit'] ?? null;
         if (in_array($rule, ['simultaneous_numeric', 'inequality_boundary'], true)) {
             $original = $this->calculate($c);
@@ -100,6 +90,10 @@ class GenerationReport
             $matches = !empty($original['supported']) && $this->maths->matchesFinalAnswer($key['final_answer'], $original['answer']);
         }
         if (!$matches || !empty($unit)) {
+            if ($rule === 'common_factor' && !empty($original['supported'])) {
+                $expected = str_replace('-', ' - ', $original['answer']['final_answer']);
+                return compact('rule') + ['status' => 'review', 'reason' => "Check the factorisation and units. Expected $expected."];
+            }
             return compact('rule') + ['status' => 'review', 'reason' => 'Check the approved answer, units or required form against the calculated result.'];
         }
 
@@ -173,6 +167,14 @@ class GenerationReport
                 $sample = $this->shiftFirst($c, $scale);
                 $n = (1 - $scale) * $n * $probe['denominator'] + $scale * $probe['numerator'] * $d;
                 $d *= $probe['denominator'];
+            } elseif ($rule === 'common_factor') {
+                if (!is_int($scale) || $scale < 2 || $scale > 1000 || $this->matchRule($c) !== $rule) continue;
+                // Scaling both coefficients preserves the primitive bracket and multiplies the GCD.
+                foreach ([0, 3] as $index) {
+                    $sample['math']['children'][$index]['value'] = (string) ($scale * (int) $c['math']['children'][$index]['value']);
+                }
+                if (!preg_match('/^([1-9]\d*)(\(.+\))$/D', $original['answer']['final_answer'], $parts)) continue;
+                $expected = ($scale * (int) $parts[1]).$parts[2];
             } elseif (str_starts_with($rule, 'factor_')) {
                 $terms = preg_split('/\s+and\s+|\s*,\s*/i', trim($c['text']));
                 $sample['text'] = implode(' and ', array_map(fn ($t) => $this->scaleTerm($t, $scale), $terms));
