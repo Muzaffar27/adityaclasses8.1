@@ -1,5 +1,5 @@
 <template>
-    <Layout :embedded="embedded" title="User list" :loading="loading">
+    <Layout :embedded="embedded" title="Student List" :loading="loading">
 
         <div v-if="embedded && loading">
             <Loader />
@@ -14,26 +14,10 @@
                 <div class="field mb-0 search-field">
                     <div class="control">
                         <input v-model="search" class="input" type="search" aria-label="Search users"
-                            placeholder="Search name, email or class..." />
+                            placeholder="Search name or email..." />
                     </div>
                 </div>
 
-                <div class="select role-filter">
-                    <select v-model="roleFilter" aria-label="Account role">
-                        <option value="">All roles</option>
-                        <option v-for="(label, role) in roleLabels" :key="role" :value="role">{{ label }}</option>
-                    </select>
-                </div>
-
-                <div class="access-filter">
-                    <button class="filter-btn" :class="{ active: accessFilter === 'all' }" @click="accessFilter = 'all'">
-                        All
-                    </button>
-                    <button class="filter-btn has-expired" :class="{ active: accessFilter === 'expired' }"
-                        @click="accessFilter = 'expired'">
-                        Expired Access
-                    </button>
-                </div>
             </div>
 
             <!-- ===================== -->
@@ -46,8 +30,6 @@
                         <tr>
                             <th>Name</th>
                             <th>Email</th>
-                            <th>Class</th>
-                            <th>Packages</th>
                             <th>Registered</th>
                             <th>Actions</th>
                         </tr>
@@ -57,34 +39,16 @@
                         <template v-for="student in paginatedData" :key="student.id">
                             <tr>
                                 <td>
-                                    <strong>{{ student.name }}</strong>
-                                    <div><span class="user-role" :class="`role-${student.role}`">{{ roleLabel(student.role) }}</span></div>
+                                    <strong>{{ accountName(student) }}</strong>
+                                    <div><span class="user-role" :class="`role-${student.role}`">{{ roleLabel(student.role) }}</span>
+                                        <small v-if="student.role === 'student'" class="student-grade" :class="{ missing: !student.student_profile?.grade_id }">{{ student.student_profile?.grade?.name || 'Grade required' }}</small>
+                                    </div>
                                 </td>
                                 <td>{{ student.email }}</td>
-                                <td>
-                                    <span v-if="student.student_profile?.grade" class="student-grade">
-                                        {{ student.student_profile.grade.name }}
-                                    </span>
-                                    <span v-else class="has-text-grey is-size-7">{{ student.role === 'student' ? 'Not set' : '—' }}</span>
-                                </td>
-                                <td>
-                                    <div v-if="packageAccess(student).length" class="package-list">
-                                        <div v-for="pkg in visiblePackages(student)" :key="pkg.id" class="package-pill">
-                                            <strong>{{ pkg.name }}</strong>
-                                            <small :class="pkg.status === 'full' ? 'has-text-success' : 'has-text-warning'">
-                                                {{ pkg.status === 'full' ? 'Full' : `${pkg.matched_items}/${pkg.total_items}` }}
-                                            </small>
-                                        </div>
-                                        <button v-if="hiddenPackageCount(student) > 0" class="package-more" @click="toggleStudent(student.id)">
-                                            +{{ hiddenPackageCount(student) }} more
-                                        </button>
-                                    </div>
-                                    <span v-else class="has-text-grey is-size-7">{{ student.role === 'student' ? 'No package access' : '—' }}</span>
-                                </td>
                                 <td>{{ formatDate(student.created_at) }}</td>
                                 <td>
-                                    <div v-if="student.role === 'student'" class="buttons are-small">
-                                        <router-link class="button is-link" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: student.id } }">
+                                    <div v-if="student.role === 'student'" class="buttons are-small account-actions">
+                                        <router-link v-if="!embedded && auth.canUseTool('testPapers')" class="button is-link" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: student.id } }">
                                             Test papers
                                         </router-link>
                                         <button class="button profile-button" @click="openProfileEditor(student)">
@@ -99,12 +63,13 @@
                                             Reset Password
                                         </button>
                                     </div>
+                                    <button v-else class="button is-info is-small" @click="toggleStudent(student.id)">{{ expandedStudentId === student.id ? 'Close' : 'Manage Access' }}</button>
                                 </td>
                             </tr>
 
-                            <tr v-if="student.role === 'student' && expandedStudentId === student.id" class="edit-row-active">
-                                <td colspan="6" style="padding: 0;">
-                                    <StudentAccessEditor :student="student" @updated="onAccessUpdated" />
+                            <tr v-if="expandedStudentId === student.id" class="edit-row-active">
+                                <td colspan="4" style="padding: 0;">
+                                    <StudentAccessEditor :student="visibleAccess(student)" @updated="refreshAccess(student.id)" @remove="removeAccess(student.id, $event)" />
                                 </td>
                             </tr>
                         </template>
@@ -122,9 +87,10 @@
 
                     <div class="card-content">
                         <div class="mobile-user-name">
-                            <strong>{{ student.name }}</strong>
+                            <strong>{{ accountName(student) }}</strong>
                             <span class="user-role" :class="`role-${student.role}`">{{ roleLabel(student.role) }}</span>
                         </div>
+                        <small v-if="student.role === 'student'" class="student-grade" :class="{ missing: !student.student_profile?.grade_id }">{{ student.student_profile?.grade?.name || 'Grade required' }}</small>
 
                         <p class="is-size-7 has-text-grey mt-1">
                             {{ student.email }}
@@ -134,28 +100,8 @@
                             {{ formatDate(student.created_at) }}
                         </span>
 
-                        <span v-if="student.student_profile?.grade" class="student-grade ml-2">
-                            {{ student.student_profile.grade.name }}
-                        </span>
-
-                    <div v-if="student.role === 'student'" class="mt-3">
-                        <p class="is-size-7 has-text-weight-semibold">Packages</p>
-                        <div v-if="packageAccess(student).length" class="package-list mt-1">
-                            <div v-for="pkg in visiblePackages(student)" :key="pkg.id" class="package-pill">
-                                <strong>{{ pkg.name }}</strong>
-                                <small :class="pkg.status === 'full' ? 'has-text-success' : 'has-text-warning'">
-                                    {{ pkg.status === 'full' ? 'Full' : `${pkg.matched_items}/${pkg.total_items}` }}
-                                </small>
-                            </div>
-                            <button v-if="hiddenPackageCount(student) > 0" class="package-more" @click="toggleStudent(student.id)">
-                                +{{ hiddenPackageCount(student) }} more
-                            </button>
-                        </div>
-                        <p v-else class="is-size-7 has-text-grey">No package access</p>
-                    </div>
-
-                    <div v-if="student.role === 'student'" class="buttons are-small mt-3">
-                        <router-link class="button is-link" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: student.id } }">
+                        <div v-if="student.role === 'student'" class="buttons are-small account-actions mt-3">
+                        <router-link v-if="!embedded && auth.canUseTool('testPapers')" class="button is-link" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: student.id } }">
                             Test papers
                         </router-link>
                         <button class="button profile-button" @click="openProfileEditor(student)">
@@ -171,8 +117,9 @@
                         </button>
                     </div>
 
-                    <div v-if="student.role === 'student' && expandedStudentId === student.id" class="mt-3">
-                        <StudentAccessEditor :student="student" @updated="onAccessUpdated" />
+                    <button v-else class="button is-info is-small" @click="toggleStudent(student.id)">{{ expandedStudentId === student.id ? 'Close' : 'Manage Access' }}</button>
+                    <div v-if="expandedStudentId === student.id" class="mt-3">
+                        <StudentAccessEditor :student="visibleAccess(student)" @updated="refreshAccess(student.id)" @remove="removeAccess(student.id, $event)" />
                     </div>
                     </div>
 
@@ -248,10 +195,10 @@
         </GlassModal>
 
         <GlassModal v-model="profileModal" title="Student profile" size="wide" :closeOnOverlay="!profileSaving">
-            <form class="student-profile-form" @submit.prevent="saveStudentProfile">
+            <form id="student-profile-form" class="student-profile-form" @submit.prevent="saveStudentProfile">
                 <div class="profile-form-heading">
                     <div>
-                        <strong>{{ editingStudent?.name }}</strong>
+                        <strong>{{ accountName(editingStudent) }}</strong>
                         <p>Account, class and parent contact details</p>
                     </div>
                     <span>Student #{{ editingStudent?.id }}</span>
@@ -284,10 +231,10 @@
                     </div>
 
                     <div class="profile-field">
-                        <label for="student-grade">Class</label>
+                        <label for="student-grade">Grade (required)</label>
                         <div class="select is-fullwidth">
-                            <select id="student-grade" v-model="profileForm.grade_id">
-                                <option :value="null">Not set</option>
+                            <select id="student-grade" v-model="profileForm.grade_id" required>
+                                <option value="" disabled>Select a grade</option>
                                 <option v-for="grade in grades" :key="grade.id" :value="grade.id">
                                     {{ grade.name }}
                                 </option>
@@ -359,7 +306,7 @@
                     Cancel
                 </button>
                 <button class="button is-primary is-small has-text-white" :class="{ 'is-loading': profileSaving }"
-                    :disabled="profileSaving" @click="saveStudentProfile">
+                    :disabled="profileSaving" type="submit" form="student-profile-form">
                     Save profile
                 </button>
             </template>
@@ -383,6 +330,9 @@ import GlassModal from './common/GlassModal.vue';
 import Loader from './common/Loader.vue';
 import StudentAccessEditor from './StudentAccessEditor.vue';
 import { showAlert } from '../composables/dialog';
+import { useAuthStore } from '../stores/auth';
+
+const auth = useAuthStore();
 
 defineProps({
     embedded: {
@@ -393,10 +343,11 @@ defineProps({
 
 const users = ref([]);
 const search = ref("");
-const accessFilter = ref("all");
-const roleFilter = ref('');
 const roleLabels = { student: 'Student', tutor: 'Tutor', admin: 'Admin' };
 const roleLabel = role => roleLabels[role] ?? role;
+const accountName = account => account?.first_name && account?.last_name
+    ? [account.first_name, account.last_name].join(' ')
+    : account?.name || '';
 
 const confirmModal = ref(false);
 const pendingStudent = ref(null);
@@ -416,7 +367,7 @@ const profileErrors = ref({});
 const profileForm = ref({
     name: '',
     email: '',
-    grade_id: null,
+    grade_id: '',
     academic_year: '',
     student_phone: '',
     guardian_name: '',
@@ -426,27 +377,13 @@ const profileForm = ref({
 });
 
 const filteredUsers = computed(() => {
-    let result = users.value;
-
-    if (roleFilter.value) {
-        result = result.filter(user => user.role === roleFilter.value);
-    }
-
-    if (accessFilter.value === 'expired') {
-        result = result.filter(hasExpiredAccess);
-    }
-
-    if (!search.value) return result;
-
-    return result.filter((student) => {
+    if (!search.value) return users.value;
+    return users.value.filter((student) => {
         const keyword = search.value.toLowerCase();
 
         return (
-            student.name?.toLowerCase().includes(keyword) ||
-            student.email?.toLowerCase().includes(keyword) ||
-            student.student_profile?.grade?.name?.toLowerCase().includes(keyword) ||
-            student.student_profile?.guardian_name?.toLowerCase().includes(keyword) ||
-            student.student_profile?.guardian_phone?.toLowerCase().includes(keyword)
+            accountName(student).toLowerCase().includes(keyword) ||
+            student.email?.toLowerCase().includes(keyword)
         );
     });
 });
@@ -486,7 +423,7 @@ const resetPassword = (student) => {
 
 const fetchGrades = async () => {
     try {
-        const { data } = await api.get('/grades');
+        const { data } = await api.get('/student-grades');
         grades.value = data;
     } catch (error) {
         console.error('Failed to load grades', error);
@@ -502,7 +439,7 @@ const openProfileEditor = (student) => {
         first_name: student.first_name || '',
         last_name: student.last_name || '',
         email: student.email || '',
-        grade_id: profile.grade_id || null,
+        grade_id: profile.grade_id || '',
         academic_year: profile.academic_year || '',
         student_phone: profile.student_phone || '',
         guardian_name: profile.guardian_name || '',
@@ -549,29 +486,71 @@ const toggleStudent = (studentId) => {
     expandedStudentId.value = expandedStudentId.value === studentId ? null : studentId;
 };
 
-const onAccessUpdated = async () => {
-    await fetchUsers();
-};
+const pendingRemovals = ref(new Map());
+const accessRefreshVersions = new Map();
 
-const packageAccess = (student) => {
-    return student.package_access || [];
-};
-
-const visiblePackages = (student) => {
-    return packageAccess(student).slice(0, 3);
-};
-
-const hiddenPackageCount = (student) => {
-    return Math.max(packageAccess(student).length - visiblePackages(student).length, 0);
-};
-
-const hasExpiredAccess = (student) => {
-    return (student.lesson_access || []).some(access => {
-        return access.status === 'accepted'
-            && access.expires_at
-            && new Date(access.expires_at).getTime() < Date.now();
+function withoutAccess(student, removedIds) {
+    const lesson_access = (student.lesson_access || []).filter(access => !removedIds.has(access.id));
+    const package_access = (student.package_access || []).flatMap(pkg => {
+        const items = (pkg.items || []).filter(item => !removedIds.has(item.access_id));
+        if (!items.length) return [];
+        if (items.length === pkg.items.length) return [pkg];
+        const classroomCount = items.filter(item => item.source === 'classroom').length;
+        const full = items.length === pkg.total_items;
+        const access_label = classroomCount === items.length ? 'In-class'
+            : classroomCount > 0 ? 'Package + In-class'
+                : full ? 'Full package' : 'Partial package';
+        return [{ ...pkg, items, matched_items: items.length, status: full ? 'full' : 'partial', access_label }];
     });
-};
+    return { lesson_access, package_access };
+}
+
+function visibleAccess(student) {
+    if (!pendingRemovals.value.size) return student;
+    return { ...student, ...withoutAccess(student, pendingRemovals.value) };
+}
+
+function hasPendingRemoval(studentId) {
+    return [...pendingRemovals.value.values()].includes(studentId);
+}
+
+async function refreshAccess(studentId) {
+    if (hasPendingRemoval(studentId)) return;
+    const version = (accessRefreshVersions.get(studentId) || 0) + 1;
+    accessRefreshVersions.set(studentId, version);
+    try {
+        const { data } = await api.get('/getStudents', { params: { include_staff: 1 } });
+        if (accessRefreshVersions.get(studentId) !== version || hasPendingRemoval(studentId)) return;
+        const updated = data.find(student => student.id === studentId);
+        const student = users.value.find(student => student.id === studentId);
+        if (student && updated) {
+            student.lesson_access = updated.lesson_access;
+            student.package_access = updated.package_access;
+        }
+    } catch (error) {
+        console.error('Could not refresh course access:', error);
+    }
+}
+
+async function removeAccess(studentId, accessId) {
+    if (pendingRemovals.value.has(accessId)) return;
+    pendingRemovals.value.set(accessId, studentId);
+    accessRefreshVersions.set(studentId, (accessRefreshVersions.get(studentId) || 0) + 1);
+    try {
+        await api.delete(`/lesson-access/${accessId}`);
+        const student = users.value.find(student => student.id === studentId);
+        if (student) Object.assign(student, withoutAccess(student, new Set([accessId])));
+    } catch (error) {
+        console.error('Failed to remove access:', error);
+        pendingRemovals.value.delete(accessId);
+        await showAlert({ title: 'Remove Failed', message: 'Could not remove this access record. Please try again.' });
+    } finally {
+        pendingRemovals.value.delete(accessId);
+        refreshAccess(studentId);
+    }
+}
+
+
 
 const confirmResetPassword = async () => {
     if (!pendingStudent.value) return;
@@ -608,7 +587,7 @@ const copyPassword = () => {
 
 };
 
-watch([search, accessFilter, roleFilter], () => {
+watch(search, () => {
     currentPage.value = 1;
 });
 
@@ -620,11 +599,13 @@ onMounted(() => Promise.all([fetchUsers(), fetchGrades()]));
 </script>
 
 <style scoped>
+.student-grade { margin-inline-start:6px; color:var(--app-muted); }
+.student-grade.missing { color:#ffce86; }
 .table-wrapper {
     background: var(--app-glass);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 12px;
-    overflow: hidden;
+    overflow-x: auto;
 }
 
 .student-filters {
@@ -638,43 +619,10 @@ onMounted(() => Promise.all([fetchUsers(), fetchGrades()]));
     min-width: 0;
 }
 
-.role-filter select { min-width: 8rem; }
 .user-role { display: inline-flex; border-radius: 5px; padding: 2px 6px; background: #29354c; color: #dbe6f8; font-size: .7rem; font-weight: 650; }
 .user-role.role-tutor { background: #204440; color: #aff4dd; }
 .user-role.role-admin { background: #393560; color: #e0dbff; }
 .mobile-user-name { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
-
-.access-filter {
-    background: var(--app-glass);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    display: inline-flex;
-    flex: 0 0 auto;
-    gap: 0.25rem;
-    padding: 0.25rem;
-}
-
-.filter-btn {
-    background: transparent;
-    border: 0;
-    border-radius: 6px;
-    color: rgba(255, 255, 255, 0.68);
-    cursor: pointer;
-    font-size: 0.75rem;
-    font-weight: 800;
-    height: 30px;
-    padding: 0 0.65rem;
-}
-
-.filter-btn.active {
-    background: #4f46e5;
-    color: #fff;
-}
-
-.filter-btn.has-expired.active {
-    background: rgba(251, 113, 133, 0.18);
-    color: #fecaca;
-}
 
 .table {
     background: transparent;
@@ -696,18 +644,6 @@ onMounted(() => Promise.all([fetchUsers(), fetchGrades()]));
     background: rgba(99, 102, 241, 0.08);
 }
 
-.student-grade {
-    background: rgba(56, 189, 248, 0.1);
-    border: 1px solid rgba(56, 189, 248, 0.22);
-    border-radius: 999px;
-    color: #bae6fd;
-    display: inline-flex;
-    font-size: 0.68rem;
-    font-weight: 800;
-    padding: 0.28rem 0.52rem;
-    white-space: nowrap;
-}
-
 .profile-button {
     background: rgba(129, 140, 248, 0.12);
     border-color: rgba(129, 140, 248, 0.28);
@@ -727,55 +663,18 @@ onMounted(() => Promise.all([fetchUsers(), fetchGrades()]));
     color: #fff;
 }
 
-.tag-list {
+.account-actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-}
-
-.package-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-}
-
-.package-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.1rem;
-    column-gap: 0.45rem;
-    padding: 0.45rem 0.55rem;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    font-size: 0.75rem;
+    flex-wrap: nowrap;
+    gap: 6px;
+    overflow-x: auto;
     max-width: 100%;
 }
 
-.package-pill strong {
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.account-actions .button {
+    flex-shrink: 0;
     white-space: nowrap;
-}
-
-.package-more {
-    background: rgba(79, 70, 229, 0.16);
-    border: 1px solid rgba(99, 102, 241, 0.35);
-    border-radius: 8px;
-    color: #fff;
-    cursor: pointer;
-    font-size: 0.75rem;
-    padding: 0.45rem 0.55rem;
-}
-
-.package-more:hover {
-    background: rgba(79, 70, 229, 0.24);
-}
-
-.package-pill span,
-.package-pill small {
-    color: rgba(255, 255, 255, 0.68);
+    margin: 0;
 }
 
 .mobile-card {
@@ -917,16 +816,6 @@ onMounted(() => Promise.all([fetchUsers(), fetchGrades()]));
         flex-direction: column;
     }
 
-    .access-filter {
-        width: 100%;
-    }
-
-    .role-filter select { width: 100%; }
-
-    .filter-btn {
-        flex: 1;
-    }
-
     .profile-form-grid {
         grid-template-columns: 1fr;
     }
@@ -941,8 +830,18 @@ onMounted(() => Promise.all([fetchUsers(), fetchGrades()]));
         gap: 0.25rem;
     }
 
-    .mobile-card .buttons .button {
-        flex: 1 1 calc(50% - 0.4rem);
+    .mobile-card .card-content {
+        padding: 0;
+    }
+
+    .account-actions {
+        gap: 3px;
+    }
+
+    .account-actions .button {
+        flex: 1 0 auto;
+        padding-inline: 4px;
+        font-size: .68rem;
     }
 }
 </style>

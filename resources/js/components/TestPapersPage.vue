@@ -176,17 +176,19 @@
                 </aside>
             </div>
             <section v-if="paper" class="paper" aria-labelledby="paper-heading">
-                <header class="reader-header" :class="{ 'reader-results': paper.status === 'marked' }">
-                    <button class="back-link" type="button" :disabled="busy" @click="closePaper">← Back to papers</button>
+                <header class="reader-header" :class="{ 'reader-results': paper.status === 'marked', 'reader-active': canEdit }">
+                    <button class="back-link" type="button" :disabled="busy" aria-label="Back to papers" @click="closePaper">
+                        <ArrowLeftIcon aria-hidden="true" /><span v-if="!canEdit">Back to papers</span>
+                    </button>
                     <div class="reader-heading">
                         <div class="reader-title">
-                            <div class="reader-meta">{{ paper.grade }} · Test paper</div>
+                            <div class="reader-meta">{{ paper.grade }}<template v-if="!canEdit"> · Test paper</template></div>
                             <h1 id="paper-heading">{{ paper.subject }}</h1>
                         </div>
-                        <span class="paper-state" :data-state="paper.status">{{ statusLabel(paper.status) }}</span>
+                        <span v-if="!canEdit" class="paper-state" :data-state="paper.status">{{ statusLabel(paper.status) }}</span>
                     </div>
                     <button v-if="paper.status === 'available' && paper.answering_available" class="primary-action" type="button" :disabled="busy" @click="startPaper">Start answering</button>
-                    <p v-if="paperStatusNote" class="reader-note">{{ paperStatusNote }}</p>
+                    <p v-if="paperStatusNote && !canEdit" class="reader-note">{{ paperStatusNote }}</p>
                     <div v-if="hasScore || paper.attempt?.duration_seconds != null" class="reader-stats">
                         <div v-if="hasScore" class="score-summary" role="status">
                             <span>Score</span>
@@ -215,17 +217,19 @@
                 <section v-if="canEdit" ref="savePanel" class="save-panel" aria-label="Answer saving and submission" tabindex="-1">
                     <div class="submission-bar">
                         <div class="submission-progress">
-                            <p><strong>{{ answeredCount }} / {{ paper.questions.length }}</strong> answered</p>
-                            <p class="save-status" role="status"><CheckCircleIcon v-if="!saving && !dirty.size && !saveError" aria-hidden="true" />{{ saving ? 'Saving…' : saveError ? 'Draft needs saving' : dirty.size ? 'Unsaved changes' : 'Draft saved' }}</p>
+                            <div class="progress-label">
+                                <p><strong>{{ answeredCount }}/{{ paper.questions.length }}</strong> answered</p>
+                                <p class="save-status" role="status"><CheckCircleIcon v-if="!saving && !dirty.size && !saveError" aria-hidden="true" />{{ saving ? 'Saving…' : saveError ? 'Save failed' : dirty.size ? 'Autosaving…' : 'Saved' }}</p>
+                            </div>
                             <progress :value="answeredCount" :max="paper.questions.length || 1" aria-label="Final answers entered" />
                         </div>
-                        <div class="submission-actions">
-                            <button class="draft-action" type="button" :disabled="busy || saving" @click="retrySave">{{ saving ? 'Saving…' : conflict ? 'Retry using this draft' : 'Save draft' }}</button>
-                            <button v-if="!confirmSubmission" class="primary-action" type="button" :disabled="busy || saving" @click="prepareSubmit">Submit test</button>
-                        </div>
+                        <button v-if="!confirmSubmission" class="primary-action submit-compact" type="button" :disabled="busy || saving" @click="prepareSubmit">Submit test</button>
                     </div>
+                    <StudentHelp v-if="auth.isStudent && canEdit"
+                        type="paper" :attempt="paper.id" :number="questionPage" active :classroom="classroom" />
                     <p v-if="showMissingAnswers && missingAnswers.length" class="error" role="alert">Complete the final answers for questions {{ missingAnswers.join(', ') }}. Fill every empty box.</p>
                     <p v-if="saveError" class="error" role="alert">{{ saveError }} Your draft is still on this page. Keep this page open until it saves.</p>
+                    <button v-if="saveError" class="draft-action" type="button" :disabled="busy || saving" @click="retrySave">{{ conflict ? 'Retry using this draft' : 'Retry save' }}</button>
                     <div v-if="confirmSubmission" class="submission-confirmation" role="region" aria-label="Confirm submission">
                         <p>After submission, your answers are locked. Your score appears immediately if the whole paper can be marked automatically.</p>
                         <div class="actions">
@@ -234,22 +238,19 @@
                         </div>
                     </div>
                 </section>
+                <StudentHelp v-if="auth.isStudent && !canEdit && !['available','cancelled'].includes(paper.status)" :key="paper.id"
+                    type="paper" :attempt="paper.id" :number="questionPage" :active="canEdit" :classroom="classroom" />
                 <nav v-if="canEdit && questionPageCount > 1" class="question-picker" aria-label="Jump to question">
                     <div class="picker-heading"><strong>Questions</strong><span><i class="answered-dot"></i> Answered</span></div>
-                    <div class="question-numbers">
-                        <button v-for="number in questionPageCount" :key="number" type="button" :disabled="busy || saving"
+                    <div ref="questionStrip" class="question-numbers">
+                        <button v-for="number in questionPageCount" :key="number" type="button" :disabled="navigationLocked"
                             :class="{ answered: !missingAnswers.includes(number) }" :aria-current="number === questionPage ? 'step' : undefined"
                             :aria-label="`Question ${number}, ${missingAnswers.includes(number) ? 'unanswered' : 'answered'}`"
                             @click="goToPage(number, false)">{{ number }}</button>
                     </div>
                 </nav>
-                <div v-if="visibleQuestions.length" class="page-summary" ref="pageSummary" tabindex="-1">
-                    <template v-if="canEdit">
-                        <button type="button" :disabled="busy || saving || questionPage === 1" @click="goToPage(questionPage - 1)"><ArrowLeftIcon aria-hidden="true" /> Previous</button>
-                        <span>Question {{ questionPage }} of {{ questionPageCount }}</span>
-                        <button type="button" :disabled="busy || saving || questionPage === questionPageCount" @click="goToPage(questionPage + 1)">Next <ArrowRightIcon aria-hidden="true" /></button>
-                    </template>
-                    <template v-else><h2>Questions {{ questionOffset + 1 }}–{{ questionOffset + visibleQuestions.length }}</h2><span>{{ questionPage }} / {{ questionPageCount }}</span></template>
+                <div v-if="visibleQuestions.length" class="page-summary" :class="{ 'question-anchor': canEdit }" ref="pageSummary" tabindex="-1">
+                    <template v-if="!canEdit"><h2>Questions {{ questionOffset + 1 }}–{{ questionOffset + visibleQuestions.length }}</h2><span>{{ questionPage }} / {{ questionPageCount }}</span></template>
                 </div>
                 <article v-for="(question, index) in visibleQuestions" :key="question.number" class="question" :class="{ 'answer-workspace': canEdit }"
                     :data-result="question.result && (question.result.correct ? 'correct' : 'incorrect')">
@@ -289,9 +290,8 @@
                 </article>
                 <nav v-if="questionPageCount > 1 || canEdit" class="reader-nav" aria-label="Question pages" :class="{ 'reader-actions': canEdit }">
                     <button type="button" :disabled="busy || questionPage === 1" @click="goToPage(questionPage - 1)">← Previous</button>
-                    <button v-if="canEdit" class="primary-action" type="button" :disabled="busy || saving" @click="prepareSubmit">Submit test</button>
-                    <span v-else>Page {{ questionPage }} of {{ questionPageCount }}</span>
-                    <button type="button" :disabled="busy || saving || questionPage === questionPageCount" @click="goToPage(questionPage + 1)">Next →</button>
+                    <span>{{ canEdit ? 'Question' : 'Page' }} {{ questionPage }} / {{ questionPageCount }}</span>
+                    <button type="button" :disabled="navigationLocked || questionPage === questionPageCount" @click="goToPage(questionPage + 1)">Next →</button>
                 </nav>
             </section>
             <div v-else-if="viewingPaper" class="panel-surface reader-loading">
@@ -315,9 +315,11 @@ import AnswerMathText from './common/AnswerMathText.vue';
 import { useAuthStore } from '../stores/auth';
 import { useTestPaperAttentionStore } from '../stores/testPaperAttention';
 import api from '../api';
+import { useTestPresence } from '../composables/useTestPresence';
+import StudentHelp from './common/StudentHelp.vue';
 const auth = useAuthStore(), route = useRoute(), router = useRouter();
 const attention = useTestPaperAttentionStore();
-const staff = computed(() => ['tutor', 'admin'].includes(auth.user?.role));
+const staff = computed(() => auth.canUseTool('testPapers'));
 const studentName = ref(''), grades = ref([]), subjects = ref([]), papers = ref([]), enrolments = ref([]), paper = ref(null);
 const studentId = computed(() => staff.value && typeof route.query.student === 'string' && /^[1-9]\d*$/.test(route.query.student) ? route.query.student : '');
 const managedAccount = computed(() => staff.value && Boolean(studentId.value));
@@ -348,6 +350,15 @@ const paperStatusNote = computed(() => {
 });
 const questionsPerPage = computed(() => canEdit.value ? 1 : 5);
 const pageSummary = ref(null);
+const questionStrip = ref(null);
+watch(questionPage, () => {
+    const strip = questionStrip.value;
+    const active = strip?.querySelector('[aria-current]');
+    if (!active || strip.scrollWidth <= strip.clientWidth) return;
+    const frame = strip.getBoundingClientRect(), selected = active.getBoundingClientRect();
+    if (selected.left < frame.left) strip.scrollLeft += selected.left - frame.left - 3;
+    else if (selected.right > frame.right) strip.scrollLeft += selected.right - frame.right + 3;
+}, { flush:'post' });
 const savePanel = ref(null);
 const showMissingAnswers = ref(false);
 const questionPageCount = computed(() => Math.ceil((paper.value?.questions.length || 0) / questionsPerPage.value));
@@ -360,6 +371,9 @@ const missingAnswers = computed(() => (paper.value?.questions || []).flatMap((qu
     completeFinalAnswer(drafts.value[question.number]?.answer) ? [] : [index + 1]
 ));
 const answeredCount = computed(() => (paper.value?.questions.length || 0) - missingAnswers.value.length);
+const classroom = useTestPresence('paper', () => canEdit.value ? paper.value.id : null, () => questionPage.value,
+    () => paper.value?.questions.map((_, i) => missingAnswers.value.includes(i + 1) ? '0' : '1').join(''));
+const navigationLocked = computed(() => busy.value || (saving.value && !classroom.value?.grouped));
 const topicName = topic => topic.replace(/^\d+\.\s*/, '');
 function correctionAnswer(result) {
     if (typeof result.final_answer !== 'string' || !result.final_answer.trim()) return '';
@@ -487,7 +501,15 @@ function flushAnswers() {
     saveFlight = (async () => {
         while (dirty.value.size && generation === paperGeneration) {
             const patch = [...dirty.value].map(number => { const draft = drafts.value[number]; return { number, answer: draft.answer, working: draft.working, ...(paper.value.handwriting_available ? { working_ink: draft.working_ink } : {}) }; });
-            try { const { data } = await api.put(`/test-papers/${id}/answers`, { revision: revision.value, answers: patch }); if (generation !== paperGeneration) return; revision.value = data.revision; patch.forEach(a => { if (sameDraft(drafts.value[a.number], a)) dirty.value.delete(a.number); }); saveError.value = ''; conflict.value = false; }
+            try {
+                const { data } = await api.put(`/test-papers/${id}/answers`,
+                    { revision: revision.value, answers: patch }, { background: !!classroom.value?.grouped });
+                if (generation !== paperGeneration) return;
+                revision.value = data.revision;
+                patch.forEach(a => { if (sameDraft(drafts.value[a.number], a)) dirty.value.delete(a.number); });
+                saveError.value = '';
+                conflict.value = false;
+            }
             catch (e) { if (generation === paperGeneration) { saveError.value = message(e); conflict.value = e.response?.status === 409; } throw e; }
         }
     })().finally(() => { saveFlight = null; saving.value = false; });
@@ -496,12 +518,17 @@ function flushAnswers() {
 async function retrySave() { try { if (conflict.value) { const { data } = await api.get(`/test-papers/${paper.value.id}`); if (data.status !== 'started') { saveError.value = 'This paper was submitted or cancelled in another tab. Copy any unsaved work before leaving.'; return; } revision.value = data.responses?.revision || 0; (data.responses?.answers || []).forEach(a => { if (!dirty.value.has(a.number)) drafts.value[a.number] = { answer: a.answer, working: a.working, answer_ink: a.answer_ink ?? null, working_ink: a.working_ink ?? null }; }); } await flushAnswers(); } catch { /* Draft stays visible with the saving error. */ } }
 async function goToPage(target, scrollToQuestion = true) {
     const generation = paperGeneration;
-    try {
-        await flushAnswers();
-    } catch {
+    const failed = () => {
+        if (generation !== paperGeneration) return;
         savePanel.value?.focus({ preventScroll: true });
         savePanel.value?.scrollIntoView({ block: 'start' });
-        return;
+    };
+    // Drafts are keyed by question. Keep saving serially while the student moves on.
+    // Submission and leaving this paper still wait for every outstanding write.
+    if (classroom.value?.grouped && !saveError.value) {
+        if (!saveFlight) flushAnswers().catch(failed);
+    } else {
+        try { await flushAnswers(); } catch { failed(); return; }
     }
     if (generation !== paperGeneration || target < 1 || target > questionPageCount.value) return;
     questionPage.value = target;
@@ -912,6 +939,15 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .reader-heading { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
 .reader-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .reader-header h1 { margin: 2px 0 0; color: #fff2fa; font-size: clamp(1.35rem, 3vw, 2rem); font-weight: 740; line-height: 1.15; letter-spacing: -.03em; }
+.reader-header.reader-active { grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:center;
+    background:var(--app-panel); border-color:var(--app-border); padding:6px 10px; }
+.reader-active .reader-heading { grid-column:2; }
+.reader-active .reader-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 10px; }
+.reader-active h1 { order:-1; font-size:1.05rem; line-height:1.25; color:var(--app-text); margin:0; }
+.reader-active .reader-meta { color:var(--app-muted); font-size:.76rem; }
+.paper .reader-header .back-link { display:inline-flex; align-items:center; gap:6px; }
+.reader-header .back-link svg { width:17px; height:17px; }
+.paper .reader-active .back-link { min-width:44px; min-height:44px; padding:4px; justify-content:center; }
 .reader-meta, .paper .question h3 { color: #f9a8d4; font-weight: 700; }
 .reader-meta { font-size: .8125rem; }
 .reader-heading .paper-state { flex: none; }
@@ -998,7 +1034,10 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .reader-nav.reader-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px; align-items: stretch; }
 .reader-actions button { min-height: 44px; padding: 8px 4px; font-size: .875rem; white-space: nowrap; }
 .paper .save-panel { margin-top: 10px; padding: 10px 12px; scroll-margin-top: 85px; }
-.submission-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.submission-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; }
+.progress-label { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:2px 10px; }
+.paper button.submit-compact { min-height:44px; padding:7px 12px; white-space:nowrap; font-size:.82rem; }
+.save-panel > .student-help { border-top:1px solid var(--app-border); padding-top:5px; }
 .submission-bar p { margin: 0; font-size: .875rem; }
 .submission-bar .save-status { font-size: .75rem; color: var(--app-muted); }
 .submission-bar progress {
@@ -1017,10 +1056,8 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .paper .question :deep(.response-sheet) { color-scheme: light; }
 .submission-progress { flex: 1 1 160px; min-width: 0; }
 .submission-progress strong { font-size: 1.05rem; }
-.submission-bar .save-status { display: flex; align-items: center; gap: 5px; margin-top: 3px; }
+.submission-bar .save-status { display: flex; align-items: center; gap: 4px; }
 .save-status svg { width: 16px; height: 16px; color: #65c9a4; }
-.submission-actions { display: flex; gap: 8px; align-items: stretch; }
-.submission-actions button { min-height: 44px; padding: 9px 16px; }
 .paper .draft-action { border-color: #a78ba4; }
 .question-picker { margin-top: 10px; padding: 12px; border: 1px solid var(--app-border); background: var(--app-panel); border-radius: var(--app-radius); }
 .picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: .875rem; }
@@ -1031,8 +1068,16 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .question-numbers button.answered { background: #d9f3e8; color: #12543c; border-color: #77bda1; }
 .question-numbers button[aria-current] { background: #f9a8d4; color: #40152c; outline: 2px solid #f9a8d4; outline-offset: 2px; }
 .page-summary { margin: 12px 0 8px; }
+.page-summary.question-anchor { height:0; min-height:0; padding:0; margin:8px 0 0; border:0; }
 .page-summary button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
 .page-summary button svg { width: 16px; height: 16px; }
+@media(max-width:660px) {
+    .paper .save-panel { padding:8px 10px; margin-top:7px; }
+    .paper .question-picker { padding:7px 8px; margin-top:7px; }
+    .question-picker .picker-heading { margin:0 2px 3px; }
+    .paper .question-numbers { display:flex; gap:5px; overflow-x:auto; padding:3px 3px 5px; }
+    .question-numbers button { flex:0 0 44px; min-height:44px; }
+}
 .paper .question.answer-workspace { scroll-margin-top: 16px; padding: 0; display: grid; gap: 12px; background: transparent; border: 0; box-shadow: none; --app-text: #172a44; --app-muted: #526479; }
 .answer-workspace .question-prompt { padding: clamp(16px, 2.5vw, 24px); border: 1px solid #c7d4df; border-radius: 12px; background: #fffefa; color: #172a44; box-shadow: 0 2px 6px #183b5910; }
 .paper .question.answer-workspace h3 { color: #244f73; font-size: 1rem; }
@@ -1053,8 +1098,6 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
     .answer-workspace .question-prompt { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow: auto; }
 }
 @media(max-width:640px) {
-    .submission-actions { width: 100%; }
-    .submission-actions button { flex: 1; padding-inline: 10px; }
     .question-numbers { grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); }
     .paper .question.answer-workspace { margin-inline: 0; gap: 8px; }
     .reader-nav { margin: 12px 0; }

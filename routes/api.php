@@ -4,6 +4,7 @@ use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\LessonController;
 use App\Http\Controllers\GradeController;
+use App\Http\Controllers\TutorGroupController;
 use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\LessonAccessController;
 use App\Http\Controllers\ClassroomAccessController;
@@ -29,6 +30,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/updateUserPwd', [UserController::class, 'updateUserPwd']);
 });
 Route::post('/register', [AuthController::class, 'register']);
+Route::get('/student-grades', [GradeController::class, 'classes']);
 Route::post('/login',    [AuthController::class, 'login']);
 
 Route::post('/client-error', function (Request $request) {
@@ -130,97 +132,110 @@ Route::post('/client-error', function (Request $request) {
 
 //User routes
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
-    Route::post('/admin/students/{student}/automatic-test-papers', [\App\Http\Controllers\AutomaticAssessmentController::class, 'enrol'])->whereNumber('student');
-    Route::get('/admin/automatic-test-papers', [\App\Http\Controllers\AutomaticAssessmentController::class, 'index']);
-    Route::put('/admin/automatic-test-papers/{enrolment}', [\App\Http\Controllers\AutomaticAssessmentController::class, 'update'])->whereNumber('enrolment');
-    Route::post('/admin/automatic-test-papers/batches/{batch}/cancel', [\App\Http\Controllers\AutomaticAssessmentController::class, 'cancel'])->whereUuid('batch');
-    Route::post('/admin/automatic-test-papers/{enrolment}/reconcile', [\App\Http\Controllers\AutomaticAssessmentController::class, 'reconcile'])->whereNumber('enrolment')->middleware('throttle:10,1,automatic-test-paper-reconcile:');
-    Route::get('/admin/question-answer-keys', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'index']);
-    Route::get('/admin/question-answer-keys/questions/{question}', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'show'])->where('question', '[a-f0-9]{64}');
-    Route::post('/admin/question-answer-keys/questions/{question}/generate', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'generate'])->where('question', '[a-f0-9]{64}')->middleware('throttle:20,1,answer-key-generate:');
-    Route::post('/admin/question-answer-keys/questions/{question}', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'store'])->where('question', '[a-f0-9]{64}');
-    Route::post('/admin/question-answer-keys/{key}/approve', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'approve'])->whereUuid('key');
-    Route::post('/admin/question-answer-keys/{key}/revoke', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'revoke'])->whereUuid('key');
+    Route::get('/admin/account-roles', [\App\Http\Controllers\AdminAccessController::class, 'index']);
+    Route::put('/admin/account-roles/{account}', [\App\Http\Controllers\AdminAccessController::class, 'update'])->whereNumber('account');
+    Route::get('/admin/tutor-groups', [TutorGroupController::class, 'index'])->middleware('tool:liveClass');
+    Route::post('/admin/tutor-groups', [TutorGroupController::class, 'save'])->middleware('tool:liveClass');
+    Route::put('/admin/tutor-groups/{group}', [TutorGroupController::class, 'save'])->whereNumber('group')->middleware('tool:liveClass');
+    Route::post('/admin/tutor-groups/assign-grade', [TutorGroupController::class, 'assignGrade'])->middleware('tool:liveClass');
+    Route::get('/admin/tutor-groups/{group}/progress', [TutorGroupController::class, 'progress'])->whereNumber('group')->middleware('tool:liveClass');
+    Route::post('/test-papers/presence', [TutorGroupController::class, 'presence']);
+    Route::post('/test-papers/socket', \App\Http\Controllers\ClassroomSocketController::class)
+        ->middleware('throttle:15,1,classroom-socket:');
+    Route::get('/test-papers/classroom/history', [\App\Http\Controllers\ClassroomHelpController::class, 'history']);
+    Route::match(['get', 'post'], '/test-papers/classroom/{type}/{attempt}/{number}', [\App\Http\Controllers\ClassroomHelpController::class, 'question'])
+        ->whereIn('type', ['paper', 'practice'])->whereUuid('attempt')->whereNumber('number');
+    Route::post('/admin/students/{student}/automatic-test-papers', [\App\Http\Controllers\AutomaticAssessmentController::class, 'enrol'])->whereNumber('student')->middleware('tool:testPapers');
+    Route::get('/admin/automatic-test-papers', [\App\Http\Controllers\AutomaticAssessmentController::class, 'index'])->middleware('tool:testPapers');
+    Route::put('/admin/automatic-test-papers/{enrolment}', [\App\Http\Controllers\AutomaticAssessmentController::class, 'update'])->whereNumber('enrolment')->middleware('tool:testPapers');
+    Route::post('/admin/automatic-test-papers/batches/{batch}/cancel', [\App\Http\Controllers\AutomaticAssessmentController::class, 'cancel'])->whereUuid('batch')->middleware('tool:testPapers');
+    Route::post('/admin/automatic-test-papers/{enrolment}/reconcile', [\App\Http\Controllers\AutomaticAssessmentController::class, 'reconcile'])->whereNumber('enrolment')->middleware('throttle:10,1,automatic-test-paper-reconcile:')->middleware('tool:testPapers');
+    Route::get('/admin/question-answer-keys', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'index'])->middleware('tool:answerReview');
+    Route::get('/admin/question-answer-keys/questions/{question}', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'show'])->where('question', '[a-f0-9]{64}')->middleware('tool:answerReview');
+    Route::post('/admin/question-answer-keys/questions/{question}/generate', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'generate'])->where('question', '[a-f0-9]{64}')->middleware('throttle:20,1,answer-key-generate:')->middleware('tool:answerReview');
+    Route::post('/admin/question-answer-keys/questions/{question}', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'store'])->where('question', '[a-f0-9]{64}')->middleware('tool:answerReview');
+    Route::post('/admin/question-answer-keys/{key}/approve', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'approve'])->whereUuid('key')->middleware('tool:answerReview');
+    Route::post('/admin/question-answer-keys/{key}/revoke', [\App\Http\Controllers\QuestionAnswerKeyController::class, 'revoke'])->whereUuid('key')->middleware('tool:answerReview');
     Route::get('/test-papers', [\App\Http\Controllers\TestPaperController::class, 'index']);
     Route::get('/test-papers/attention', [\App\Http\Controllers\TestPaperController::class, 'attention']);
     Route::get('/test-papers/topic-status', [\App\Http\Controllers\AutomaticAssessmentController::class, 'topicStatus']);
-    Route::get('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'adminIndex']);
-    Route::get('/admin/test-papers/timing', [\App\Http\Controllers\TestPaperController::class, 'timing']);
-    Route::post('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'store'])->middleware('throttle:10,1,saved-test-paper-create:');
+    Route::get('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'adminIndex'])->middleware('tool:testPapers');
+    Route::get('/admin/test-papers/timing', [\App\Http\Controllers\TestPaperController::class, 'timing'])->middleware('tool:testPapers');
+    Route::post('/admin/test-papers', [\App\Http\Controllers\TestPaperController::class, 'store'])->middleware('throttle:10,1,saved-test-paper-create:')->middleware('tool:testPapers');
     Route::get('/test-papers/{paper}', [\App\Http\Controllers\TestPaperController::class, 'show'])->whereUuid('paper');
     Route::post('/test-papers/{paper}/start', [\App\Http\Controllers\TestPaperController::class, 'start'])->whereUuid('paper');
     Route::put('/test-papers/{paper}/answers', [\App\Http\Controllers\TestPaperController::class, 'saveAnswers'])->whereUuid('paper');
     Route::post('/test-papers/{paper}/submit', [\App\Http\Controllers\TestPaperController::class, 'submit'])->whereUuid('paper');
-    Route::post('/admin/test-papers/{paper}/cancel', [\App\Http\Controllers\TestPaperController::class, 'cancel'])->whereUuid('paper');
-    Route::post('/admin/test-papers/{paper}/replace', [\App\Http\Controllers\TestPaperController::class, 'replace'])->whereUuid('paper')->middleware('throttle:10,1,saved-test-paper-replace:');
+    Route::post('/admin/test-papers/{paper}/cancel', [\App\Http\Controllers\TestPaperController::class, 'cancel'])->whereUuid('paper')->middleware('tool:testPapers');
+    Route::post('/admin/test-papers/{paper}/replace', [\App\Http\Controllers\TestPaperController::class, 'replace'])->whereUuid('paper')->middleware('throttle:10,1,saved-test-paper-replace:')->middleware('tool:testPapers');
     Route::get('/test-papers/{paper}/diagrams/{hash}', [\App\Http\Controllers\TestPaperController::class, 'diagram'])->whereUuid('paper')->where('hash', '[a-f0-9]{64}');
-    Route::get('/admin/registrations/export', [\App\Http\Controllers\RegistrationManagementController::class, 'export']);
-    Route::post('/admin/registrations/deletion-preview', [\App\Http\Controllers\RegistrationManagementController::class, 'previewDeletion'])->middleware('throttle:20,1,registration-delete-preview:');
-    Route::post('/admin/registrations/deletion-review', [\App\Http\Controllers\RegistrationManagementController::class, 'deletionReview']);
-    Route::delete('/admin/registrations', [\App\Http\Controllers\RegistrationManagementController::class, 'deleteRegistrations'])->middleware('throttle:10,1,registration-delete:');
-    Route::get('/admin/registrations', [\App\Http\Controllers\RegistrationManagementController::class, 'index']);
-    Route::get('/admin/registrations/{id}', [\App\Http\Controllers\RegistrationManagementController::class, 'show'])->whereNumber('id');
-    Route::put('/admin/registrations/{id}', [\App\Http\Controllers\RegistrationManagementController::class, 'update'])->whereNumber('id');
-    Route::post('/admin/registrations/{id}/resend-acknowledgement', [\App\Http\Controllers\RegistrationManagementController::class, 'resendAcknowledgement'])
+    Route::get('/admin/registrations/export', [\App\Http\Controllers\RegistrationManagementController::class, 'export'])->middleware('tool:registrations');
+    Route::post('/admin/registrations/deletion-preview', [\App\Http\Controllers\RegistrationManagementController::class, 'previewDeletion'])->middleware('throttle:20,1,registration-delete-preview:')->middleware('tool:registrations');
+    Route::post('/admin/registrations/deletion-review', [\App\Http\Controllers\RegistrationManagementController::class, 'deletionReview'])->middleware('tool:registrations');
+    Route::delete('/admin/registrations', [\App\Http\Controllers\RegistrationManagementController::class, 'deleteRegistrations'])->middleware('throttle:10,1,registration-delete:')->middleware('tool:registrations');
+    Route::get('/admin/registrations', [\App\Http\Controllers\RegistrationManagementController::class, 'index'])->middleware('tool:registrations');
+    Route::get('/admin/registrations/{id}', [\App\Http\Controllers\RegistrationManagementController::class, 'show'])->whereNumber('id')->middleware('tool:registrations');
+    Route::put('/admin/registrations/{id}', [\App\Http\Controllers\RegistrationManagementController::class, 'update'])->whereNumber('id')->middleware('tool:registrations');
+    Route::post('/admin/registrations/{id}/resend-acknowledgement', [\App\Http\Controllers\RegistrationManagementController::class, 'resendAcknowledgement'])->middleware('tool:registrations')
         ->whereNumber('id')->middleware('throttle:6,1,registration-mail:');
-    Route::get('/getStudents', [UserController::class, 'getStudents']);
-    Route::put('/students/{student}/profile', [UserController::class, 'updateStudentProfile']);
-    Route::post('/students/{student}/reset-password', [UserController::class, 'resetPassword']);
-    Route::get('/students/{student}/learning-activity', [UserController::class, 'learningActivity']);
-    Route::post('/whatsapp/test', [WhatsAppController::class, 'sendTest']);
-    Route::get('/whatsapp/weekly-preview/{student}', [WhatsAppController::class, 'weeklyPreview'])->whereNumber('student');
+    Route::get('/getStudents', [UserController::class, 'getStudents'])->middleware('tool:students');
+    Route::put('/students/{student}/profile', [UserController::class, 'updateStudentProfile'])->middleware('tool:students');
+    Route::post('/students/{student}/reset-password', [UserController::class, 'resetPassword'])->middleware('tool:students');
+    Route::get('/students/{student}/learning-activity', [UserController::class, 'learningActivity'])->middleware('tool:students');
+    Route::post('/whatsapp/test', [WhatsAppController::class, 'sendTest'])->middleware('tool:whatsapp');
+    Route::get('/whatsapp/weekly-preview/{student}', [WhatsAppController::class, 'weeklyPreview'])->whereNumber('student')->middleware('tool:whatsapp');
     Route::get('/student/dashboard', [StudentDashboardController::class, 'show']);
-    Route::get('/admin/test-paper-students', [StudentDashboardController::class, 'assessmentStudents']);
-    Route::get('/admin/test-paper-students/{student}/performance', [StudentDashboardController::class, 'assessmentPerformance'])->whereNumber('student');
+    Route::get('/admin/test-paper-students', [StudentDashboardController::class, 'assessmentStudents'])->middleware('tool:testPapers');
+    Route::get('/admin/test-paper-students/{student}/performance', [StudentDashboardController::class, 'assessmentPerformance'])->whereNumber('student')->middleware('tool:testPapers');
     Route::get('/lesson-progress/{lesson}', [LessonProgressController::class, 'show']);
     Route::put('/lesson-progress/{lesson}/completion', [LessonProgressController::class, 'complete']);
     Route::put('/lesson-progress/{lesson}', [LessonProgressController::class, 'update']);
 });
 
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
-    Route::get('/lessons/all', [LessonController::class, 'all']);
-    Route::post('/admin/lessons/rename-topic', [LessonController::class, 'renameTopic']);
-    Route::post('/admin/lessons/move-topic', [LessonController::class, 'moveTopic']);
-    Route::post('/admin/lessons/copy-topic', [LessonController::class, 'copyTopic']);
-    Route::post('/admin/lessons/copy-grade-topics', [LessonController::class, 'copyGradeTopics']);
-    Route::post('/admin/lessons/delete-topic', [LessonController::class, 'deleteTopic']);
-    Route::post('/admin/lessons/{lesson}/pdf', [LessonController::class, 'uploadPdf']);
-    Route::get('/admin/lessons/{lesson}/question-bank', [\App\Http\Controllers\LessonQuestionBankController::class, 'show']);
-    Route::get('/admin/generation-report/lessons', [\App\Http\Controllers\TopicPracticeController::class, 'lessons']);
-    Route::match(['get','post'], '/admin/generation-report/{pool}', [\App\Http\Controllers\TopicPracticeController::class, 'review'])->where('pool', '[a-f0-9]{64}');
+    Route::get('/lessons/all', [LessonController::class, 'all'])->middleware('tool:lessons');
+    Route::post('/admin/lessons/rename-topic', [LessonController::class, 'renameTopic'])->middleware('tool:lessons');
+    Route::post('/admin/lessons/move-topic', [LessonController::class, 'moveTopic'])->middleware('tool:lessons');
+    Route::post('/admin/lessons/copy-topic', [LessonController::class, 'copyTopic'])->middleware('tool:lessons');
+    Route::post('/admin/lessons/copy-grade-topics', [LessonController::class, 'copyGradeTopics'])->middleware('tool:lessons');
+    Route::post('/admin/lessons/delete-topic', [LessonController::class, 'deleteTopic'])->middleware('tool:lessons');
+    Route::post('/admin/lessons/{lesson}/pdf', [LessonController::class, 'uploadPdf'])->middleware('tool:lessons');
+    Route::get('/admin/lessons/{lesson}/question-bank', [\App\Http\Controllers\LessonQuestionBankController::class, 'show'])->middleware('tool:lessons,questionReview');
+    Route::get('/admin/generation-report/lessons', [\App\Http\Controllers\TopicPracticeController::class, 'lessons'])->middleware('tool:generation,questionReview,answerReview');
+    Route::match(['get','post'], '/admin/generation-report/{pool}', [\App\Http\Controllers\TopicPracticeController::class, 'review'])->where('pool', '[a-f0-9]{64}')->middleware('tool:generation');
     Route::get('/test-papers/practice/topics', [\App\Http\Controllers\TopicPracticeController::class, 'topics']);
     Route::post('/test-papers/practice/{pool}/start', [\App\Http\Controllers\TopicPracticeController::class, 'start'])->where('pool', '[a-f0-9]{64}');
     Route::put('/test-papers/practice/{id}', [\App\Http\Controllers\TopicPracticeController::class, 'save'])->whereUuid('id');
-    Route::get('/admin/generation-report', \App\Http\Controllers\GenerationReportController::class);
-    Route::get('/admin/question-reviews', [\App\Http\Controllers\QuestionReviewController::class, 'index']);
-    Route::get('/admin/question-reviews/counts', [\App\Http\Controllers\QuestionReviewController::class, 'counts']);
-    Route::get('/admin/question-corrections', [\App\Http\Controllers\QuestionCorrectionController::class, 'index']);
-    Route::post('/admin/question-reviews/{id}/flag', [\App\Http\Controllers\QuestionCorrectionController::class, 'flag']);
-    Route::put('/admin/question-corrections/{id}', [\App\Http\Controllers\QuestionCorrectionController::class, 'correct']);
-    Route::post('/admin/question-corrections/lesson-sources/{source}', [\App\Http\Controllers\QuestionCorrectionController::class, 'createFromLessonSource'])->whereNumber('source');
-    Route::get('/admin/question-reviews/pdfs', [\App\Http\Controllers\QuestionReviewController::class, 'pdfs']);
-    Route::get('/admin/question-reviews/pdfs/{source}', [\App\Http\Controllers\QuestionReviewController::class, 'pdf'])->whereNumber('source');
-    Route::post('/admin/question-reviews/pdfs/{source}/approve', [\App\Http\Controllers\QuestionReviewController::class, 'approvePdf'])->whereNumber('source');
-    Route::post('/admin/question-reviews/issues/{id}/retry', [\App\Http\Controllers\QuestionReviewController::class, 'retryIssue']);
-    Route::post('/admin/question-reviews/issues/{id}/draft', [\App\Http\Controllers\QuestionReviewController::class, 'draftIssue']);
-    Route::get('/admin/question-reviews/{id}/diagrams/{index}', [\App\Http\Controllers\QuestionReviewController::class, 'diagram']);
-    Route::put('/admin/question-reviews/{id}', [\App\Http\Controllers\QuestionReviewController::class, 'decide']);
-    Route::delete('/admin/lessons/{lesson}/pdf/{type}', [LessonController::class, 'removePdf']);
+    Route::get('/admin/generation-report', \App\Http\Controllers\GenerationReportController::class)->middleware('tool:generation');
+    Route::get('/admin/question-reviews', [\App\Http\Controllers\QuestionReviewController::class, 'index'])->middleware('tool:questionReview,answerReview');
+    Route::get('/admin/question-reviews/counts', [\App\Http\Controllers\QuestionReviewController::class, 'counts'])->middleware('tool:questionReview,answerReview');
+    Route::get('/admin/question-corrections', [\App\Http\Controllers\QuestionCorrectionController::class, 'index'])->middleware('tool:questionReview,answerReview');
+    Route::post('/admin/question-reviews/{id}/flag', [\App\Http\Controllers\QuestionCorrectionController::class, 'flag'])->middleware('tool:questionReview');
+    Route::put('/admin/question-corrections/{id}', [\App\Http\Controllers\QuestionCorrectionController::class, 'correct'])->middleware('tool:questionReview');
+    Route::post('/admin/question-corrections/lesson-sources/{source}', [\App\Http\Controllers\QuestionCorrectionController::class, 'createFromLessonSource'])->whereNumber('source')->middleware('tool:questionReview');
+    Route::get('/admin/question-reviews/pdfs', [\App\Http\Controllers\QuestionReviewController::class, 'pdfs'])->middleware('tool:questionReview,answerReview');
+    Route::get('/admin/question-reviews/pdfs/{source}', [\App\Http\Controllers\QuestionReviewController::class, 'pdf'])->whereNumber('source')->middleware('tool:questionReview,answerReview');
+    Route::post('/admin/question-reviews/pdfs/{source}/approve', [\App\Http\Controllers\QuestionReviewController::class, 'approvePdf'])->whereNumber('source')->middleware('tool:questionReview');
+    Route::post('/admin/question-reviews/issues/{id}/retry', [\App\Http\Controllers\QuestionReviewController::class, 'retryIssue'])->middleware('tool:questionReview');
+    Route::post('/admin/question-reviews/issues/{id}/draft', [\App\Http\Controllers\QuestionReviewController::class, 'draftIssue'])->middleware('tool:questionReview');
+    Route::get('/admin/question-reviews/{id}/diagrams/{index}', [\App\Http\Controllers\QuestionReviewController::class, 'diagram'])->middleware('tool:questionReview,answerReview');
+    Route::put('/admin/question-reviews/{id}', [\App\Http\Controllers\QuestionReviewController::class, 'decide'])->middleware('tool:questionReview');
+    Route::delete('/admin/lessons/{lesson}/pdf/{type}', [LessonController::class, 'removePdf'])->middleware('tool:lessons');
     Route::get('/lessons/{lesson}/pdf/{type}', [LessonController::class, 'viewPdf']);
     Route::put('/lessons/{lesson}/pdf/{type}/activity', [LessonController::class, 'recordPdfActivity']);
-    Route::apiResource('admin/lessons', LessonController::class);
+    Route::apiResource('admin/lessons', LessonController::class)->middleware('tool:lessons');
 });
 
 //Grade routes
 Route::get('/grades', [GradeController::class, 'get']);
-Route::post('/addGrade', [GradeController::class, 'add']);
+Route::post('/addGrade', [GradeController::class, 'add'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:lessons']);
 
 //Subject routes
 Route::get('/subjects', [SubjectController::class, 'get']);
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
-    Route::post('/addSubject', [SubjectController::class, 'add']);
-    Route::put('/subjects/{subject}', [SubjectController::class, 'update']);
-    Route::delete('/subjects/{subject}', [SubjectController::class, 'destroy']);
+    Route::post('/addSubject', [SubjectController::class, 'add'])->middleware('tool:lessons');
+    Route::put('/subjects/{subject}', [SubjectController::class, 'update'])->middleware('tool:lessons');
+    Route::delete('/subjects/{subject}', [SubjectController::class, 'destroy'])->middleware('tool:lessons');
 });
 
 //Lesson routes
@@ -232,53 +247,53 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->delete('/myCou
 //LessonAccess routes
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
     Route::post('/lesson-access/request', [LessonAccessController::class, 'request']);
-    Route::post('/lesson-access/accept', [LessonAccessController::class, 'accept']);
-    Route::post('/lesson-access/refuse', [LessonAccessController::class, 'refuse']);
-    Route::patch('/lesson-access/{access}/source', [LessonAccessController::class, 'move'])->whereNumber('access');
-    Route::delete('/lesson-access/{id}', [LessonAccessController::class, 'destroy']);
-    Route::get('/lesson-access/list_request', [LessonAccessController::class, 'listRequests']);
-    Route::get('/lesson-access/store-history', [\App\Http\Controllers\StoreAccessHistoryController::class, 'index']);
+    Route::post('/lesson-access/accept', [LessonAccessController::class, 'accept'])->middleware('tool:students,access');
+    Route::post('/lesson-access/refuse', [LessonAccessController::class, 'refuse'])->middleware('tool:access');
+    Route::patch('/lesson-access/{access}/source', [LessonAccessController::class, 'move'])->whereNumber('access')->middleware('tool:students,access');
+    Route::delete('/lesson-access/{id}', [LessonAccessController::class, 'destroy'])->middleware('tool:students,access');
+    Route::get('/lesson-access/list_request', [LessonAccessController::class, 'listRequests'])->middleware('tool:access');
+    Route::get('/lesson-access/store-history', [\App\Http\Controllers\StoreAccessHistoryController::class, 'index'])->middleware('tool:access');
     Route::get('/classroom-access/catalog', [ClassroomAccessController::class, 'catalog']);
     Route::post('/classroom-access/request', [ClassroomAccessController::class, 'store']);
-    Route::get('/classroom-access/courses', [ClassroomAccessController::class, 'courses']);
-    Route::get('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'topics'])
+    Route::get('/classroom-access/courses', [ClassroomAccessController::class, 'courses'])->middleware('tool:access');
+    Route::get('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'topics'])->middleware('tool:access')
         ->whereNumber(['grade', 'subject']);
-    Route::post('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'release'])
+    Route::post('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'release'])->middleware('tool:access')
         ->whereNumber(['grade', 'subject']);
-    Route::put('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'updateVisibility'])
+    Route::put('/classroom-access/courses/{grade}/{subject}/topics', [ClassroomAccessController::class, 'updateVisibility'])->middleware('tool:access')
         ->whereNumber(['grade', 'subject']);
-    Route::post('/lesson-access/accept-multiple', [LessonAccessController::class, 'acceptMultiple']);
-    Route::post('/lesson-access/refuse-multiple', [LessonAccessController::class, 'refuseMultiple']);
+    Route::post('/lesson-access/accept-multiple', [LessonAccessController::class, 'acceptMultiple'])->middleware('tool:access');
+    Route::post('/lesson-access/refuse-multiple', [LessonAccessController::class, 'refuseMultiple'])->middleware('tool:access');
     // Route::get('/lesson-access/count', [LessonAccessController::class, 'count']);
 });
 
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
     Route::post('/package-access/request', [PackageAccessController::class, 'store']);
-    Route::get('/package-access/requests', [PackageAccessController::class, 'index']);
-    Route::put('/package-access/requests/{packageRequest}', [PackageAccessController::class, 'decide']);
-    Route::patch('/package-access/requests/{packageRequest}/source', [PackageAccessController::class, 'move'])->whereNumber('packageRequest');
+    Route::get('/package-access/requests', [PackageAccessController::class, 'index'])->middleware('tool:access');
+    Route::put('/package-access/requests/{packageRequest}', [PackageAccessController::class, 'decide'])->middleware('tool:access');
+    Route::patch('/package-access/requests/{packageRequest}/source', [PackageAccessController::class, 'move'])->whereNumber('packageRequest')->middleware('tool:students,access');
 });
 
 //Package routes
 Route::get('/packages', [PackageController::class, 'index']);
-Route::post('/packages/store', [PackageController::class, 'store']);
-Route::put('/packages/update/{id}', [PackageController::class, 'update']);
-Route::delete('/packages/delete/{id}', [PackageController::class, 'destroy']);
-Route::get('/packages/admin', [PackageController::class, 'adminIndex']);
+Route::post('/packages/store', [PackageController::class, 'store'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:packageList']);
+Route::put('/packages/update/{id}', [PackageController::class, 'update'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:packageList']);
+Route::delete('/packages/delete/{id}', [PackageController::class, 'destroy'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:packageList']);
+Route::get('/packages/admin', [PackageController::class, 'adminIndex'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:packageList']);
 
 //Homepage image routes
 Route::get('/homepage-images', [HomeImageController::class, 'index']);
-Route::post('/homepage-images', [HomeImageController::class, 'store']);
-Route::put('/homepage-images/{filename}', [HomeImageController::class, 'update']);
-Route::delete('/homepage-images/{filename}', [HomeImageController::class, 'destroy']);
+Route::post('/homepage-images', [HomeImageController::class, 'store'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
+Route::put('/homepage-images/{filename}', [HomeImageController::class, 'update'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
+Route::delete('/homepage-images/{filename}', [HomeImageController::class, 'destroy'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
 
 
 Route::get('/announcement', [AnnouncementController::class, 'show']);
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {
-    Route::get('/admin/announcement', [AnnouncementController::class, 'edit']);
-    Route::post('/announcement/save', [AnnouncementController::class, 'save']);
+    Route::get('/admin/announcement', [AnnouncementController::class, 'edit'])->middleware('tool:announcement');
+    Route::post('/announcement/save', [AnnouncementController::class, 'save'])->middleware('tool:announcement');
 });
 
 // Homepage content
 Route::get('/homepage-content', [HomepageContentController::class, 'show']);
-Route::post('/homepage-content/save', [HomepageContentController::class, 'save']);
+Route::post('/homepage-content/save', [HomepageContentController::class, 'save'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:footerContent,demoVideos']);

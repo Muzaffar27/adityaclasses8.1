@@ -166,7 +166,7 @@ async function save() {
     saving.value = true;
 
     try {
-        await api.post("/homepage-content/save", content.value);
+        await api.post("/homepage-content/save", { footer: content.value.footer });
         await showAlert({ title: "Saved", message: "Footer content saved successfully." });
     } catch (error) {
         console.error("Failed to save footer content:", error);

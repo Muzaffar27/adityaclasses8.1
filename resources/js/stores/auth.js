@@ -12,11 +12,27 @@ export const useAuthStore = defineStore("auth", () => {
     const isStudent = computed(() => user.value?.role === "student");
     const isTutor = computed(() => user.value?.role === "tutor");
     const isAdmin = computed(() => user.value?.role === "admin");
+    function canUseTool(key) {
+        if (isAdmin.value) return true;
+        if (!isTutor.value || ['adminPanel', 'liveMonitor'].includes(key)) return false;
+        return user.value.tutor_tools == null || user.value.tutor_tools.includes(key);
+    }
     const requiresNameConfirmation = computed(() => user.value?.requires_name_confirmation
         ?? (Object.hasOwn(user.value ?? {}, "first_name") && (!user.value.first_name || !user.value.last_name)));
 
     // ── Actions ───────────────────────────────────────────────────────────────
-    async function fetchUser() {
+    let fetching;
+    function fetchUser() {
+        // App bootstrap and the initial navigation guard can request the same profile together.
+        const token = localStorage.getItem("auth_token");
+        if (fetching?.token === token) return fetching.promise;
+        const promise = loadUser().finally(() => {
+            if (fetching?.promise === promise) fetching = null;
+        });
+        fetching = {token, promise};
+        return promise;
+    }
+    async function loadUser() {
         const token = localStorage.getItem("auth_token");
 
         if (!token) {
@@ -27,6 +43,7 @@ export const useAuthStore = defineStore("auth", () => {
 
         try {
             const { data } = await api.get("/me");
+            if (token !== localStorage.getItem("auth_token")) return;
             user.value = data.user;
         } catch (err) {
             const status = err.response?.status;
@@ -83,6 +100,7 @@ export const useAuthStore = defineStore("auth", () => {
         isStudent,
         isTutor,
         isAdmin,
+        canUseTool,
         requiresNameConfirmation,
         fetchUser,
         register,

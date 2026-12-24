@@ -235,7 +235,7 @@ async function save() {
     saving.value = true;
 
     try {
-        await api.post("/homepage-content/save", content.value);
+        await api.post("/homepage-content/save", { demo: content.value.demo });
         await showAlert({ title: "Saved", message: "Demo videos saved successfully." });
     } catch (error) {
         console.error("Failed to save demo content:", error);

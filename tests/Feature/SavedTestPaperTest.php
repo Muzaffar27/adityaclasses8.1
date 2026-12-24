@@ -46,6 +46,7 @@ class SavedTestPaperTest extends TestCase
         $this->other = User::factory()->create(['role' => 'student']);
         $this->tutor = User::factory()->create(['role' => 'tutor']);
         $grade = Grade::create(['name' => 'Grade 8'])->id;
+        $this->student->studentProfile()->create(['grade_id' => $grade]);
         $subject = Subject::create(['name' => 'Mathematics'])->id;
         LessonAccess::create(['user_id' => $this->student->id, 'grade_id' => $grade, 'subject_id' => $subject, 'status' => 'accepted']);
         $this->input = ['student_id' => $this->student->id, 'grade_id' => $grade, 'subject_id' => $subject,
@@ -91,6 +92,149 @@ class SavedTestPaperTest extends TestCase
         return array_map(fn ($number) => $byNumber[$number] ?? [
             'number' => $number, 'answer' => '1', 'working' => '',
         ], range(1, 15));
+    }
+
+    public function test_live_groups_require_grades_and_isolate_rosters_and_progress(): void
+    {
+        (require database_path('migrations/2026_12_23_000001_create_tutor_groups.php'))->up();
+        (require database_path('migrations/2026_12_23_000002_create_classroom_help.php'))->up();
+        $id = $this->issue();
+        $url = '/api/admin/tutor-groups';
+        $ping = '/api/test-papers/presence';
+        $group = ['name' => 'Wednesday', 'student_ids' => [$this->student->id]];
+        $this->student->studentProfile()->update(['grade_id' => null]);
+        Sanctum::actingAs($this->student->fresh());
+        $this->postJson("/api/test-papers/$id/start")->assertUnprocessable();
+        $this->getJson($url)->assertForbidden();
+        $this->postJson($url, $group)->assertForbidden();
+        $this->postJson("$url/assign-grade", ['grade_id' => $this->input['grade_id']] + $group)->assertForbidden();
+        Sanctum::actingAs($this->tutor);
+        $this->postJson($url, $group)->assertUnprocessable();
+        $grade = ['grade_id' => $this->input['grade_id'], 'student_ids' => [$this->student->id, $this->other->id]];
+        $this->postJson("$url/assign-grade", $grade)->assertNoContent();
+        $this->postJson("$url/assign-grade", $grade)->assertUnprocessable();
+        $key = $this->postJson($url, $group)->assertOk()->json('id');
+        $progress = "$url/$key/progress";
+        $this->putJson("$url/$key", ['student_ids' => [$this->tutor->id]] + $group)->assertUnprocessable();
+        $this->putJson("$url/$key", ['student_ids' => $grade['student_ids']] + $group)->assertOk();
+        $this->getJson($progress)->assertOk()->assertJsonCount(2, 'students');
+        $this->putJson("$url/$key", $group)->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('groups.0.student_ids', $group['student_ids']);
+        Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
+        $this->getJson($progress)->assertNotFound();
+        $this->putJson("$url/$key", $group)->assertNotFound();
+        Sanctum::actingAs($this->student->fresh());
+        $this->getJson($progress)->assertForbidden();
+        $data = ['type' => 'paper', 'id' => $id, 'question' => 2];
+        $this->postJson($ping, $data)->assertNotFound();
+        $questions = $this->postJson("/api/test-papers/$id/start")->assertOk()->json('questions');
+        $this->postJson($ping, ['question' => 16] + $data)->assertUnprocessable();
+        Sanctum::actingAs($this->tutor);
+        $this->putJson("$url/$key", ['student_ids' => $grade['student_ids']] + $group)->assertOk();
+        $this->postJson($ping, $data)->assertForbidden();
+        Sanctum::actingAs($this->other);
+        $this->postJson($ping, $data)->assertNotFound();
+        Sanctum::actingAs($this->tutor);
+        $this->putJson("$url/$key", $group)->assertOk();
+        $this->student->studentProfile()->update(['grade_id' => null]);
+        Sanctum::actingAs($this->student->fresh());
+        $this->postJson("/api/test-papers/$id/start")->assertOk()->assertJsonPath('status', 'started');
+        $this->student->studentProfile()->update(['grade_id' => $this->input['grade_id']]);
+        $this->postJson($ping, $data)->assertNoContent();
+        $this->putJson("/api/test-papers/$id/answers", ['revision' => 0, 'answers' => [
+            ['number' => $questions[0]['number'], 'answer' => '765432', 'working' => 'private working'],
+            ['number' => $questions[1]['number'], 'answer' => '', 'working' => 'draft'],
+        ]])->assertOk();
+        Sanctum::actingAs($this->tutor);
+        $response = $this->getJson($progress)->assertOk()->assertJsonCount(1, 'students')
+            ->assertJsonPath('students.0.test.status', 'live')->assertJsonPath('students.0.test.question', 2)
+            ->assertJsonPath('students.0.test.completed.0', true)->assertJsonPath('students.0.test.completed.1', false)
+            ->assertDontSee('765432')->assertDontSee('private working');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('Question '.$response->json('students.0.test.topic').' ', $questions[1]['content']['text']);
+        $this->travel(40)->seconds();
+        $this->getJson($progress)->assertJsonPath('students.0.test.status', 'away');
+        Sanctum::actingAs($this->student->fresh());
+        $this->putJson("/api/test-papers/$id/answers", ['revision' => 1, 'answers' => $this->completeAnswers([])])->assertOk();
+        $this->postJson("/api/test-papers/$id/submit", ['revision' => 2])->assertOk();
+        Sanctum::actingAs($this->tutor);
+        $this->getJson($progress)->assertJsonPath('students.0.test.status', 'submitted');
+        $this->travel(5)->hours();
+        $this->getJson($progress)->assertJsonPath('students.0.test', null);
+    }
+
+    public function test_classroom_help_times_visits_and_keeps_collaboration_separate_from_answers(): void
+    {
+        (require database_path('migrations/2026_12_23_000001_create_tutor_groups.php'))->up();
+        (require database_path('migrations/2026_12_23_000002_create_classroom_help.php'))->up();
+        $id = $this->issue();
+        $url = '/api/admin/tutor-groups';
+        $group = $this->postJson($url, ['name' => 'Demo', 'student_ids' => [$this->student->id]])->assertOk()->json('id');
+        $path = "/api/test-papers/classroom/paper/$id/1";
+        $staff = "$path?group=$group";
+        Sanctum::actingAs($this->student);
+        $number = $this->postJson("/api/test-papers/$id/start")->assertOk()->json('questions.0.number');
+        $ping = fn ($n, $pause = false) => $this->postJson('/api/test-papers/presence', [
+            'type' => 'paper', 'id' => $id, 'question' => $n, 'paused' => $pause, 'classroom' => true,
+        ])->assertOk();
+        $ping(1);
+        $this->travel(8)->seconds();
+        $ping(2);
+        $this->travel(4)->seconds();
+        $ping(1);
+        $this->travel(3)->seconds();
+        $ping(1, true);
+        $this->travel(60)->seconds();
+        $ping(1);
+        $this->putJson("/api/test-papers/$id/answers", ['revision' => 0, 'answers' => [
+            ['number' => $number, 'answer' => '7', 'working' => 'private draft'],
+        ]])->assertOk();
+        $this->postJson($path, ['action' => 'raise'])->assertOk();
+        $ping(1)->assertJsonPath('items.0.requested', true);
+        $this->postJson($staff, ['action' => 'invite'])->assertForbidden();
+        Sanctum::actingAs($this->other);
+        $this->getJson($path)->assertNotFound();
+        Sanctum::actingAs(User::factory()->create(['role'=>'tutor']));
+        $this->getJson($staff)->assertNotFound();
+        Sanctum::actingAs($this->tutor);
+        $this->getJson("$url/$group/progress")->assertOk()->assertJsonPath('students.0.test.activity.1.seconds', 11)
+            ->assertJsonPath('students.0.test.activity.2.seconds', 4)->assertJsonPath('students.0.test.activity.1.waiting', 0);
+        $hash = $this->getJson($staff)->assertOk()->assertJsonPath('draft.working','private draft')
+            ->assertJsonPath('visits', 3)->assertDontSee('marking_snapshot')->json('draft_hash');
+        $stroke = ['points' => [[10,10],[20,20]], 'page' => 0, 'color'=>'red'];
+        $send = ['action'=>'invite', 'draft_hash'=>$hash, 'note'=>'Subtract first', 'ink'=>[$stroke]];
+        $this->postJson($staff, ['draft_hash'=>'stale'] + $send)->assertConflict();
+        $board = $this->postJson($staff, $send)->assertOk()->assertJsonPath('requested',false)->json('board.id');
+        $draw = ['action'=>'draw', 'ink'=>[$stroke], 'board'=>$board, 'revision'=>0];
+        $this->postJson($staff, $draw)->assertConflict();
+        Sanctum::actingAs($this->student);
+        $this->postJson($path, ['action'=>'join', 'board'=>$board])->assertOk()->assertJsonPath('board.state','joined');
+        $this->postJson($path, $draw)->assertUnprocessable();
+        $this->postJson($path, ['ink'=>[['color'=>'blue'] + $stroke]] + $draw)->assertOk();
+        Sanctum::actingAs($this->tutor);
+        $this->postJson($staff, $draw)->assertOk()->assertJsonPath('board.student_ink.0.color','blue');
+        $this->postJson($staff, $draw)->assertConflict();
+        $this->postJson($staff, ['action'=>'end','board'=>$board])->assertOk()->assertJsonPath('board.state','saved');
+        $this->postJson($staff, ['action'=>'send'] + $send)->assertOk()->assertJsonCount(2,'boards');
+        $invitation = $this->postJson($staff, ['action'=>'invite', 'ink'=>[], 'note'=>'', 'draft_hash'=>'previous-save'])
+            ->assertOk()->assertJsonPath('board.snapshot.working', 'private draft')->json('board.id');
+        $this->getJson("$url/$group/progress")->assertJsonPath('students.0.test.board.state', 'invited');
+        Sanctum::actingAs($this->student);
+        $ping(2)->assertJsonPath('items.2.id', $invitation)->assertJsonPath('items.2.number', 1);
+        $this->postJson($path, ['action'=>'join','board'=>$invitation])->assertOk()->assertJsonPath('board.state','joined');
+        $this->postJson($path, ['action'=>'join','board'=>$invitation])->assertOk()->assertJsonPath('board.state','joined');
+        Sanctum::actingAs($this->tutor);
+        $this->getJson("$url/$group/progress")->assertJsonPath('students.0.test.board.state', 'joined')
+            ->assertJsonPath('students.0.test.board.number', 1)->assertJsonPath('students.0.test.question', 2);
+        Sanctum::actingAs($this->student);
+        $this->postJson($path, ['action'=>'end','board'=>$invitation])->assertOk();
+        Sanctum::actingAs($this->tutor);
+        $this->putJson("$url/$group", ['name'=>'Demo','student_ids'=>[]])->assertOk();
+        $this->getJson($staff)->assertNotFound();
+        Sanctum::actingAs($this->student);
+        $this->getJson('/api/test-papers/classroom/history')->assertJsonCount(3,'items');
+        $this->getJson("$path?view=$board")->assertJsonPath('board.snapshot.working','private draft')
+            ->assertJsonPath('draft.answer','7')->assertJsonPath('draft.working_ink',null);
     }
 
     public function test_attention_is_private_owned_and_tracks_start_and_submission(): void

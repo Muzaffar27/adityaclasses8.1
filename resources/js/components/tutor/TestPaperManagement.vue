@@ -7,10 +7,12 @@
         <div class="workspace">
             <aside class="directory" aria-label="Find an account">
                 <div class="directory-heading"><h2>Accounts</h2><button v-if="ownAccount" class="self-button" type="button" @click="selectStudent(ownAccount)">My account</button></div>
-                <label class="search"><MagnifyingGlassIcon /><input v-model.trim="search" type="search" placeholder="Search name or email" aria-label="Search accounts" /></label>
-                <select v-model="grade" aria-label="Filter by grade"><option value="">All grades</option><option v-for="item in grades" :key="item">{{ item }}</option></select>
-                <select v-model="subject" aria-label="Filter by subject"><option value="">All subjects</option><option v-for="item in subjects" :key="item">{{ item }}</option></select>
-                <select v-model="topic" aria-label="Filter by topic"><option value="">All topics</option><option v-for="item in topics" :key="item">{{ item }}</option></select>
+                <div class="account-filters">
+                    <label class="search"><MagnifyingGlassIcon /><input v-model.trim="search" type="search" placeholder="Search name or email" aria-label="Search accounts" /></label>
+                    <select v-if="showGradeFilter" v-model="grade" aria-label="Filter by grade"><option value="">All grades</option><option v-for="item in grades" :key="item">{{ item }}</option></select>
+                    <select v-model="subject" aria-label="Filter by subject"><option value="">All subjects</option><option v-for="item in subjects" :key="item">{{ item }}</option></select>
+                    <select v-model="topic" aria-label="Filter by topic"><option value="">All topics</option><option v-for="item in topics" :key="item">{{ item }}</option></select>
+                </div>
                 <p v-if="loading" role="status" class="muted">Loading accounts…</p>
                 <p v-else-if="directoryError" role="alert" class="muted">Could not load accounts. <button @click="loadStudents">Retry</button></p>
                 <template v-else>
@@ -33,22 +35,25 @@
                     <header class="student-heading">
                         <span class="avatar large">{{ initials(selected.name) }}</span>
                         <div class="student-copy"><h2>{{ selected.name }}</h2><p>{{ accountLabel(selected) }} · {{ selected.email }}</p></div>
+                        <button type="button" class="statistics-button" :aria-expanded="statisticsOpen" aria-controls="account-statistics" @click="statisticsOpen = !statisticsOpen"><ChartBarIcon />{{ statisticsOpen ? 'Hide statistics' : 'View statistics' }}</button>
                         <router-link class="manage-button" :to="{ name: 'testPapers', query: { student: selected.id } }">Manage papers <ArrowRightIcon /></router-link>
                     </header>
-                    <p v-if="performanceLoading" class="placeholder" role="status">Loading performance…</p>
-                    <p v-else-if="performanceError" class="placeholder" role="alert">Could not load performance. <button @click="loadPerformance">Retry</button></p>
-                    <template v-else-if="performance">
-                        <div class="metrics">
-                            <article><span class="metric-icon blue"><ClipboardDocumentCheckIcon /></span><div><small>Submitted papers</small><strong>{{ performance.submitted }}</strong></div></article>
-                            <article><span class="metric-icon green"><ChartBarIcon /></span><div><small>Average marked paper score</small><strong>{{ performance.average_score == null ? '—' : `${performance.average_score}%` }}</strong></div></article>
-                            <article><span class="metric-icon purple"><AcademicCapIcon /></span><div><small>Marked topics</small><strong>{{ topicCount }}</strong></div></article>
-                        </div>
-                        <DashboardPerformance :key="`${selected.id}:${grade}:${subject}:${topic}`" :courses="performance.courses" :topic-only="Boolean(topic)">
-                            <template #empty><p class="muted empty-results">Subject grades and topic history will appear when these papers are marked.</p></template>
-                        </DashboardPerformance>
-                    </template>
+                    <div v-if="statisticsOpen" id="account-statistics" class="details">
+                        <p v-if="performanceLoading" class="placeholder" role="status">Loading performance…</p>
+                        <p v-else-if="performanceError" class="placeholder" role="alert">Could not load performance. <button @click="loadPerformance">Retry</button></p>
+                        <template v-else-if="performance">
+                            <div class="metrics">
+                                <article><span class="metric-icon blue"><ClipboardDocumentCheckIcon /></span><div><small>Submitted papers</small><strong>{{ performance.submitted }}</strong></div></article>
+                                <article><span class="metric-icon green"><ChartBarIcon /></span><div><small>Average marked paper score</small><strong>{{ performance.average_score == null ? '—' : `${performance.average_score}%` }}</strong></div></article>
+                                <article><span class="metric-icon purple"><AcademicCapIcon /></span><div><small>Marked topics</small><strong>{{ topicCount }}</strong></div></article>
+                            </div>
+                            <DashboardPerformance :key="`${selected.id}:${grade}:${subject}:${topic}`" :courses="performance.courses" :topic-only="Boolean(topic)">
+                                <template #empty><p class="muted empty-results">Subject grades and topic history will appear when these papers are marked.</p></template>
+                            </DashboardPerformance>
+                        </template>
+                    </div>
                 </template>
-                <div v-else class="placeholder welcome"><ChartBarIcon /><h2>Select an account</h2><p>View subject grades, topic comparisons and test history.</p></div>
+                <p v-else class="muted">Select an account to manage papers or view statistics.</p>
             </div>
         </div>
     </section>
@@ -64,6 +69,8 @@ import { useAuthStore } from '../../stores/auth';
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore();
 const students = ref([]), search = ref(''), grade = ref(''), subject = ref(''), topic = ref(''), page = ref(1);
+const showGradeFilter = false;
+const statisticsOpen = ref(false);
 const loading = ref(false), directoryError = ref(false), performanceLoading = ref(false), performanceError = ref(false), performance = ref(null);
 const ownAccount = computed(() => students.value.find(student => student.id === auth.user?.id));
 const selected = computed(() => students.value.find(student => String(student.id) === route.query.student));
@@ -91,7 +98,8 @@ watch(grade, () => { if (!subjects.value.includes(subject.value)) subject.value 
 watch([grade, subject], () => { if (!topics.value.includes(topic.value)) topic.value = ''; });
 watch([search, grade, subject, topic], () => { page.value = 1; });
 watch(pages, count => { page.value = Math.min(page.value, count); });
-watch([selected, grade, subject, topic], loadPerformance);
+watch(() => selected.value?.id, () => { statisticsOpen.value = false; });
+watch([selected, statisticsOpen, grade, subject, topic], loadPerformance);
 function selectStudent(student) {
     router.replace({ query: { tool: 'testPapers', student: String(student.id) } });
 }
@@ -110,8 +118,8 @@ async function loadPerformance() {
     const serial = ++requestSerial;
     performance.value = null;
     performanceError.value = false;
-    performanceLoading.value = Boolean(selected.value);
-    if (!selected.value) return;
+    performanceLoading.value = Boolean(selected.value && statisticsOpen.value);
+    if (!performanceLoading.value) return;
     try {
         const { data } = await api.get(`/admin/test-paper-students/${selected.value.id}/performance`, { params: { grade: grade.value || undefined, subject: subject.value || undefined, topic: topic.value || undefined } });
         if (serial === requestSerial) performance.value = data;
@@ -132,6 +140,7 @@ onBeforeUnmount(() => { requestSerial++; });
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
 .directory, .student-heading, .placeholder, .metrics article { border: 1px solid var(--app-border); background: var(--app-glass); border-radius: var(--app-radius); padding: 14px; min-width: 0; }
 .directory { display: grid; gap: 10px; }
+.account-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; }
 .directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .self-button { border: 1px solid #818cf84d; border-radius: 8px; padding: 7px 9px; color: #c7d2fe; background: #818cf81a; cursor: pointer; font-size: .78rem; min-height: 36px; }
 h2 { font-size: 1rem; font-weight: 700; margin: 0; }
@@ -143,7 +152,7 @@ h2 { font-size: 1rem; font-weight: 700; margin: 0; }
 select { border: 1px solid var(--app-border); border-radius: 10px; padding: 0 8px; }
 .muted { color: var(--app-muted); font-size: .8rem; }
 .count { margin: 0; }
-.student-list { display: grid; gap: 5px; }
+.student-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 5px; }
 .student-row { display: flex; align-items: center; text-align: left; gap: 9px; width: 100%; padding: 8px; border: 1px solid transparent; background: transparent; color: var(--app-text); cursor: pointer; border-radius: 10px; min-width: 0; min-height: 54px; }
 .student-row:hover, .student-row.selected { background: #818cf81a; border-color: #818cf84d; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; font-size: .72rem; font-weight: 700; }
@@ -152,11 +161,12 @@ select { border: 1px solid var(--app-border); border-radius: 10px; padding: 0 8p
 .student-copy strong, .student-copy small { display: block; }
 .student-copy strong { font-size: .83rem; }
 .student-copy small { color: var(--app-muted); font-size: .73rem; }
-.student-row svg, .manage-button svg { width: 16px; height: 16px; flex-shrink: 0; }
+.student-row svg, .manage-button svg, .statistics-button svg { width: 16px; height: 16px; flex-shrink: 0; }
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin: 0; font-size: .75rem; }
 .pagination button, .placeholder button, .directory p button { background: #818cf81a; border: 1px solid var(--app-border); color: var(--app-text); padding: 7px; border-radius: 8px; cursor: pointer; min-height: 36px; }
 button:disabled { opacity: .4; cursor: default; }
 .details { display: grid; gap: 12px; min-width: 0; }
+.statistics-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--app-border); background: #818cf81a; color: var(--app-text); border-radius: 9px; padding: 10px 12px; font: inherit; font-size: .8rem; font-weight: 650; min-height: 44px; cursor: pointer; }
 .manage-button { display: inline-flex; align-items: center; gap: 6px; background: #4f46e5; color: white; border-radius: 9px; padding: 10px 12px; font-size: .8rem; font-weight: 650; min-height: 44px; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: 8px; }
 .metrics article { display: flex; align-items: center; gap: 9px; padding: 11px; }
@@ -167,11 +177,6 @@ button:disabled { opacity: .4; cursor: default; }
 .metric-icon.green { background: #34d39920; color: #6ee7b7; }
 .metric-icon.purple { background: #c084fc20; color: #d8b4fe; }
 .placeholder { text-align: center; padding: 28px 12px; color: var(--app-muted); }
-.welcome { min-height: 260px; display: grid; place-content: center; justify-items: center; gap: 9px; }
-.welcome svg { width: 48px; height: 48px; color: #a5b4fc; }
-.welcome h2 { color: var(--app-text); }
-.welcome p { font-size: .85rem; }
 .empty-results { padding: 12px; }
-@media (min-width: 1200px) { .workspace { grid-template-columns: minmax(225px, 285px) minmax(0, 1fr); } }
-@media (max-width: 768px) { .student-list { max-height: 240px; overflow-y: auto; } .manage-button { width: 100%; justify-content: center; } }
+@media (max-width: 768px) { .student-list { max-height: 240px; overflow-y: auto; } .manage-button, .statistics-button { width: 100%; justify-content: center; } }
 </style>

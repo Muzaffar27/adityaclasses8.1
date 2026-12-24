@@ -8,6 +8,11 @@ use Illuminate\Http\Request;
 
 class GradeController extends Controller
 {
+    public function classes()
+    {
+        return Grade::get(['id', 'name'])->sortBy('name', SORT_NATURAL)->values();
+    }
+
     public function get(Request $request)
     {
         $subjectId = $request->query('subject_id');

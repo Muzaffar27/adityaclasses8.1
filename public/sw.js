@@ -61,6 +61,8 @@ function isPrivateApiPath(pathname) {
         || /^\/api\/whatsapp\/weekly-preview(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/registrations(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/automatic-test-papers(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/tutor-groups(?:\/|$)/.test(pathname)
+        || /^\/api\/admin\/account-roles(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/question-answer-keys(?:\/|$)/.test(pathname)
         || /^\/api\/admin\/question-(?:reviews|corrections)(?:\/|$)/.test(pathname)
         || /^\/api\/(?:admin\/)?test-papers(?:\/|$)/.test(pathname);

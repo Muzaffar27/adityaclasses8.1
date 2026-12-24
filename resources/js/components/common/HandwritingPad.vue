@@ -24,7 +24,8 @@
                 <span>Page {{ pageIndex + 1 }} / {{ pages.length }}</span>
                 <button type="button" aria-label="Next writing page" :disabled="pageIndex === pages.length - 1" @click="changePage(pageIndex + 1)"><ChevronRightIcon /></button>
             </div>
-            <div v-if="writing || hasInk" ref="surface" class="page-surface" :class="{ 'typing-mode': typing }">
+            <div v-if="writing || hasInk || $slots.overlay" ref="surface" class="page-surface" :class="{ 'typing-mode': typing }">
+                <slot name="overlay" :page="pageIndex" />
                 <canvas ref="canvas" :class="{ writing: writing && !typing, erasing: erasing && !typing }" :aria-label="label + ' handwriting'" role="img"
                     @pointerdown="startStroke" @pointermove="continueStroke" @pointerup="finishStroke" @pointercancel="finishStroke" @lostpointercapture="finishStroke"></canvas>
                 <div v-for="(block, index) in blocks" v-show="block.value || (typing && index === activeBlock)"

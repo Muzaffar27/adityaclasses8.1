@@ -91,7 +91,7 @@ const routes = [
         path: "/tutorSpace",
         name: "tutorSpace",
         component: () => import("../components/TutorSpace.vue"),
-        meta: { requiresAuth: true },
+        meta: { requiresAuth: true, requiresStaff: true },
     },
     {
         path: "/registrations",
@@ -157,6 +157,12 @@ router.beforeEach(async (to) => {
         return { name: "login" };
     }
     if (to.meta.requiresStaff && !auth.isTutor && !auth.isAdmin) return { name: 'dashboard' };
+    const tool = {
+        registrations: 'registrations', questionReview: 'questionReview', 'request-access': 'access',
+        studentManagement: 'students', createPackage: 'packageList',
+        lessonList: 'lessons', lessonCreate: 'lessons', lessonManagement: 'lessons',
+    }[to.name];
+    if (tool && !auth.canUseTool(tool)) return { name: auth.isTutor ? 'tutorSpace' : 'dashboard' };
 
     if (auth.requiresNameConfirmation && to.name !== 'profile') {
         return { name: 'profile' };

@@ -80,6 +80,7 @@ class TopicPracticeController extends Controller
                 if (!$past->results && !array_diff(array_keys($questions), array_keys($items))) return $this->payload($past);
                 foreach ($questions as $id => $_) $seen[$id] = ($seen[$id] ?? 0) + 1;
             }
+            $user->requireGradeForNewTest();
             $ids = array_keys($items);
             shuffle($ids);
             usort($ids, fn ($a, $b) => ($seen[$a] ?? 0) <=> ($seen[$b] ?? 0));

@@ -19,6 +19,7 @@ class AuthController extends Controller
     {
         $data = $request->validate(User::NAME_RULES + [
             'email'    => 'required|email|unique:users,email',
+            'grade_id' => 'required|integer|exists:grades,id',
             'password' => 'required|string|min:8|confirmed',
         ]);
 
@@ -29,7 +30,7 @@ class AuthController extends Controller
                 'role'     => 'student',
             ]);
 
-            $user->studentProfile()->create();
+            $user->studentProfile()->create(['grade_id' => $data['grade_id']]);
 
             return $user;
         });
@@ -118,6 +119,7 @@ class AuthController extends Controller
             'requires_name_confirmation' => $user->requiresNameConfirmation(),
             'email' => $user->email,
             'role' => $user->role,
+            'tutor_tools' => $user->role === 'tutor' ? ($user->tutor_tools ?? User::TUTOR_TOOLS) : null,
             'created_at' => $user->created_at,
             'student_profile' => $user->role === 'student' ? $user->studentProfile : null,
         ];

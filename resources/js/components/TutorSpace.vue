@@ -1,7 +1,7 @@
 <template>
     <Layout title="Tutor Space">
         <div class="admin-layout">
-            <nav class="admin-sidebar" aria-label="Tutor tools">
+            <nav v-if="tools.length" class="admin-sidebar" aria-label="Tutor tools">
                 <p class="sidebar-title">Tutor tools</p>
                 <button class="menu-button" type="button" aria-controls="tool-menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
                     <component :is="currentTool?.icon" class="tool-icon" aria-hidden="true" />
@@ -10,6 +10,11 @@
                     <ChevronDownIcon class="chevron" aria-hidden="true" />
                 </button>
                 <div id="tool-menu" :class="{ open: menuOpen }">
+                    <div v-if="auth.isAdmin" class="tool-row" :class="{ active: selectedTool === 'adminPanel' }">
+                        <button class="tool-button" type="button" :aria-current="selectedTool === 'adminPanel' ? 'page' : undefined" @click="chooseTool('adminPanel')">
+                            <KeyIcon class="tool-icon" aria-hidden="true" /> Admin Panel
+                        </button>
+                    </div>
                     <template v-for="group in toolGroups" :key="group.id">
                         <button v-if="group.id === 'more'" type="button" class="more-button" aria-controls="more"
                             :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
@@ -36,7 +41,7 @@
                                             <span class="tool-label">{{ tool.label }}</span>
                                             <ReviewCount v-if="tool.key === 'questionReview'" v-bind="badge" />
                                         </button>
-                                        <button type="button" class="star" :data-shortcut="tool.key" :aria-label="shortcutLabel(tool)" :title="shortcutLabel(tool)" @click="toggleShortcut(tool)">
+                                        <button v-if="tools.length > 1" type="button" class="star" :data-shortcut="tool.key" :aria-label="shortcutLabel(tool)" :title="shortcutLabel(tool)" @click="toggleShortcut(tool)">
                                             <StarIcon aria-hidden="true" :class="{ filled: pinned.includes(tool.key) }" />
                                         </button>
                                     </div>
@@ -49,7 +54,9 @@
                 <div v-if="countsError" class="count-error" role="status">Review count unavailable. <button type="button" @click="loadReviewCount">Retry</button></div>
             </nav>
             <main class="admin-content">
-                <component :is="activeToolComponent" :key="currentView.name" v-bind="activeToolProps" @navigate="handleNavigation" @review-counts="updateReviewCount" />
+                <AdminAccess v-if="auth.isAdmin && selectedTool === 'adminPanel'" :sections="assignableSections" />
+                <component v-else-if="activeToolComponent && allowed(selectedTool)" :is="activeToolComponent" :key="currentView.name" v-bind="activeToolProps" @navigate="handleNavigation" @review-counts="updateReviewCount" />
+                <p v-else role="status">No tools are enabled here. Ask an admin to update your Tutor Space access.</p>
             </main>
         </div>
     </Layout>
@@ -80,16 +87,19 @@ import WhatsAppTest from './WhatsAppTest.vue';
 const QuestionReviewPanel = defineAsyncComponent(() => import('./tutor/QuestionReviewPanel.vue'));
 const GenerationPanel = defineAsyncComponent(() => import('./tutor/GenerationPanel.vue'));
 const TestPaperManagement = defineAsyncComponent(() => import('./tutor/TestPaperManagement.vue'));
+const LiveClass = defineAsyncComponent(() => import('./tutor/LiveClass.vue'));
 const RegistrationPanel = defineAsyncComponent(() => import('./tutor/RegistrationPanel.vue'));
+const AdminAccess = defineAsyncComponent(() => import('./tutor/AdminAccess.vue'));
 const auth = useAuthStore();
 const canReviewAnswers = computed(() => auth.isTutor || auth.isAdmin);
-const sections = computed(() => [
+const allSections = computed(() => [
     {
-        id: 'students', label: 'Students', icon: UsersIcon,
+        id: 'students', label: 'Accounts', icon: UsersIcon,
         items: [
             ...(canReviewAnswers.value ? [{ key: 'registrations', label: 'Registrations', icon: ClipboardDocumentListIcon }] : []),
-            { key: 'students', label: 'Students', icon: UsersIcon },
+            { key: 'students', label: 'Student List', icon: UsersIcon },
             { key: 'testPapers', label: 'Test Papers', icon: ClipboardDocumentListIcon },
+            ...(canReviewAnswers.value ? [{ key: 'liveClass', label: 'Live Class', icon: UsersIcon }] : []),
             { key: 'access', label: 'Access Requests', icon: KeyIcon },
         ],
     },
@@ -121,6 +131,12 @@ const sections = computed(() => [
         ],
     },
 ]);
+const sections = computed(() => allSections.value.map(section => ({
+    ...section, items: section.items.filter(tool => auth.canUseTool(tool.key)),
+})).filter(section => section.items.length));
+const assignableSections = computed(() => sections.value.map(section => ({
+    ...section, items: section.items.filter(tool => tool.key !== 'liveMonitor'),
+})));
 const tools = computed(() => sections.value.flatMap(section => section.items));
 const expanded = ref(null);
 function sectionFor(key) {
@@ -128,10 +144,17 @@ function sectionFor(key) {
 }
 const route = useRoute();
 const router = useRouter();
-const initialTool = ['students', 'testPapers'].includes(route.query.tool) ? route.query.tool : 'registrations';
-const currentView = ref({ name: auth.isTutor || auth.isAdmin ? initialTool : 'announcement', props: {} });
-const selectedTool = computed(() => ({ package: 'packageList', lessonList: 'lessons' })[currentView.value.name] || currentView.value.name);
-const currentTool = computed(() => tools.value.find(tool => tool.key === selectedTool.value));
+function allowed(key) {
+    return key === 'adminPanel' ? auth.isAdmin : tools.value.some(tool => tool.key === key);
+}
+function toolKey(name) {
+    return ({ package: 'packageList', lessonList: 'lessons' })[name] || name;
+}
+const initialTool = allowed(route.query.tool) ? route.query.tool : tools.value[0]?.key;
+const currentView = ref({ name: initialTool, props: initialTool === 'answerReview' ? { answerMode: true } : {} });
+const selectedTool = computed(() => toolKey(currentView.value.name));
+const currentTool = computed(() => tools.value.find(tool => tool.key === selectedTool.value)
+    || { icon: KeyIcon, label: auth.isAdmin ? 'Admin Panel' : 'Tutor Space' });
 const menuOpen = ref(false), moreOpen = ref(false), saveError = ref(false);
 const pinned = ref([]);
 const storageKey = computed(() => auth.user?.id ? `tutor.shortcuts.v1.${auth.user.id}` : null);
@@ -146,6 +169,7 @@ watch(storageKey, key => {
 }, { immediate: true });
 
 const toolGroups = computed(() => {
+    if (tools.value.length === 1) return [{ id: 'shortcuts', sections: [{ id: 'pinned', items: tools.value }] }];
     const available = new Map(tools.value.map(tool => [tool.key, tool]));
     const shortcuts = [...new Set(pinned.value)].map(key => available.get(key)).filter(Boolean);
     const other = sections.value.map(section => ({
@@ -175,7 +199,7 @@ async function toggleShortcut(tool) {
     const target = star?.offsetWidth ? star : document.querySelector('.admin-sidebar .more-button');
     target?.focus({ preventScroll: true });
 }
-const toolMap = { generation: GenerationPanel, registrations: RegistrationPanel, questionReview: QuestionReviewPanel, answerReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, testPapers: TestPaperManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
+const toolMap = { liveClass: LiveClass, generation: GenerationPanel, registrations: RegistrationPanel, questionReview: QuestionReviewPanel, answerReview: QuestionReviewPanel, lessons: LessonAll, lessonList: LessonList, access: AccessRequestPage, students: StudentManagement, testPapers: TestPaperManagement, whatsapp: WhatsAppTest, package: PackageBuilder, packageList: PackageList, demoVideos: HomeDemoEditor, footerContent: HomeFooterEditor, homeImages: HomeImageManager, announcement: Announcement };
 const activeToolComponent = computed(() => toolMap[currentView.value.name]);
 const activeToolProps = computed(() => currentView.value.name === 'students'
     ? { ...currentView.value.props, embedded: true }
@@ -184,24 +208,24 @@ function chooseTool(key) {
     menuOpen.value = false;
     if (pinned.value.includes(key)) moreOpen.value = false;
     openView(key);
-    if (key === 'testPapers' || route.query.tool === 'testPapers') {
+    if (allowed(key) && (['adminPanel', 'testPapers', 'liveClass'].includes(key) || route.query.tool)) {
         router.replace({ query: { tool: key } });
     }
 }
 watch(() => route.query.tool, tool => {
-    if (['students', 'testPapers'].includes(tool) && (auth.isTutor || auth.isAdmin)) {
+    if (allowed(tool)) {
         openView(tool);
         moreOpen.value = !pinned.value.includes(tool);
         if (moreOpen.value) expanded.value = sectionFor(tool);
     }
 });
 function openView(name) {
-    if (name === currentView.value.name) return;
+    if (!allowed(name) || name === currentView.value.name) return;
     if (currentView.value.name === 'questionReview') loadReviewCount();
     currentView.value = { name, props: name === 'answerReview' ? { answerMode: true } : {} };
 }
 function handleNavigation(event) {
-    if (!toolMap[event.name]) return;
+    if (!toolMap[event.name] || !allowed(toolKey(event.name))) return;
     currentView.value = { name: event.name, props: event.props || {} };
 }
 const reviewCount = ref(null), countsLoading = ref(false), countsError = ref(false);
@@ -216,7 +240,7 @@ function updateReviewCount(counts) {
     lastCountAt = Date.now();
 }
 async function loadReviewCount(refresh = false) {
-    if (!auth.isTutor && !auth.isAdmin) return;
+    if (!auth.canUseTool('questionReview')) return;
     const serial = ++countSerial;
     countsLoading.value = reviewCount.value === null;
     try {
