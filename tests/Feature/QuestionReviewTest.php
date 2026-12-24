@@ -87,6 +87,30 @@ class QuestionReviewTest extends TestCase
         $this->assertFalse($policy->accepts(['instructions'=>'Factorise.', 'text'=>'x² + 2x', 'diagrams'=>[['path'=>'a.png']]]));
     }
 
+    public function test_complete_power_and_source_maths_formats_can_be_automatically_reviewed(): void
+    {
+        $power = fn ($base, $exponent) => ['type' => 'power', 'base' => $base,
+            'exponent' => ['type' => 'number', 'value' => $exponent]];
+        $number = fn ($value) => ['type' => 'number', 'value' => $value];
+        $expression = fn ($left, $operator, $right) => ['type' => 'expression', 'children' => [
+            $left, ['type' => 'operator', 'value' => $operator], $right,
+        ]];
+        $policy = app(\App\Services\PdfSamplePolicy::class);
+        $quality = app(\App\Services\ExtractionQuality::class);
+        $numeric = ['instructions' => 'Evaluate the following:', 'math' => $expression(
+            $power($number('2'), '5'), '×', $power($number('3'), '5'))];
+        $this->assertTrue($policy->automatic($numeric));
+        $this->assertFalse($policy->automatic(['diagrams' => [['path' => 'a.png']]] + $numeric));
+        $this->assertFalse($policy->automatic(['math' => $expression($power($number('0'), '0'), '×', $number('3'))] + $numeric));
+        $this->assertTrue($quality->accepts(['instructions' => 'Factorise.', 'math' => $expression(
+            $power(['type' => 'variable', 'value' => 'x'], '2'), '-', $power($number('3'), '2'))]));
+        $this->assertTrue($quality->accepts(['instructions' => 'Make p the subject of the formula.', 'text' => 'px + a = pq + b']));
+        $this->assertFalse($quality->accepts(['instructions' => 'Make p the subject of the formula.', 'text' => 'px + a = pq +']));
+        $percentage = ['instructions' => 'Percentage Increase & Decrease', 'text' => 'The price of a bus ticket rises from Rs 30 to Rs 36. Find the percentage increase'];
+        $this->assertTrue($quality->accepts($percentage));
+        $this->assertFalse($quality->accepts(['text' => $percentage['text'].' 1'] + $percentage));
+    }
+
     public function test_only_the_verified_replacement_can_be_automatically_approved(): void
     {
         $this->flagQuestion(null);
@@ -926,6 +950,43 @@ class QuestionReviewTest extends TestCase
         $this->postJson($url, ['revision' => 1])->assertStatus(409);
         $this->assertFalse($this->source->fresh()->force_reprocess);
         $this->assertSame('processed', $this->source->fresh()->status);
+    }
+
+    public function test_verified_manifest_requires_unchanged_sources_and_question_content(): void
+    {
+        $disk = Storage::disk('local');
+        $bytes = 'verified image bytes';
+        $hash = hash('sha256', $bytes);
+        $path = "structured/diagrams/{$hash}.png";
+        $disk->put($path, $bytes);
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $bank['questions'][$this->fingerprint]['diagrams'] = [['sha256' => $hash, 'path' => $path]];
+        $disk->put('structured/bank.json', json_encode($bank));
+        $service = app(QuestionReviewService::class);
+        $question = $service->synchronize()[$this->fingerprint];
+        $source = $this->source->fresh();
+        $manifest = [['question' => $question, 'sources' => [$source->id => [
+            'revision' => $source->revision, 'sha256' => $source->source_sha256, 'pdf_path' => $source->pdf_path,
+        ]]]];
+        $disk->put('question-bank-worker/verified.json', json_encode($manifest));
+        $this->assertSame(0, $service->autoApproveSources([$source->id]));
+        $this->artisan('question-bank:check', ['--verified-manifest' => 'verified.json'])
+            ->expectsOutput('Preview only. Eligible: 1 of 1 verified snapshots.')->assertSuccessful();
+        $this->assertSame('pending', QuestionReview::sole()->status);
+        $disk->put($path, 'changed');
+        $this->artisan('question-bank:check', ['--verified-manifest' => 'verified.json', '--apply' => true])
+            ->expectsOutput('Approved: 0 of 1 verified snapshots.')->assertSuccessful();
+        $disk->put($path, $bytes);
+        $source->update(['revision' => $source->revision + 1]);
+        $this->artisan('question-bank:check', ['--verified-manifest' => 'verified.json', '--apply' => true])
+            ->expectsOutput('Approved: 0 of 1 verified snapshots.')->assertSuccessful();
+        $source->update(['revision' => $source->revision - 1]);
+        $this->artisan('question-bank:check', ['--verified-manifest' => 'verified.json', '--apply' => true])
+            ->expectsOutput('Approved: 1 of 1 verified snapshots.')->assertSuccessful();
+        $this->assertSame(QuestionReviewService::VERIFIED_PDF_NOTE, QuestionReview::sole()->review_note);
+        $this->assertNull(QuestionReview::sole()->reviewer_id);
+        $this->artisan('question-bank:check', ['--verified-manifest' => 'verified.json', '--apply' => true])
+            ->expectsOutput('Approved: 0 of 1 verified snapshots.')->assertSuccessful();
     }
 
     public function test_diagrams_are_private_and_missing_or_changed_assets_cannot_be_approved(): void

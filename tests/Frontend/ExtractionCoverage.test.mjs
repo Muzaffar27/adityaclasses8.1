@@ -3,9 +3,21 @@ import assert from 'node:assert/strict';
 import { skippedPageEvidence } from '../../scripts/questions/structured-pdf-source.mjs';
 import { questionRegions, withoutPageFooter } from '../../scripts/questions/pdf-question-core.mjs';
 import { recoverMathWorksheet, recoverVariationWorksheet, recoverLabelledMathCropWorksheet, recoverPercentageWorksheet } from '../../scripts/questions/math-worksheet-recovery.mjs';
-import { recoverPracticeText } from '../../scripts/questions/practice-text-recovery.mjs';
+import { recoverPracticeText, recoverElementaryMathText } from '../../scripts/questions/practice-text-recovery.mjs';
 const item = (str, y=100) => ({str,width:str.length*6,height:12,transform:[12,0,0,12,50,840-y]});
 const placed = (text, x, y) => ({ ...item(text, y), transform: [12, 0, 0, 12, x, 840 - y] });
+
+test('elementary maths recovers complete written prompts in both columns and across lines', () => {
+    const conversions = recoverElementaryMathText([
+        item('Exercise 1. [km to m]', 80), placed('1. Convert 3 km into metres.', 50, 120),
+        placed('3. Convert 0.08 km into metres.', 315, 120), placed('2. Convert 7.5 km into metres.', 50, 160),
+        placed('4. Convert 12 km', 315, 160),
+    ], 840, '17. Conversion');
+    assert.deepEqual(conversions.map(q => q.text), ['Convert 3 km into metres.', 'Convert 7.5 km into metres.', 'Convert 0.08 km into metres.']);
+    assert.deepEqual(recoverElementaryMathText([item('5. The sum of the interior angles of a polygon is 540 degrees.', 120),
+        item('How many sides does it have?', 140)], 840, '21. Polygons'), [{label:'5.', instructions:'', text:'The sum of the interior angles of a polygon is 540 degrees. How many sides does it have?'}]);
+    assert.deepEqual(recoverElementaryMathText([item('Worked example', 80), item('1. Convert 3 km into metres.', 120)], 840, '17. Conversion'), []);
+});
 
 test('worksheet recovery reads inequalities in two columns after the exercise heading', () => {
     const recovered = recoverMathWorksheet([

@@ -61,6 +61,35 @@ class ExactMathAnswerTest extends TestCase
     }
 
     private function n(string $value): array { return ['type' => 'number', 'value' => $value]; }
+
+    public function test_additional_practice_formats_generate_and_validate_thirty_distinct_samples(): void
+    {
+        $maths = new ExactMathAnswerService();
+        $report = new \App\Services\GenerationReport($maths);
+        $expression = fn ($nodes) => ['instructions' => 'Simplify the following:', 'math' => ['type' => 'expression', 'children' => $nodes]];
+        $power = fn ($base) => ['type' => 'power', 'base' => $this->n($base), 'exponent' => $this->n('2')];
+        $cases = [
+            [['instructions' => 'Simplify the following:', 'text' => '1 – (-1) ='], '2'],
+            [$expression([$this->f('1', '7'), $this->op('×'), $this->n('14'), $this->op('=')]), '2'],
+            [$expression([$this->f('1', '2'), $this->op('÷'), $this->n('8'), $this->op('=')]), '1/16'],
+            [$expression([$power('9'), $this->op('×'), $power('2')]), '324'],
+            [['instructions' => 'Express the percentage as a fraction in its simplest form.', 'text' => '12%'], '3/25'],
+            [['instructions' => 'Solve the simultaneous equations:', 'text' => "3x + 7y = 8\n2x + 3y = 12"], 'x=12, y=-4'],
+            [['instructions' => 'Solve the inequality.', 'text' => '9a + 20 ≥ −7'], 'a≥-3'],
+        ];
+        foreach ($cases as [$content, $answer]) {
+            $check = $report->inspect($content, ['final_answer' => $answer]);
+            self::assertSame('ready', $check['status'], json_encode($content));
+            self::assertSame('review', $report->inspect($content, ['final_answer' => '99999'])['status']);
+            $samples = $report->samples($content, $check['rule'], range(2, 31));
+            self::assertCount(30, $samples);
+            self::assertCount(30, array_unique(array_map(fn ($sample) => json_encode($sample['content']), $samples)));
+            foreach ($samples as $sample) {
+                self::assertTrue($report->verifyVariation($sample + ['rule' => $check['rule']]));
+                self::assertFalse($report->verifyVariation(array_replace($sample, ['answer' => '99999', 'rule' => $check['rule']])));
+            }
+        }
+    }
     private function op(string $value): array { return ['type' => 'operator', 'value' => $value]; }
     private function f(string $n, string $d): array { return ['type' => 'fraction', 'numerator' => $this->n($n), 'denominator' => $this->n($d)]; }
     private function solve(array $children, string $instruction = 'Evaluate the following:'): array

@@ -5,7 +5,7 @@ import { cleanInstructions, joinPdfText, questionRegions, textLines, withoutPage
 import { drawingBounds, diagramRegions, extractDiagramRegion, renderPdfCrops } from './diagram-extraction.mjs';
 import { questionFingerprint } from './lesson-question-bank.mjs';
 import { recoverMathWorksheet, recoverVariationWorksheet, recoverLabelledMathCropWorksheet, recoverPercentageWorksheet } from './math-worksheet-recovery.mjs';
-import { recoverPracticeText, recoverAccountingQuestion } from './practice-text-recovery.mjs';
+import { recoverPracticeText, recoverAccountingQuestion, recoverElementaryMathText } from './practice-text-recovery.mjs';
 
 export const QUESTIONS_PER_PDF = 5;
 
@@ -40,6 +40,15 @@ export async function extractPdfSource(source, bytes, sha256, { root, maxQuestio
             const page = await document.getPage(pageNumber);
             const viewport = page.getViewport({ scale: 1 });
             const pdfItems = withoutPageFooter((await page.getTextContent()).items, viewport.width, viewport.height, pageNumber);
+            const elementary = mathSubject ? recoverElementaryMathText(pdfItems, viewport.height, source.topic) : [];
+            if (elementary.length) {
+                for (const item of elementary) {
+                    const id = createHash('sha256').update(`${sha256}:${pageNumber}:elementary:${item.label}`).digest('hex').slice(0, 24);
+                    if (add({ ...item, id, grade_id: source.grade_id, subject_id: source.subject_id, topic: source.topic,
+                        lesson_id: source.lesson_id, page: pageNumber, source_sha256: sha256, status: 'structured_unverified' })) break pages;
+                }
+                continue;
+            }
             if ((mathSubject && /\b(?:indices|inequalit(?:y|ies))\b/i.test(source.topic))
                 || (/^(?:accounts|accounting)$/i.test(source.subject || '') && /trial balance|cash book|income statement|financial position|adjustments/i.test(source.topic))) {
                 const recovered = mathSubject ? recoverLabelledMathCropWorksheet(pdfItems, viewport.width, viewport.height, source.topic, worksheetContext)

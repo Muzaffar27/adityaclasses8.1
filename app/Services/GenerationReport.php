@@ -21,6 +21,12 @@ class GenerationReport
         'hcf' => 'HCF of two positive integers',
         'lcm' => 'LCM of two positive integers',
         'fractions' => 'Add two positive fractions',
+        'signed_arithmetic' => 'Signed numbers and numeric expressions',
+        'fraction_integer' => 'Multiply or divide a fraction by a whole number',
+        'power_product' => 'Multiply powers of positive numbers',
+        'percentage_fraction' => 'Convert a percentage to a reduced fraction',
+        'simultaneous_numeric' => 'Solve simultaneous equations for a specified variable',
+        'inequality_boundary' => 'Solve a linear inequality and find its boundary',
     ];
 
     public function __construct(private ExactMathAnswerService $maths) {}
@@ -76,7 +82,10 @@ class GenerationReport
             return compact('rule') + ['status' => 'review', 'reason' => "Verify the approved factorisation by expanding it. Expected form: $expected. Symbolic factorisation marking is pending."];
         }
         $unit = $key['unit'] ?? null;
-        if (in_array($rule, ['increase','sale','equation','like_terms'], true)) {
+        if (in_array($rule, ['simultaneous_numeric', 'inequality_boundary'], true)) {
+            $original = $this->calculate($c);
+            $matches = !empty($original['supported']) && $this->normalizedAnswer($key['final_answer']) === $this->normalizedAnswer($original['answer']['final_answer']);
+        } elseif (in_array($rule, ['increase','sale','equation','like_terms'], true)) {
             $original = $this->wordOrEquation($c, $rule, 1);
             $expected = $original['source_answer'] ?? null;
             $matches = $expected !== null && $expected === preg_replace('/[\s,]+/u', '', $key['final_answer']);
@@ -112,6 +121,10 @@ class GenerationReport
         $rule = $snapshot['rule'];
         $content = $snapshot['content'];
         if (!isset(self::RULES[$rule])) return null;
+        if (in_array($rule, ['simultaneous_numeric', 'inequality_boundary'], true)) {
+            $expected = $this->numericAlgebraAnswer($content, $rule);
+            return $expected !== null && $this->maths->matchesFinalAnswer($snapshot['answer'], ['final_answer' => $expected['answer'], 'answer_form' => 'equivalent_numeric']);
+        }
         if (in_array($rule, ['increase', 'sale', 'equation', 'like_terms'], true)) {
             $sample = $this->wordOrEquation($content, $rule, 1);
             if (!$sample) return null;
@@ -127,6 +140,13 @@ class GenerationReport
     public function samples(array $c, string $rule, array $scales): array
     {
         $samples = [];
+        if (in_array($rule, ['signed_arithmetic', 'fraction_integer', 'power_product', 'percentage_fraction', 'simultaneous_numeric', 'inequality_boundary'], true)) {
+            foreach ($scales as $scale) {
+                $sample = $this->additionalSample($c, $rule, $scale);
+                if ($sample) $samples[] = $sample;
+            }
+            return $samples;
+        }
         if (in_array($rule, ['increase','sale','equation','like_terms'], true)) {
             foreach ($scales as $scale) {
                 $sample = $this->wordOrEquation($c, $rule, $scale);
@@ -177,6 +197,53 @@ class GenerationReport
             }
         }
         return $samples;
+    }
+
+    private function normalizedAnswer(string $answer): string
+    {
+        return BoundedPolynomial::normalize($answer);
+    }
+
+    private function additionalSample(array $content, string $rule, int $scale): ?array
+    {
+        if ($rule === 'signed_arithmetic') {
+            $content['text'] = preg_replace_callback('/\d+/', fn ($match) => (string) ((int) $match[0] + $scale - 1), $content['text'], 1);
+        } elseif ($rule === 'fraction_integer') {
+            $content['math']['children'][0]['numerator']['value'] = (string) ((int) $content['math']['children'][0]['numerator']['value'] + $scale - 1);
+        } elseif ($rule === 'power_product') {
+            $content['math']['children'][0]['base']['value'] = (string) ((int) $content['math']['children'][0]['base']['value'] + $scale - 1);
+        } elseif ($rule === 'percentage_fraction') {
+            $content['text'] = ((int) rtrim($content['text'], '%') + $scale - 1).'%';
+        } elseif ($rule === 'simultaneous_numeric') {
+            // Keep both original linear expressions; vary the constant on the first right-hand side.
+            $lines = preg_split('/\r?\n/', trim($content['text']));
+            if (count($lines) !== 2 || !preg_match('/=\s*([−–-]?\d+)\s*$/u', $lines[0], $match)) return null;
+            $constant = (int) BoundedPolynomial::normalize($match[1]);
+            $lines[0] = preg_replace('/=\s*[−–-]?\d+\s*$/u', '= '.($constant + $scale - 1), $lines[0]);
+            $content['text'] = implode("\n", $lines);
+            $content['instructions'] = 'Solve the simultaneous equations. Enter only the value of x.';
+            return $this->numericAlgebraAnswer($content, $rule);
+        } else {
+            $content['text'] = preg_replace_callback('/\d+/', fn ($match) => (string) ((int) $match[0] + $scale - 1), $content['text'], 1);
+            $content['instructions'] = 'Solve the inequality. Enter only its numerical boundary.';
+            return $this->numericAlgebraAnswer($content, $rule);
+        }
+        $result = $this->calculate($content);
+        if (empty($result['supported']) || !isset($result['exact_value']) || !empty($result['answer']['unit'])) return null;
+        return ['content' => $content, 'answer' => $result['answer']['final_answer'], 'working' => $result['answer']['working'], 'form' => $result['answer']['answer_form']];
+    }
+
+    private function numericAlgebraAnswer(array $content, string $rule): ?array
+    {
+        $instruction = $rule === 'simultaneous_numeric' ? 'Solve the simultaneous equations. Enter only the value of x.' : 'Solve the inequality. Enter only its numerical boundary.';
+        if (($content['instructions'] ?? '') !== $instruction || empty($content['text']) || !empty($content['diagrams']) || !empty($content['math'])) return null;
+        $source = $content;
+        $source['instructions'] = $rule === 'simultaneous_numeric' ? 'Solve the simultaneous equations:' : 'Solve the inequality.';
+        $result = $this->calculate($source);
+        if (empty($result['supported'])) return null;
+        $pattern = $rule === 'simultaneous_numeric' ? '/^x=(-?\d+(?:\/\d+)?), y=/' : '/^[a-z][<>≤≥](-?\d+(?:\/\d+)?)$/uD';
+        if (!preg_match($pattern, $result['answer']['final_answer'], $match)) return null;
+        return ['content' => $content, 'answer' => $match[1], 'working' => $result['answer']['working'], 'form' => 'equivalent_numeric'];
     }
 
     private function scaleTerm(string $term, int $scale): string
@@ -259,6 +326,12 @@ class GenerationReport
         $instruction = trim($c['instructions'] ?? '');
         if (empty($c['math'])) {
             $text = trim($c['text'] ?? '');
+            if (preg_match('/^(Evaluate|Calculate|Simplify|Work out)(?: the following)?[:.]?$/iD', $instruction)
+                && preg_match('/^[\d\s()+×÷*\/−–=-]+$/uD', $text) && preg_match('/[+×÷*\/−–-]/u', $text)) return 'signed_arithmetic';
+            if ($instruction === 'Express the percentage as a fraction in its simplest form.' && preg_match('/^\d{1,3}%$/D', $text)) return 'percentage_fraction';
+            if (in_array($instruction, ['Solve the simultaneous equations:', 'Solve the following simultaneous equations using substitution method.'], true)
+                && preg_match('/^[\dxy\s+−–=-]+$/uD', $text) && preg_match('/=\s*[−–-]?\d+\s*\r?\n/u', $text)) return 'simultaneous_numeric';
+            if ($instruction === 'Solve the inequality.' && preg_match('/^[\da-z\s+−–=<>≤≥-]+$/uD', $text) && preg_match('/\d/', $text)) return 'inequality_boundary';
             if ($instruction === 'Calculating percentage increase and decrease'
                 && preg_match('/^The price of a chair increases from Rs [\d,]{1,10} to Rs [\d,]{1,10}\. Calculate the percentage increase\.$/D', $text)) return 'increase';
             if (preg_match('/^Calculating sales and usual price\s+In a sale the price of all items decreases by [1-9]\d?%\.$/D', $instruction)
@@ -288,6 +361,17 @@ class GenerationReport
         if ($instruction !== '' && !preg_match('/^(Evaluate|Calculate|Simplify|Work out)(?: the following)?[:.]?$/iD', $instruction)) return null;
         if (count($nodes) === 4 && ($nodes[3]['type'] ?? '') === 'operator' && $nodes[3]['value'] === '=') array_pop($nodes);
         $types = array_column($nodes, 'type');
+        if ($types === ['fraction', 'operator', 'number'] && in_array($nodes[1]['value'], ['×', '*', '÷', '/'], true)
+            && ($nodes[0]['numerator']['type'] ?? '') === 'number' && ($nodes[0]['denominator']['type'] ?? '') === 'number'
+            && preg_match('/^\d{1,3}$/D', $nodes[0]['numerator']['value']) && preg_match('/^[1-9]\d{0,2}$/D', $nodes[0]['denominator']['value'])
+            && preg_match('/^[1-9]\d{0,2}$/D', $nodes[2]['value'])) return 'fraction_integer';
+        if ($types === ['power', 'operator', 'power'] && in_array($nodes[1]['value'], ['×', '*'], true)) {
+            foreach ([$nodes[0], $nodes[2]] as $power) {
+                if (($power['base']['type'] ?? '') !== 'number' || ($power['exponent']['type'] ?? '') !== 'number'
+                    || !preg_match('/^[1-9]\d?$/D', $power['base']['value']) || !preg_match('/^[1-3]$/D', $power['exponent']['value'])) return null;
+            }
+            return 'power_product';
+        }
         if (in_array('number', $types, true) && in_array('operator', $types, true)
             && !array_diff($types, ['operator','number','fraction'])) {
             $first = array_search('number', $types, true);

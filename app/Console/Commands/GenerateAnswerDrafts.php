@@ -35,7 +35,7 @@ class GenerateAnswerDrafts extends Command
         $approved = QuestionReview::where('status', 'approved')
             ->where(function ($query) {
                 $query->whereNotNull('reviewer_id')->orWhereIn('review_note', [
-                    QuestionReviewService::AUTO_NOTE, QuestionReviewService::LEGACY_AUTO_NOTE,
+                    QuestionReviewService::AUTO_NOTE, QuestionReviewService::LEGACY_AUTO_NOTE, QuestionReviewService::VERIFIED_PDF_NOTE,
                 ]);
             })
             ->orderBy('approved_at')->orderBy('id')->get(['id', 'grade_id', 'subject_id', 'reviewer_id']);

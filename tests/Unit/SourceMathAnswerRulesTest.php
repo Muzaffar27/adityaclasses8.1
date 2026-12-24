@@ -46,6 +46,29 @@ class SourceMathAnswerRulesTest extends TestCase
         self::assertSame('g', $conversion['answer']['unit']);
     }
 
+    public function test_elementary_worksheet_prompts_have_exact_answers(): void
+    {
+        $maths = new ExactMathAnswerService();
+        foreach ([
+            ['Convert 7.5 km into metres.', '7500', 'm'],
+            ['Convert 0.05 L into millilitres.', '50', 'mL'],
+            ['Convert 2.5 minutes into seconds.', '150', 's'],
+            ['Convert 54 km/h into m/s.', '15', 'm/s'],
+            ['Convert 10 m/s into km/h.', '36', 'km/h'],
+            ['What do we call a 3-sided polygon?', 'triangle', null],
+            ['What is the sum of the interior angles of a pentagon?', '540', '°'],
+            ['How many sides does a decagon have?', '10', null],
+            ['The sum of the interior angles of a polygon is 1080 degrees. Name the polygon.', 'octagon', null],
+        ] as [$text, $expected, $unit]) {
+            $answer = $maths->suggest(['instructions' => '', 'text' => $text])['answer'];
+            self::assertSame($expected, $answer['final_answer'], $text);
+            self::assertSame($unit, $answer['unit']);
+        }
+        foreach (['Convert 5 litres into seconds.', 'Convert 5 km into', 'The sum of the interior angles of a polygon is 123 degrees. How many sides does it have?'] as $text) {
+            self::assertFalse($maths->suggest(['instructions' => '', 'text' => $text])['supported']);
+        }
+    }
+
     public function test_ambiguous_or_unsupported_prompts_require_review(): void
     {
         $maths = new ExactMathAnswerService();

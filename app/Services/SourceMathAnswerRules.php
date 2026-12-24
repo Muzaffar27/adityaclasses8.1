@@ -124,6 +124,10 @@ class SourceMathAnswerRules
                 if ($root ** 2 !== $discriminant || ($b + $root) % 2) return null;
                 $p = intdiv($b - $root, 2); $q = intdiv($b + $root, 2);
                 $answer = '('.BoundedPolynomial::format([$x => 1, '' => $p]).')('.BoundedPolynomial::format([$x => 1, '' => $q]).')';
+            } elseif (count($original) === 2 && ($original[$x.$x] ?? 0) === -1 && ($original[''] ?? 0) > 0) {
+                $root = (int) sqrt($original['']);
+                if ($root ** 2 !== $original['']) return null;
+                $answer = '('.$root.'-'.$x.')('.$root.'+'.$x.')';
             } elseif ($gcd > 1 && !array_filter(array_keys($original), fn ($term) => strlen($term) > 1)) {
                 $answer = $gcd.'('.BoundedPolynomial::format(array_map(fn ($value) => intdiv($value, $gcd), $original)).')';
             } else {
@@ -256,7 +260,48 @@ class SourceMathAnswerRules
             ?? $this->mean($instruction, $text)
             ?? $this->geometry($instruction, $text)
             ?? $this->proportion($instruction, $text)
-            ?? $this->conversion($instruction, $text);
+            ?? $this->conversion($instruction, $text)
+            ?? ($instruction === '' ? $this->elementaryWorksheet($text) : null);
+    }
+
+    private function elementaryWorksheet(string $text): ?array
+    {
+        if (preg_match('/^Convert ([\d.,]+) (\S+) into (\S+)\.$/iD', $text, $m)) {
+            $units = [
+                'km' => ['length', 1000, 1, 'km'], 'kilometres' => ['length', 1000, 1, 'km'],
+                'm' => ['length', 1, 1, 'm'], 'metres' => ['length', 1, 1, 'm'],
+                'l' => ['volume', 1000, 1, 'L'], 'litres' => ['volume', 1000, 1, 'L'],
+                'ml' => ['volume', 1, 1, 'mL'], 'millilitres' => ['volume', 1, 1, 'mL'],
+                'hours' => ['time', 3600, 1, 'h'], 'minutes' => ['time', 60, 1, 'min'], 'seconds' => ['time', 1, 1, 's'],
+                'km/h' => ['speed', 5, 18, 'km/h'], 'm/s' => ['speed', 1, 1, 'm/s'],
+            ];
+            $from = $units[strtolower($m[2])] ?? null;
+            $to = $units[strtolower($m[3])] ?? null;
+            if (!$from || !$to || $from[0] !== $to[0]) return null;
+            [$n, $d] = $this->amount($m[1]);
+            return $this->numeric($n * $from[1] * $to[2], $d * $from[2] * $to[1],
+                'Convert '.$m[1].' '.$m[2].' to '.$m[3].' using the unit conversion factors.', $to[3]);
+        }
+        $names = [3 => 'triangle', 4 => 'quadrilateral', 5 => 'pentagon', 6 => 'hexagon', 7 => 'heptagon',
+            8 => 'octagon', 9 => 'nonagon', 10 => 'decagon', 11 => 'hendecagon', 12 => 'dodecagon'];
+        if (preg_match('/^(?:What do we call|What is the name of|How do we call) an? (\d{1,2})-sided polygon\?$/iD', $text, $m)) {
+            $name = $names[(int) $m[1]] ?? null;
+            return $name ? $this->symbolic($name, 'A polygon with '.$m[1].' sides is a '.$name.'.') : null;
+        }
+        if (preg_match('/^(?:How many sides does an? ([a-z]+) have\?|(?:Calculate|What is) the sum of the interior angles of an? ([a-z]+)[.?])$/iD', $text, $m)) {
+            $sides = array_search(strtolower($m[1] ?: $m[2]), $names, true);
+            if (!$sides) return null;
+            return $m[1] ? $this->numeric($sides, 1, 'The polygon has '.$sides.' sides.')
+                : $this->numeric(($sides - 2) * 180, 1, 'Interior angle sum = ('.$sides.' − 2) × 180°.', '°');
+        }
+        if (preg_match('/^The sum of the interior angles of a polygon is (\d{1,6}) degrees\. (How many sides does it have\?|Name the polygon\.)$/iD', $text, $m)) {
+            $sum = (int) $m[1];
+            if ($sum < 180 || $sum % 180 !== 0) return null;
+            $sides = intdiv($sum, 180) + 2;
+            return str_starts_with(strtolower($m[2]), 'how') ? $this->numeric($sides, 1, 'Number of sides = '.$sum.'/180 + 2.')
+                : (isset($names[$sides]) ? $this->symbolic($names[$sides], 'Number of sides = '.$sides.'.') : null);
+        }
+        return null;
     }
 
     private function integer(string $value): int
