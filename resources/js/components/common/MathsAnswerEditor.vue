@@ -4,7 +4,8 @@
             <HandwritingPad ref="pad" :model-value="modelValue.working_ink" :label="'Question ' + number + ' working'"
                 :available="handwritingAvailable" :active="handwritingAvailable" :read-only="readOnly"
                 :typing="typingMode && handwritingAvailable" :keyboard-open="opened && field === 'working'" :legacy-working="handwritingAvailable || readOnly ? modelValue.working : ''"
-                :keyboard-height="opened ? panelHeight : 0"
+                :keyboard-height="opened ? panelHeight : 0" :shared-vertical="handwritingAvailable && !readOnly"
+                :final-answer-open="opened && field === 'answer'"
                 @update:model-value="updateWorkspace" @pen="selectPen" @block-selected="activateWorkingAtCursor" @limit="limitReached = $event">
                 <template #tools>
                     <button type="button" class="keyboard-toggle" :aria-pressed="typingMode" :aria-expanded="opened && field === 'working'" @click="toggleKeyboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M7 15h10" stroke-linecap="round"/></svg><span>Keyboard</span></button>
@@ -31,6 +32,7 @@
             </div>
         </div>
         <Teleport to="body">
+            <TestPageScrollbar v-if="!readOnly" :keyboard-height="opened ? panelHeight : 0" />
             <div v-if="opened && !readOnly" ref="panel" class="answer-keyboard docked"
                  role="region" aria-label="Maths keypad" @keydown.esc.prevent="closeKeyboard">
                 <div class="keyboard-header">
@@ -83,6 +85,7 @@ import { usePressRepeat } from '../../composables/pressRepeat';
 
 import MathsEntryField from './MathsEntryField.vue';
 import HandwritingPad from './HandwritingPad.vue';
+import TestPageScrollbar from './TestPageScrollbar.vue';
 
 const props = defineProps({ modelValue: { type: Object, required: true }, number: { type: Number, required: true }, readOnly: Boolean, handwritingAvailable: Boolean });
 const emit = defineEmits(['update:modelValue']);
@@ -128,7 +131,9 @@ function keepBlockVisible() {
         const bounds = pad.value?.activeBounds();
         if (!bounds || !panel.value || field.value !== 'working') return;
         const top = panel.value.getBoundingClientRect().top;
-        const delta = bounds.bottom > top - 12 ? bounds.bottom - top + 12 : Math.min(0, bounds.top - 75);
+        const toolbarBottom = editor.value?.querySelector('.ink-tools')?.getBoundingClientRect().bottom ?? 0;
+        const lowerEdge = Math.max(75, toolbarBottom + 4);
+        const delta = bounds.bottom > top - 12 ? bounds.bottom - top + 12 : Math.min(0, bounds.top - lowerEdge);
         if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'smooth' });
     });
 }
@@ -139,12 +144,34 @@ function keepAnswerVisible() {
         const bounds = answerBody.value.getBoundingClientRect();
         const top = panel.value.getBoundingClientRect().top;
         const delta = bounds.bottom > top - 12 ? bounds.bottom - top + 12 : Math.min(0, bounds.top - 75);
-        if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'smooth' });
+        if (Math.abs(delta) > 2) window.scrollBy({ top: delta, behavior: 'instant' });
     });
 }
 function measure() {
     if (grid.value) gridWidth.value = grid.value.clientWidth;
     if (panel.value) panelHeight.value = Math.ceil(panel.value.getBoundingClientRect().height);
+}
+function alignWorkingPad() {
+    if (!opened.value || field.value !== 'working' || !panel.value) return;
+    if (editor.value?.querySelector('.shared-vertical')) {
+        keepBlockVisible();
+        return;
+    }
+    const tools = editor.value?.querySelector('.ink-tools');
+    if (!tools) return;
+    const pinned = editor.value.closest('article')?.querySelector('.working-question.is-pinned');
+    const writingArea = editor.value.querySelector('.pad-viewport');
+    if (pinned && writingArea && window.innerWidth < 1100) {
+        // Align the actual canvas beneath the two sticky controls.
+        requestAnimationFrame(() => {
+            if (!opened.value || field.value !== 'working') return;
+            const top = pinned.offsetHeight + tools.offsetHeight;
+            window.scrollBy({ top: writingArea.getBoundingClientRect().top - top, behavior: 'instant' });
+        });
+        return;
+    }
+    const available = panel.value.getBoundingClientRect().top - tools.getBoundingClientRect().bottom;
+    if (available < 160) tools.scrollIntoView({ block: 'start' });
 }
 // Defer reactive grid changes until after the current resize delivery.
 let measurement;
@@ -157,6 +184,7 @@ watch(panel, element => {
     if (element) {
         observer.observe(element);
         measure();
+        nextTick(alignWorkingPad);
     }
 }, { flush: 'post' });
 
@@ -201,6 +229,8 @@ async function openKeyboard(name) {
     await nextTick();
     if (name === 'working' && props.handwritingAvailable) {
         await pad.value?.beginTyping();
+        await nextTick();
+        alignWorkingPad();
     } else {
         activeInput()?.focus();
         if (name === 'answer') keepAnswerVisible();
@@ -235,6 +265,7 @@ function navigate(command) {
     input?.navigate(command);
 }
 function outsidePress(event) {
+    if (event.target.closest?.('.test-page-scroll')) return;
     const path = event.composedPath();
     if (!path.includes(editor.value) && !path.includes(panel.value)) closeKeyboard();
 }
@@ -303,6 +334,7 @@ onUnmounted(() => {
 .keyboard-footer .done-key svg{width:23px;height:23px;stroke-width:2}
 .keyboard-footer .repeat-backspace{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .keyboard-footer .line-key{font-size:12px;font-weight:650}
+.keyboard-footer button[aria-label="Space"]{font-size:14px}
 .entry-hint{font-size:12px;line-height:1.5;color:#526479;margin:8px 0}
 .error{color:#8c2430;font-size:13px;margin:6px 0}
 /* Override the framework's 300px document minimum only on answer screens. */

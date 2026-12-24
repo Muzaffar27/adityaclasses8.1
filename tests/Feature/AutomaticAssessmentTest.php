@@ -32,6 +32,7 @@ class AutomaticAssessmentTest extends TestCase
         Storage::fake('local');
         $this->student = User::factory()->create(['role' => 'student']); $this->tutor = User::factory()->create(['role' => 'tutor']);
         $this->grade = Grade::create(['name' => 'Grade 8'])->id; $this->subject = Subject::create(['name' => 'Mathematics'])->id;
+        $this->student->studentProfile()->create(['grade_id' => $this->grade]);
         LessonAccess::create(['user_id' => $this->student->id, 'grade_id' => $this->grade, 'subject_id' => $this->subject, 'status' => 'accepted']);
         $bank = [];
         foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $index => $topic) {

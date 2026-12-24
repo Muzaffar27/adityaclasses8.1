@@ -1,12 +1,23 @@
 <template>
     <section v-if="available || hasInk || $slots.working" class="handwriting-pad" :class="{ 'active-pad': writing }" :aria-label="`${label} handwriting area`">
             <div v-if="writing" class="ink-tools">
-                <button type="button" class="page-tool" aria-label="Previous writing page" :disabled="pageIndex === 0" @click="changePage(pageIndex - 1)"><ChevronLeftIcon /><span>Prev</span></button>
                 <button type="button" :aria-pressed="!erasing && !typing" @click="selectPen(false)"><PencilIcon /><span>Pen</span></button>
                 <button type="button" :aria-pressed="erasing && !typing" @click="selectPen(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m4 13 9-9 7 7-9 9H8l-4-4a2 2 0 0 1 0-3Z"/><path d="m8 9 7 7M11 20h10"/></svg><span>Eraser</span></button>
                 <button type="button" :disabled="!history.length && !strokes.length" @click="undo"><ArrowUturnLeftIcon /><span>Undo</span></button>
                 <slot name="tools" />
-                <button type="button" class="page-tool" aria-label="Next writing page" :title="'Page ' + (pageIndex + 1) + ' of ' + pageCount" :disabled="pageIndex >= pageLayout.length - 1" @click="changePage(pageIndex + 1)"><ChevronRightIcon /><span>{{ pageIndex + 1 }}/{{ pageCount }}</span></button>
+                <div class="page-tools">
+                    <button type="button" class="page-tool" aria-label="Previous writing page" :disabled="pageIndex === 0" @click="changePage(pageIndex - 1)"><ChevronLeftIcon /><span>Prev</span></button>
+                    <button type="button" class="page-tool add-page" aria-label="Add writing page" title="Add writing page"
+                        :disabled="pageCount >= maxPages" @click="addPage">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M11.5 4H16l4 4v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-7.5M16 4v4h4" />
+                            <path d="M3 6.5h7M6.5 3v7M10.5 13h6M10.5 16.5h6" />
+                        </svg>
+                        <span>New</span>
+                    </button>
+                    <button type="button" class="page-tool" aria-label="Next writing page" :title="'Page ' + (pageIndex + 1) + ' of ' + pageCount" :disabled="pageIndex >= pageLayout.length - 1" @click="changePage(pageIndex + 1)"><ChevronRightIcon /><span>{{ pageIndex + 1 }}/{{ pageCount }}</span></button>
+                </div>
             </div>
             <slot name="working" />
             <div v-if="!writing && pages.length > 1" class="ink-pages" aria-label="Working pages">
@@ -15,7 +26,7 @@
                 <button type="button" aria-label="Next writing page" :disabled="pageIndex === pages.length - 1" @click="changePage(pageIndex + 1)"><ChevronRightIcon /></button>
             </div>
             <div v-if="writing || hasInk || $slots.overlay" class="pad-workspace"
-                :class="{ 'with-scrollbars': scrollable }" :style="{ '--keypad-height': keyboardHeight + 'px' }">
+                :class="{ 'with-scrollbars': scrollable, 'shared-vertical': sharedVertical && writing }" :style="{ '--keypad-height': keyboardHeight + 'px' }">
               <div :id="viewportId" ref="viewport" class="pad-viewport" @scroll.passive="onScroll">
                 <div v-for="({ page, extent }, index) in pageLayout" :key="index" class="page-surface"
                     :class="{ 'typing-mode': writing && typing }" :data-page="index"
@@ -36,34 +47,26 @@
                     @pointerup="finishStroke" @pointercancel="finishStroke" @lostpointercapture="finishStroke"></canvas>
               </div>
               <template v-if="scrollable">
-                <PadScrollbar class="pad-vertical" vertical label="Scroll working pad up or down" :controls="viewportId"
+                <PadScrollbar v-if="!sharedVertical || !writing" class="pad-vertical" vertical label="Scroll working pad up or down" :controls="viewportId"
                     :value="scroll.y" :max="scroll.maxY" :viewport="scroll.height"
                     @scroll="move('top', $event)" />
                 <PadScrollbar class="pad-horizontal" label="Scroll working pad left or right" :controls="viewportId"
                     :value="scroll.x" :max="scroll.maxX" :viewport="scroll.width"
                     @scroll="(value, extend) => move('left', value, extend)" @extend="extendAtEdge(0)" />
               </template>
-              <button v-if="writing" type="button" class="add-page" aria-label="Add writing page" title="Add writing page"
-                    :disabled="pageCount >= maxPages" @click="addPage">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M11.5 4H16l4 4v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-7.5M16 4v4h4" />
-                      <path d="M3 6.5h7M6.5 3v7M10.5 13h6M10.5 16.5h6" />
-                  </svg>
-              </button>
             </div>
             <p v-if="message" class="ink-message" :class="{ 'sr-only': !offerPage }" role="status">{{ message }}</p>
     </section>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { PencilIcon, ArrowUturnLeftIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline';
 import { eraseInk, workingExtent, growWorkingExtent } from '../../utils/handwriting.mjs';
 import MathsEntryField from './MathsEntryField.vue';
 import PadScrollbar from './PadScrollbar.vue';
 
-const props = defineProps({ modelValue: { type: Object, default: null }, label: { type: String, required: true }, available: Boolean, active: Boolean, readOnly: Boolean, typing: Boolean, keyboardOpen: Boolean, legacyWorking: { type: String, default: '' }, keyboardHeight: { type: Number, default: 0 } });
+const props = defineProps({ modelValue: { type: Object, default: null }, label: { type: String, required: true }, available: Boolean, active: Boolean, readOnly: Boolean, typing: Boolean, keyboardOpen: Boolean, legacyWorking: { type: String, default: '' }, keyboardHeight: { type: Number, default: 0 }, sharedVertical: Boolean, finalAnswerOpen: Boolean });
 const emit = defineEmits(['update:modelValue', 'writing', 'pen', 'block-selected', 'limit']);
 const canvas = ref(null);
 const viewport = ref(null);
@@ -72,6 +75,7 @@ const scroll = ref({ x: 0, y: 0, maxX: 0, maxY: 0, width: 0, height: 0 });
 const extraColumns = ref(2);
 const offerPage = ref(false);
 const writing = computed(() => props.active && props.available && !props.readOnly);
+const documentScrolling = computed(() => props.sharedVertical && writing.value);
 const histories = ref({});
 const erasing = ref(false);
 let eraserPoint = null;
@@ -130,15 +134,31 @@ function paperSize() {
     return { width: rect.width / extent.value[0], height: rect.height / extent.value[1] };
 }
 
+function visibleArea() {
+    const element = viewport.value;
+    const rect = element.getBoundingClientRect();
+    if (!documentScrolling.value) {
+        return { top: rect.top, bottom: rect.bottom, offset: element.scrollTop, height: element.clientHeight };
+    }
+    const toolbar = element.closest('.handwriting-pad')?.querySelector('.ink-tools');
+    const toolbarBottom = toolbar?.getBoundingClientRect().bottom ?? 0;
+    const railTop = element.parentElement.querySelector('.pad-horizontal')?.getBoundingClientRect().top ?? Infinity;
+    const top = Math.max(rect.top, toolbarBottom, 0);
+    const bottom = Math.min(rect.bottom, window.innerHeight - props.keyboardHeight, railTop);
+    const offset = Math.max(0, Math.min(element.clientHeight - 1, top - rect.top));
+    return { top, bottom, offset, height: Math.max(0, bottom - top) };
+}
+
 function redraw() {
     if (!canvas.value || !viewport.value) return;
-    const { scrollLeft, scrollTop, clientWidth, clientHeight } = viewport.value;
+    const { scrollLeft, clientWidth } = viewport.value;
+    const view = visibleArea();
     const scale = Math.min(window.devicePixelRatio || 1, 3);
     const width = Math.round(clientWidth * scale);
-    const height = Math.round(clientHeight * scale);
+    const height = Math.max(1, Math.round(view.height * scale));
     canvas.value.style.width = clientWidth + 'px';
-    canvas.value.style.height = clientHeight + 'px';
-    canvas.value.style.transform = `translate(${scrollLeft}px, ${scrollTop}px)`;
+    canvas.value.style.height = Math.max(1, view.height) + 'px';
+    canvas.value.style.transform = `translate(${scrollLeft}px, ${view.offset}px)`;
     if (canvas.value.width !== width) canvas.value.width = width;
     if (canvas.value.height !== height) canvas.value.height = height;
     const context = canvas.value.getContext('2d');
@@ -148,8 +168,11 @@ function redraw() {
     context.lineJoin = 'round';
     context.strokeStyle = '#183b59';
     context.fillStyle = '#183b59';
-    const view = viewport.value.getBoundingClientRect();
     const visible = [];
+    if (view.height === 0) {
+        if (visiblePages.value.length) visiblePages.value = visible;
+        return;
+    }
     for (const [index, element] of viewport.value.querySelectorAll('.page-surface').entries()) {
         const rect = element.getBoundingClientRect();
         if (rect.bottom <= view.top || rect.top >= view.bottom) continue;
@@ -226,7 +249,12 @@ async function changePage(index, focusWorking = true) {
     finishStroke();
     selectPage(index);
     await nextTick();
-    viewport.value?.scrollTo({ top: pageSurface(index)?.offsetTop ?? 0 });
+    const surface = pageSurface(index);
+    if (documentScrolling.value && surface) {
+        const toolbar = viewport.value.closest('.handwriting-pad').querySelector('.ink-tools');
+        const inset = toolbar.offsetHeight + (parseFloat(getComputedStyle(toolbar).top) || 0);
+        window.scrollBy({ top: surface.getBoundingClientRect().top - inset, behavior: 'instant' });
+    } else viewport.value?.scrollTo({ top: surface?.offsetTop ?? 0 });
     topPage = index;
     measureViewport();
     if (focusWorking && props.typing && props.keyboardOpen) await beginTyping();
@@ -337,7 +365,7 @@ async function beginTyping() {
     const surface = pageSurface();
     const rect = surface.getBoundingClientRect();
     const { width, height } = paperSize();
-    const occupied = Math.max(viewport.value.scrollTop - surface.offsetTop, workingBottom(rect, height));
+    const occupied = Math.max(visibleArea().offset - surface.offsetTop, workingBottom(rect, height));
     const line = Math.ceil((occupied + (occupied ? 5 : 0)) / ruleHeight);
     await placeLine(viewport.value.scrollLeft / width + 0.03, line, height);
 }
@@ -370,7 +398,7 @@ function activeBounds() {
     const rect = viewport.value.getBoundingClientRect();
     const vertical = bounds.bottom > rect.bottom - 8 ? bounds.bottom - rect.bottom + 8 : Math.min(0, bounds.top - rect.top);
     const horizontal = bounds.right > rect.right - 8 ? bounds.right - rect.right + 8 : Math.min(0, bounds.left - rect.left);
-    if (vertical || horizontal) viewport.value.scrollBy(horizontal, vertical);
+    if (vertical || horizontal) viewport.value.scrollBy(horizontal, documentScrolling.value ? 0 : vertical);
     return activeInput()?.activeBounds();
 }
 defineExpose({ beginTyping, activeInput, activeBounds, backspaceIndent, newLine });
@@ -486,13 +514,32 @@ function measureViewport() {
     redraw();
 }
 function onScroll() {
+    if (!viewport.value) return;
     measureViewport();
-    if (pointer !== null) return;
+    if (pointer !== null || !visiblePages.value.length || (documentScrolling.value && props.finalAnswerOpen)) return;
     const surfaces = [...viewport.value.querySelectorAll('.page-surface')];
-    const index = surfaces.findLastIndex(page => page.offsetTop <= viewport.value.scrollTop + 1);
+    const offset = visibleArea().offset;
+    const index = surfaces.findLastIndex(page => page.offsetTop <= offset + 1);
+    // A direct jump to the end should reach the final answer. Entering a blank
+    // preview by drawing or by the page buttons can still create the next sheet.
+    if (documentScrolling.value && index >= pageCount.value
+        && window.scrollY + document.documentElement.clientHeight >= document.documentElement.scrollHeight - 2) return;
     if (index >= 0 && (index !== topPage || !visiblePages.value.includes(pageIndex.value))) selectPage(index);
     topPage = index;
 }
+let scrollFrame;
+function onDocumentScroll() {
+    if (!documentScrolling.value || scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = null;
+        onScroll();
+    });
+}
+onMounted(() => {
+    window.addEventListener('scroll', onDocumentScroll, { passive: true });
+    window.addEventListener('resize', onDocumentScroll);
+});
+watch(() => props.keyboardHeight, onDocumentScroll);
 function undo() {
     finishStroke();
     updatePageAt(pageIndex.value, { strokes: history.value.length ? history.value.at(-1) : strokes.value.slice(0, -1) });
@@ -524,26 +571,41 @@ watch(writing, async value => {
 onBeforeUnmount(() => {
     finishStroke();
     observer?.disconnect();
+    cancelAnimationFrame(scrollFrame);
+    window.removeEventListener('scroll', onDocumentScroll);
+    window.removeEventListener('resize', onDocumentScroll);
 });
 </script>
 
 <style scoped>
 .handwriting-pad{display:grid;gap:8px;min-width:0;color:#183b59}
 .active-pad{display:contents}
-.ink-tools{position:sticky;top:0;z-index:125;display:grid;grid-template-columns:44px repeat(4,minmax(0,1fr)) 44px;align-items:stretch;gap:3px;padding:5px;background:#e8eff7;border-bottom:1px solid #b9cadd;box-shadow:0 3px 8px #183b5914;border-radius:10px 10px 0 0}
+.ink-tools{position:sticky;top:0;z-index:125;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;align-items:stretch;gap:3px;padding:5px;background:#e8eff7;border-bottom:1px solid #b9cadd;box-shadow:0 3px 8px #183b5914;border-radius:10px 10px 0 0}
 .ink-tools button,.ink-tools :deep(button){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:50px;padding:4px 1px;font:600 11px/1.1 system-ui;border:1px solid #bac4d2;border-radius:8px;background:#fff;color:#183b59;cursor:pointer;touch-action:manipulation}
 .ink-tools svg,.ink-tools :deep(svg){width:19px;height:19px;flex:none}
 .ink-tools .page-tool{background:#f4f7fa;border-color:#b6c6d6;color:#244f73}
+.page-tools{display:grid;grid-template-columns:repeat(3,minmax(44px,1fr));gap:3px}
+@media (max-width: 375px) {
+    .ink-tools{grid-template-columns:repeat(4,minmax(0,1fr));padding:3px;gap:3px}
+    .page-tools{grid-column:1/-1}
+    .ink-tools .page-tools button{flex-direction:row;min-height:44px;height:44px}
+}
+@media (max-width: 375px) and (max-height: 650px) {
+    :global(body:has(.answer-keyboard.docked) .answer-workspace:has(.working-question.is-pinned) .ink-tools .page-tools) {
+        display: none;
+    }
+}
 .ink-tools button:disabled{opacity:.45;cursor:default}
 .ink-tools button:focus-visible{outline:3px solid #3975bc;outline-offset:2px}
 .pad-workspace{--paper-height:clamp(420px,72svh,720px);min-width:0;background:#e8eff7}
 .pad-workspace.with-scrollbars{display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto 44px;--app-scroll-track:#d4dfee;--app-scroll-thumb:#617ca9;--app-scroll-active:#345d91}
+.pad-workspace.shared-vertical .pad-viewport{grid-column:1 / -1;height:auto;overflow-x:auto;overflow-y:hidden}
+.pad-workspace.shared-vertical .pad-horizontal{position:sticky;bottom:var(--keypad-height);z-index:5;background:#e8eff7}
 .pad-viewport{position:relative;min-width:0;height:var(--paper-height);overflow:hidden;overflow-anchor:none;scroll-margin-top:64px}
 .with-scrollbars .pad-viewport{height:min(var(--paper-height),max(96px,calc(100dvh - var(--keypad-height) - 110px)));overflow:auto;scrollbar-width:none}
 .with-scrollbars .pad-viewport::-webkit-scrollbar{display:none}
 .pad-vertical{grid-area:1 / 2}
-.pad-horizontal{grid-area:2 / 1}
-.pad-workspace .add-page{grid-area:2 / 2;display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:transparent;border:0;color:#244f73;cursor:pointer}
+.pad-horizontal{grid-area:2 / 1 / 3 / -1}
 .add-page svg{width:22px;height:22px}
 .add-page:disabled{opacity:.45;cursor:default}
 .ink-message:not(.sr-only){padding:6px 10px;background:#e8eff7;color:#183b59;font-size:14px}

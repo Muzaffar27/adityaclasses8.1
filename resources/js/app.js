@@ -128,9 +128,13 @@ const canUseServiceWorker =
 
 if (canUseServiceWorker) {
     let refreshing = false;
+    let controlled = Boolean(navigator.serviceWorker.controller);
 
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (refreshing) return;
+        const firstClaim = !controlled;
+        controlled = Boolean(navigator.serviceWorker.controller);
+        // First install already has the current shell. Never interrupt an open test or its autosave.
+        if (refreshing || firstClaim || /^\/test-papers(?:\/|$)/.test(window.location.pathname)) return;
 
         refreshing = true;
         window.location.reload();

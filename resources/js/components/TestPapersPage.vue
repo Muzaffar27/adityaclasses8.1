@@ -1,6 +1,6 @@
 <template>
     <Layout title="">
-        <main class="papers-page" :class="{ 'paper-reader': viewingPaper }">
+        <main id="test-reader" class="papers-page" :class="{ 'paper-reader': viewingPaper }">
             <template v-if="!viewingPaper">
                 <template v-if="managedAccount">
                     <router-link class="account-back" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', student: studentId } }">
@@ -175,7 +175,7 @@
                     </details>
                 </aside>
             </div>
-            <section v-if="paper" class="paper" aria-labelledby="paper-heading">
+            <section v-if="paper && !starting" class="paper" aria-labelledby="paper-heading">
                 <header class="reader-header" :class="{ 'reader-results': paper.status === 'marked', 'reader-active': canEdit }">
                     <button class="back-link" type="button" :disabled="busy" aria-label="Back to papers" @click="closePaper">
                         <ArrowLeftIcon aria-hidden="true" /><span v-if="!canEdit">Back to papers</span>
@@ -254,23 +254,21 @@
                 </div>
                 <article v-for="(question, index) in visibleQuestions" :key="question.number" class="question" :class="{ 'answer-workspace': canEdit }"
                     :data-result="question.result && (question.result.correct ? 'correct' : 'incorrect')">
-                    <div class="question-prompt">
-                        <div class="question-heading">
-                            <h3>Question {{ questionOffset + index + 1 }}</h3>
-                            <span v-if="canEdit" class="question-answer-state" :class="{ complete: !missingAnswers.includes(questionOffset + index + 1) }">{{ missingAnswers.includes(questionOffset + index + 1) ? 'Unanswered' : 'Answered' }}</span>
+                    <WorkingQuestion :number="questionOffset + index + 1" :content="question.content"
+                        :answered="canEdit ? !missingAnswers.includes(questionOffset + index + 1) : undefined"
+                        :disabled="busy" @answer="answerEditors[index]?.focusAnswer()">
+                        <template #result>
                             <span v-if="question.result" class="result-label">
                                 <CheckCircleIcon v-if="question.result.correct" aria-hidden="true" />
                                 <XCircleIcon v-else aria-hidden="true" />
                                 {{ question.result.correct ? 'Correct' : 'Incorrect' }}
                             </span>
-                        </div>
-                        <StructuredQuestion :content="question.content" />
+                        </template>
                         <div v-for="diagram in question.content.diagrams || []" :key="diagram.url" class="diagram">
                             <a v-if="images[diagram.url]" :href="images[diagram.url]" target="_blank" rel="noopener"><img :src="images[diagram.url]" :alt="`Diagram for question ${questionOffset + index + 1}`" @error="badImage(diagram.url)" /></a>
                             <p v-else-if="imageErrors[diagram.url]" class="error">Diagram could not load. <button type="button" @click="loadImage(diagram.url)">Retry</button></p><p v-else role="status">Loading diagram…</p>
                         </div>
-                        <button v-if="canEdit" class="answer-shortcut" type="button" :disabled="busy" @click="answerEditors[index]?.focusAnswer()">{{ missingAnswers.includes(questionOffset + index + 1) ? 'Enter final answer' : 'Edit final answer' }} <ArrowRightIcon aria-hidden="true" /></button>
-                    </div>
+                    </WorkingQuestion>
                     <section v-if="paper.status === 'marked'" class="answer-review" aria-label="Answer review">
                         <h4>{{ reviewing ? 'Student’s answer' : 'Your answer' }}</h4>
                         <MathsEntryField v-if="drafts[question.number]?.answer" :model-value="drafts[question.number].answer"
@@ -307,7 +305,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, ChevronDownIcon, ClipboardDocumentListIcon, ClockIcon, Cog6ToothIcon, XCircleIcon } from '@heroicons/vue/24/outline';
 import Layout from './common/Layout.vue';
-import StructuredQuestion from './common/StructuredQuestion.vue';
+import WorkingQuestion from './common/WorkingQuestion.vue';
 import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 import MathsAnswerEditor from './common/MathsAnswerEditor.vue';
 import MathsEntryField from './common/MathsEntryField.vue';
@@ -337,6 +335,7 @@ const loading = ref(false), busy = ref(false), error = ref(''), notice = ref('')
 const timingRows = ref([]), timingLoading = ref(false), timingError = ref('');
 const automationError = ref(''), courseOptionsError = ref('');
 const drafts = ref({}), revision = ref(0), questionPage = ref(1), dirty = ref(new Set()), saving = ref(false), saveError = ref(''), conflict = ref(false), confirmSubmission = ref(false);
+const starting = ref(false);
 const viewingPaper = computed(() => Boolean(paper.value || route.params.paper));
 const reviewing = computed(() => staff.value && Number(paper.value?.student_id) !== auth.user?.id);
 const canEdit = computed(() => paper.value?.status === 'started' && paper.value?.answering_available);
@@ -455,6 +454,7 @@ async function loadLists() {
     if (automatic.status === 'fulfilled') enrolments.value = automatic.value?.data.data || [];
 }
 async function load() {
+    if (route.params.paper) return openPaper(String(route.params.paper), false);
     loading.value = true; error.value = '';
     try {
         if (studentId.value && !grades.value.length) {
@@ -465,7 +465,6 @@ async function load() {
             } catch (e) { courseOptionsError.value = message(e); }
         }
         await loadLists();
-        if (route.params.paper) await openPaper(String(route.params.paper), false);
     } catch (e) { error.value = message(e); }
     finally { loading.value = false; }
 }
@@ -481,8 +480,23 @@ async function loadImage(url) {
     catch { if (generation === imageGeneration) imageErrors.value[url] = true; }
 }
 async function openPaper(id, navigate = true) {
-    const generation = ++paperGeneration; busy.value = true; error.value = '';
-    try { const { data } = await api.get(`/test-papers/${id}`); if (generation !== paperGeneration) return; clearImages(); setPaper(data); if (navigate) await router.push({ name: 'testPaper', params: { paper: id }, query: route.query }); data.questions.forEach(q => (q.content.diagrams || []).forEach(d => loadImage(d.url))); }
+    if (navigate) return router.push({ name: 'testPaper', params: { paper: id }, query: route.query });
+    const generation = ++paperGeneration;
+    listGeneration++;
+    busy.value = true;
+    error.value = '';
+    if (paper.value?.id !== id) {
+        clearImages();
+        paper.value = null;
+        window.scrollTo(0, 0);
+    }
+    try {
+        const { data } = await api.get(`/test-papers/${id}`);
+        if (generation !== paperGeneration) return;
+        clearImages();
+        setPaper(data);
+        data.questions.forEach(q => (q.content.diagrams || []).forEach(d => loadImage(d.url)));
+    }
     catch (e) { if (generation === paperGeneration) error.value = message(e); }
     finally { if (generation === paperGeneration) busy.value = false; }
 }
@@ -537,7 +551,22 @@ async function goToPage(target, scrollToQuestion = true) {
     pageSummary.value?.focus({ preventScroll: true });
     pageSummary.value?.scrollIntoView({ block: 'start' });
 }
-async function startPaper() { busy.value = true; try { const { data } = await api.post(`/test-papers/${paper.value.id}/start`); setPaper(data); await attention.refresh(true); } catch (e) { error.value = message(e); } finally { busy.value = false; } }
+async function startPaper() {
+    const generation = paperGeneration;
+    starting.value = true;
+    busy.value = true;
+    try {
+        const { data } = await api.post(`/test-papers/${paper.value.id}/start`);
+        if (generation !== paperGeneration) return;
+        setPaper(data);
+        attention.refresh(true);
+    } catch (e) {
+        if (generation === paperGeneration) error.value = message(e);
+    } finally {
+        if (generation === paperGeneration) busy.value = false;
+        starting.value = false;
+    }
+}
 async function prepareSubmit() {
     showMissingAnswers.value = true;
     if (missingAnswers.value.length) {
@@ -588,7 +617,20 @@ watch([paperGrade, paperSubject, paperTopic, paperStatus], async () => {
     if (generation === listGeneration) loading.value = false;
 });
 async function changePage(delta) { page.value += delta; loading.value = true; await loadLists(); loading.value = false; }
-watch(() => route.params.paper, id => { if (id && paper.value?.id !== id) openPaper(String(id), false); else if (!id) { paperGeneration++; clearImages(); paper.value = null; dirty.value.clear(); drafts.value = {}; busy.value = false; } });
+watch(() => route.params.paper, id => {
+    starting.value = false;
+    if (id) {
+        if (paper.value?.id !== id) openPaper(String(id), false);
+        return;
+    }
+    paperGeneration++;
+    clearImages();
+    paper.value = null;
+    dirty.value.clear();
+    drafts.value = {};
+    busy.value = false;
+    if (route.name === 'testPapers') load();
+});
 onBeforeRouteLeave(leaveSafely); onBeforeRouteUpdate((to, from) => to.params.paper !== from.params.paper ? leaveSafely() : true);
 onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); }); onBeforeUnmount(() => { clearTimeout(saveTimer); window.removeEventListener('beforeunload', warnUnsaved); paperGeneration++; listGeneration++; clearImages(); });
 </script>
@@ -910,7 +952,7 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .error { color: #fda4af; }
 .page-error { border: 1px solid #9e5268; }
 .reader-loading { margin-top: 10px; }
-.diagram, .question-prompt { min-width: 0; }
+.diagram { min-width: 0; }
 .diagram img { max-width: 100%; height: auto; }
 .question :deep(math) { max-width: 100%; }
 
@@ -997,8 +1039,6 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .topic-feedback progress::-moz-progress-bar { background: currentColor; }
 .focus-topic progress { color: #e79ac7; }
 .topic-count { color: var(--app-muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
-.question-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; }
-.paper .question .question-heading h3 { margin: 0; }
 .paper .question[data-result] { border-inline-start: 3px solid var(--result-border); }
 .question[data-result="correct"] { --result-border: #4eb990; --result-fill: #174539; --result-text: #c3f8dd; }
 .question[data-result="incorrect"] { --result-border: #db778e; --result-fill: #552a38; --result-text: #ffdce4; }
@@ -1078,28 +1118,13 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
     .paper .question-numbers { display:flex; gap:5px; overflow-x:auto; padding:3px 3px 5px; }
     .question-numbers button { flex:0 0 44px; min-height:44px; }
 }
-.paper .question.answer-workspace { scroll-margin-top: 16px; padding: 0; display: grid; gap: 12px; background: transparent; border: 0; box-shadow: none; --app-text: #172a44; --app-muted: #526479; }
-.answer-workspace .question-prompt { padding: clamp(16px, 2.5vw, 24px); border: 1px solid #c7d4df; border-radius: 12px; background: #fffefa; color: #172a44; box-shadow: 0 2px 6px #183b5910; }
-.paper .question.answer-workspace h3 { color: #244f73; font-size: 1rem; }
-.question-answer-state { margin-left: auto; padding: 3px 9px; border-radius: 6px; background: #edf1f5; color: #526479; font-size: .75rem; font-weight: 650; }
-.question-answer-state.complete { color: #12543c; background: #d9f3e8; }
-.answer-workspace .question-heading { padding-bottom: 12px; border-bottom: 1px solid #dce4eb; }
-.paper .answer-shortcut { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 16px; background: #edf3f9; color: #244f73; border-color: #c7d4df; }
-.answer-shortcut svg { width: 16px; height: 16px; }
-.paper .question.answer-workspace :deep(.question-text) { line-height: 1.65; }
-.paper .question.answer-workspace :deep(.question-maths) { padding-block: 9px; }
-.paper .question.answer-workspace :deep(.answer-editor) { margin-top: 0; }
-.paper .question.answer-workspace :deep(.response-sheet) { border-radius: 12px; }
 @media (min-width: 1100px) {
     .reader-header { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 24px; }
     .reader-heading { grid-column: 2; }
     .reader-header > .primary-action { grid-column: 3; }
-    .paper .question.answer-workspace { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
-    .answer-workspace .question-prompt { position: sticky; top: 12px; max-height: calc(100dvh - 24px); overflow: auto; }
 }
 @media(max-width:640px) {
     .question-numbers { grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); }
-    .paper .question.answer-workspace { margin-inline: 0; gap: 8px; }
     .reader-nav { margin: 12px 0; }
     .page-summary button { padding-inline: 8px; }
 }
