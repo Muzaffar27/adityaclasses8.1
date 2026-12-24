@@ -94,7 +94,7 @@ class SavedTestPaperTest extends TestCase
         ], range(1, 15));
     }
 
-    public function test_live_groups_require_grades_and_isolate_rosters_and_progress(): void
+    public function test_live_groups_allow_students_without_grades_and_isolate_rosters_and_progress(): void
     {
         (require database_path('migrations/2026_12_23_000001_create_tutor_groups.php'))->up();
         (require database_path('migrations/2026_12_23_000002_create_classroom_help.php'))->up();
@@ -107,30 +107,36 @@ class SavedTestPaperTest extends TestCase
         $this->postJson("/api/test-papers/$id/start")->assertUnprocessable();
         $this->getJson($url)->assertForbidden();
         $this->postJson($url, $group)->assertForbidden();
-        $this->postJson("$url/assign-grade", ['grade_id' => $this->input['grade_id']] + $group)->assertForbidden();
         Sanctum::actingAs($this->tutor);
-        $this->postJson($url, $group)->assertUnprocessable();
-        $grade = ['grade_id' => $this->input['grade_id'], 'student_ids' => [$this->student->id, $this->other->id]];
-        $this->postJson("$url/assign-grade", $grade)->assertNoContent();
-        $this->postJson("$url/assign-grade", $grade)->assertUnprocessable();
+        $memberIds = [$this->student->id, $this->other->id];
         $key = $this->postJson($url, $group)->assertOk()->json('id');
         $progress = "$url/$key/progress";
+        $second = $this->postJson($url, ['name' => 'Friday', 'student_ids' => $memberIds])->assertOk()->json('id');
+        $this->getJson("$url/$second/progress")->assertOk()->assertJsonCount(2, 'students');
+        $this->deleteJson("$url/$second")->assertNoContent();
+        $this->getJson("$url/$second/progress")->assertNotFound();
+        $this->assertDatabaseMissing('tutor_group_members', ['group_id' => $second]);
+        $this->assertDatabaseHas('users', ['id' => $this->other->id]);
+        $this->getJson($progress)->assertOk()->assertJsonPath('students.0.grade_id', null);
+
         $this->putJson("$url/$key", ['student_ids' => [$this->tutor->id]] + $group)->assertUnprocessable();
-        $this->putJson("$url/$key", ['student_ids' => $grade['student_ids']] + $group)->assertOk();
+        $this->putJson("$url/$key", ['student_ids' => $memberIds] + $group)->assertOk();
         $this->getJson($progress)->assertOk()->assertJsonCount(2, 'students');
         $this->putJson("$url/$key", $group)->assertOk();
         $this->getJson($url)->assertOk()->assertJsonPath('groups.0.student_ids', $group['student_ids']);
         Sanctum::actingAs(User::factory()->create(['role' => 'tutor']));
         $this->getJson($progress)->assertNotFound();
         $this->putJson("$url/$key", $group)->assertNotFound();
+        $this->deleteJson("$url/$key")->assertNotFound();
         Sanctum::actingAs($this->student->fresh());
         $this->getJson($progress)->assertForbidden();
         $data = ['type' => 'paper', 'id' => $id, 'question' => 2];
         $this->postJson($ping, $data)->assertNotFound();
+        $this->student->studentProfile()->update(['grade_id' => $this->input['grade_id']]);
         $questions = $this->postJson("/api/test-papers/$id/start")->assertOk()->json('questions');
         $this->postJson($ping, ['question' => 16] + $data)->assertUnprocessable();
         Sanctum::actingAs($this->tutor);
-        $this->putJson("$url/$key", ['student_ids' => $grade['student_ids']] + $group)->assertOk();
+        $this->putJson("$url/$key", ['student_ids' => $memberIds] + $group)->assertOk();
         $this->postJson($ping, $data)->assertForbidden();
         Sanctum::actingAs($this->other);
         $this->postJson($ping, $data)->assertNotFound();
@@ -139,7 +145,6 @@ class SavedTestPaperTest extends TestCase
         $this->student->studentProfile()->update(['grade_id' => null]);
         Sanctum::actingAs($this->student->fresh());
         $this->postJson("/api/test-papers/$id/start")->assertOk()->assertJsonPath('status', 'started');
-        $this->student->studentProfile()->update(['grade_id' => $this->input['grade_id']]);
         $this->postJson($ping, $data)->assertNoContent();
         $this->putJson("/api/test-papers/$id/answers", ['revision' => 0, 'answers' => [
             ['number' => $questions[0]['number'], 'answer' => '765432', 'working' => 'private working'],

@@ -1,154 +1,156 @@
 <template>
     <section class="live-class" :data-live="connected">
-        <header class="line">
+        <header class="line class-header">
             <div>
                 <h1>Live Class</h1>
-                <p v-if="groupId && !mode">{{ connected ? 'Connected · Live updates' : 'Periodic updates' }}</p>
-                <p v-else>Follow test papers and topic practice as students work.</p>
+                <p>Manage your groups and follow students as they work.</p>
             </div>
-            <div v-if="ready && !mode" class="actions">
-                <button v-if="ungraded.length" @click="openGrades">Assign grades · {{ ungraded.length }}</button>
-                <button class="primary" @click="edit(null)">+ New group</button>
-            </div>
+            <button v-if="ready" class="primary" :disabled="saving" @click="edit(null)">+ New group</button>
         </header>
         <p v-if="error" class="error" role="alert">{{ error }} <button v-if="!ready" @click="load">Retry</button></p>
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-        <p v-if="!ready && !error" class="panel">Loading groups…</p>
-        <form v-if="mode" class="panel" @submit.prevent="save">
-            <fieldset :disabled="saving">
-                <div class="line">
-                    <h2>{{ grading ? 'Assign missing grades' : editingId ? 'Edit group' : 'New group' }}</h2>
-                    <button type="button" @click="cancel">Cancel</button>
-                </div>
-                <template v-if="grading">
-                    <p>Choose students in the same class. This updates their profiles immediately. It does not change course access.</p>
-                    <label>Grade to assign
-                        <select v-model="grade" required>
-                            <option value="" disabled>Select grade</option>
-                            <option v-for="g in grades" :key="g.id" :value="g.id">{{ g.name }}</option>
-                        </select>
-                    </label>
-                </template>
-                <template v-else>
-                    <label>Group name
-                        <input v-model.trim="name" maxlength="100" required placeholder="e.g. Wednesday Maths" />
-                    </label>
-                    <div v-if="ungraded.length" class="line hint">
-                        <p>{{ ungraded.length }} students need a grade before they can join a group.</p>
-                        <button type="button" @click="openGrades">Assign grades</button>
-                    </div>
-                </template>
-                <div class="actions">
-                    <input v-model.trim="search" type="search" aria-label="Search students" placeholder="Search by name or student ID" />
-                    <select v-if="!grading" v-model="gradeFilter" aria-label="Filter by grade">
-                        <option value="">All grades</option>
-                        <option v-for="g in grades" :key="g.id" :value="g.id">{{ g.name }}</option>
-                    </select>
-                    <button type="button" :aria-pressed="onlySelected" @click="onlySelected = !onlySelected">{{ onlySelected ? 'Show all' : 'Selected only' }}</button>
-                </div>
-                <div class="choices">
-                    <label v-for="s in options" :key="s.id">
-                        <input v-model="selected" type="checkbox" :value="s.id" />
-                        <span>{{ s.name }} <small>#{{ s.id }}</small></span>
-                        <small v-if="!grading">{{ gradeName(s.grade_id) }}</small>
-                    </label>
-                    <p v-if="!options.length">No matching students.</p>
-                </div>
-                <div class="line">
-                    <strong>{{ selected.length }} selected</strong>
-                    <button class="primary" :disabled="grading ? !grade || !selected.length : !name">
-                        {{ saving ? 'Saving…' : grading ? 'Assign ' + gradeName(grade) : editingId ? 'Save group' : 'Create group' }}
+        <p v-if="!ready && !error" class="panel">Loading groups...</p>
+        <div v-if="ready" class="workspace">
+            <aside class="group-nav" aria-label="Your groups">
+                <div class="line nav-title"><h2>Your groups</h2><small>{{ groups.length }}</small></div>
+                <input v-if="groups.length > 5 || groupSearch" v-model.trim="groupSearch" type="search" placeholder="Find a group" aria-label="Find a group" />
+                <div class="group-list">
+                    <button v-for="g in filteredGroups" :key="g.id" type="button" class="group-link"
+                        :disabled="saving" :aria-current="g.id === groupId && !mode ? 'true' : undefined"
+                        @click="selectGroup(g)">
+                        <span class="group-icon"><UsersIcon /></span>
+                        <span><strong>{{ g.name }}</strong><small>{{ g.student_ids.length }} students</small></span>
+                        <span class="chevron" aria-hidden="true">&rsaquo;</span>
                     </button>
+                    <p v-if="!filteredGroups.length">{{ groups.length ? 'No matching groups.' : 'Create a group to get started.' }}</p>
                 </div>
-            </fieldset>
-        </form>
-        <div v-else-if="ready && !groups.length" class="panel empty">
-            <UsersIcon />
-            <h2>Set up your first group</h2>
-            <p>Assign any missing grades, then create a group and select your students.</p>
-        </div>
-        <template v-else-if="active && !mode">
-            <div class="panel">
-                <div class="line">
-                    <div class="actions">
-                        <select v-model="groupId" aria-label="Choose group">
-                            <option v-for="g in groups" :value="g.id" :key="g.id">{{ g.name }}</option>
-                        </select>
-                        <button @click="edit(active)">Edit group</button>
-                    </div>
-                    <small class="sync" :class="{good: updated && !syncError}">{{ syncError ? 'Updates paused' : updated ? 'Updated ' + updated : 'Connecting…' }}</small>
+            </aside>
+            <div class="group-content">
+                <form v-if="mode" class="panel editor" @submit.prevent="save">
+                    <fieldset :disabled="saving">
+                        <div class="line">
+                            <div><h2>{{ editingId ? 'Edit group' : 'New group' }}</h2><p>Choose the students who belong in this group.</p></div>
+                            <button type="button" @click="cancel">Cancel</button>
+                        </div>
+                        <label class="name-field">Group name
+                            <input v-model.trim="name" maxlength="100" required placeholder="e.g. Wednesday Maths" />
+                        </label>
+                        <div class="member-tabs" role="group" aria-label="Student list">
+                            <button type="button" :aria-pressed="!onlySelected" @click="onlySelected = false">All students <small>{{ students.length }}</small></button>
+                            <button type="button" :aria-pressed="onlySelected" @click="onlySelected = true">Group members <small>{{ members.length }}</small></button>
+                        </div>
+                        <div class="actions">
+                            <input v-model.trim="search" type="search" aria-label="Search students" placeholder="Search name, email or student ID" />
+                        </div>
+                        <div class="choices">
+                            <div v-for="s in options" :key="s.id" class="student-choice">
+                                <span class="student-info"><strong>{{ s.name }}</strong><small>{{ s.email }} | #{{ s.id }}</small></span>
+                                <button type="button" class="member-action" :class="{chosen: members.includes(s.id)}"
+                                    :aria-label="(members.includes(s.id) ? 'Remove ' : 'Add ') + s.name"
+                                    @click="toggleMember(s.id)">{{ members.includes(s.id) ? 'Remove' : '+ Add' }}</button>
+                            </div>
+                            <p v-if="!options.length">{{ search ? 'No matching students.' : 'No students in this list yet.' }}</p>
+                        </div>
+                        <div class="line editor-footer">
+                            <strong>{{ members.length }} students selected</strong>
+                            <button class="primary" :disabled="!name">{{ saving ? 'Saving...' : editingId ? 'Save group' : 'Create group' }}</button>
+                        </div>
+                    </fieldset>
+                </form>
+                <div v-else-if="!active" class="panel empty">
+                    <UsersIcon />
+                    <h2>Set up your first group</h2>
+                    <p>Choose a name and add students to start monitoring their progress.</p>
+                    <button class="primary" @click="edit(null)">Create group</button>
                 </div>
-                <p v-if="syncError" class="error" role="alert">{{ syncError }} <button @click="refresh">Retry</button></p>
-                <template v-if="updated">
-                    <div class="counts">
-                        <button v-for="(label, key) in statuses" :key="key" :aria-pressed="filter === key" @click="filter = key">
-                            <b>{{ counts[key] }}</b> {{ label }}
-                        </button>
+                <div v-else class="panel progress-panel">
+                    <div class="line group-heading">
+                        <div><h2>{{ active.name }}</h2><p>{{ active.student_ids.length }} students | {{ connected ? 'Live updates' : 'Periodic updates' }}</p></div>
+                        <div class="actions">
+                            <button class="manage" :disabled="saving" @click="edit(active)">Manage members</button>
+                            <button class="danger" :disabled="saving" @click="confirmDelete = true">Delete group</button>
+                        </div>
                     </div>
-                    <p v-if="!rows.length">Use Edit group to add students.</p>
-                    <template v-else>
-                        <div v-if="summary" class="overview">
-                            <span>{{ summary.progress }}% average progress</span>
-                            <span v-if="summary.mean !== null">{{ duration(summary.mean) }} per answered question</span>
-                            <span>{{ summary.skips }} skipped</span>
+                    <div v-if="confirmDelete" class="delete-confirm" role="alert">
+                        <p>Delete {{ active.name }}? Its group membership will be removed. Student accounts and test records will be kept.</p>
+                        <div class="actions">
+                            <button :disabled="saving" @click="confirmDelete = false">Cancel</button>
+                            <button class="danger" :disabled="saving" @click="removeGroup">{{ saving ? 'Deleting...' : 'Delete group' }}</button>
                         </div>
-                        <section v-if="alerts.length" class="attention" aria-label="Class alerts">
-                            <h2>{{ alerts.some(alert => alert.hand) ? 'Help requests and alerts' : 'Classroom observations' }} · {{ alerts.length }}</h2>
-                            <div v-for="alert in alerts" :key="alert.key" class="line">
-                                <span><strong>{{ alert.row.name }} · Q{{ alert.number }}</strong> {{ alert.label }}</span>
-                                <div class="actions">
-                                    <button @click="inspect(alert.row, alert.number)">{{ alert.hand ? 'Help student' : 'View working' }}</button>
-                                    <button v-if="!alert.hand" @click="dismissed.add(alert.key)">Dismiss</button>
-                                </div>
-                            </div>
-                        </section>
-                        <div class="legend">
-                            <span><i class="done"></i> Answered</span>
-                            <span><i class="current"></i> Current question</span>
-                            <span><i></i> Unanswered</span>
+                    </div>
+                    <small class="sync" :class="{good: updated && !syncError}">{{ syncError ? 'Updates paused' : updated ? 'Updated ' + updated : 'Connecting...' }}</small>
+                    <p v-if="syncError" class="error" role="alert">{{ syncError }} <button @click="refresh">Retry</button></p>
+                    <template v-if="updated">
+                        <div class="counts">
+                            <button v-for="(label, key) in statuses" :key="key" :aria-pressed="filter === key" @click="filter = key">
+                                <b>{{ counts[key] }}</b> {{ label }}
+                            </button>
                         </div>
-                        <article v-for="{id, name: studentName, grade_id, test} in visible" :key="id">
-                            <div>
-                                <strong>{{ studentName }}</strong>
-                                <div class="detail">
-                                    <span class="badge" :class="test?.status">{{ statuses[test?.status || 'waiting'] }}</span>
-                                    <small>{{ gradeName(grade_id) }} · #{{ id }}</small>
-                                </div>
+                        <p v-if="!rows.length">Use Manage members to add students.</p>
+                        <template v-else>
+                            <div v-if="summary" class="overview">
+                                <span>{{ summary.progress }}% average progress</span>
+                                <span v-if="summary.mean !== null">{{ duration(summary.mean) }} per answered question</span>
+                                <span>{{ summary.skips }} skipped</span>
                             </div>
-                            <template v-if="test">
-                                <div>
-                                    <small>{{ test.subject }} · {{ test.type === 'paper' ? 'Test paper' : 'Practice' }}</small>
-                                    <div class="topic"><b>Q{{ test.question }}</b> {{ test.topic }}</div>
-                                    <small>{{ duration(test.activity[test.question]?.seconds || 0) }} on Q{{ test.question }} · {{ duration(total(test)) }} total</small>
-                                </div>
-                                <div>
-                                    <div class="line">
-                                        <strong>{{ test.completed.filter(Boolean).length }} / {{ test.completed.length }} answered</strong>
-                                        <small>{{ test.preview ? 'Live preview' : age(test.seconds_ago) }}</small>
-                                    </div>
-                                    <div class="track" :aria-label="'Question progress for ' + studentName" role="group">
-                                        <button v-for="(done, i) in test.completed" :key="i"
-                                            :class="{done, skipped: skipped(test,i), current: test.question === i+1 && test.status !== 'submitted'}"
-                                            :aria-label="'View Q' + (i+1) + ' working for ' + studentName" @click="inspect({test, name:studentName}, i+1)"
-                                            :title="'Q' + (i+1) + (done ? ' answered' : ' unanswered') + ' · ' + duration(test.activity[i+1]?.seconds || 0)">{{ i+1 }}</button>
-                                    </div>
-                                    <div class="line inspect">
-                                        <small>{{ skips(test) }} skipped · {{ revisits(test) }} revisits</small>
-                                        <button v-if="test.board" class="primary" @click="inspect({test, name:studentName}, test.board.number)">
-                                            {{ test.board.state === 'joined' ? 'Live board' : 'Invitation sent' }} · Q{{ test.board.number }}
-                                        </button>
-                                        <button v-else @click="inspect({test, name:studentName}, test.question)">View working</button>
+                            <section v-if="alerts.length" class="attention" aria-label="Class alerts">
+                                <h2>{{ alerts.some(alert => alert.hand) ? 'Help requests and alerts' : 'Classroom observations' }} · {{ alerts.length }}</h2>
+                                <div v-for="alert in alerts" :key="alert.key" class="line">
+                                    <span><strong>{{ alert.row.name }} · Q{{ alert.number }}</strong> {{ alert.label }}</span>
+                                    <div class="actions">
+                                        <button @click="inspect(alert.row, alert.number)">{{ alert.hand ? 'Help student' : 'View working' }}</button>
+                                        <button v-if="!alert.hand" @click="dismissed.add(alert.key)">Dismiss</button>
                                     </div>
                                 </div>
-                            </template>
-                            <small v-else>No recent test activity</small>
-                        </article>
-                        <p v-if="!visible.length">No students in this view.</p>
-                        <p class="hint">Select any question to inspect working. Amber means skipped. Times estimate visible screen time and include revisits. Away means hidden or no update for 35 seconds. Live entries expire after four hours.</p>
+                            </section>
+                            <div class="legend">
+                                <span><i class="done"></i> Answered</span>
+                                <span><i class="current"></i> Current question</span>
+                                <span><i></i> Unanswered</span>
+                            </div>
+                            <article v-for="{id, name: studentName, test} in visible" :key="id">
+                                <div>
+                                    <strong>{{ studentName }}</strong>
+                                    <div class="detail">
+                                        <span class="badge" :class="test?.status">{{ statuses[test?.status || 'waiting'] }}</span>
+                                        <small>Student #{{ id }}</small>
+                                    </div>
+                                </div>
+                                <template v-if="test">
+                                    <div>
+                                        <small>{{ test.subject }} · {{ test.type === 'paper' ? 'Test paper' : 'Practice' }}</small>
+                                        <div class="topic"><b>Q{{ test.question }}</b> {{ test.topic }}</div>
+                                        <small>{{ duration(test.activity[test.question]?.seconds || 0) }} on Q{{ test.question }} · {{ duration(total(test)) }} total</small>
+                                    </div>
+                                    <div>
+                                        <div class="line">
+                                            <strong>{{ test.completed.filter(Boolean).length }} / {{ test.completed.length }} answered</strong>
+                                            <small>{{ test.preview ? 'Live preview' : age(test.seconds_ago) }}</small>
+                                        </div>
+                                        <div class="track" :aria-label="'Question progress for ' + studentName" role="group">
+                                            <button v-for="(done, i) in test.completed" :key="i"
+                                                :class="{done, skipped: skipped(test,i), current: test.question === i+1 && test.status !== 'submitted'}"
+                                                :aria-label="'View Q' + (i+1) + ' working for ' + studentName" @click="inspect({test, name:studentName}, i+1)"
+                                                :title="'Q' + (i+1) + (done ? ' answered' : ' unanswered') + ' · ' + duration(test.activity[i+1]?.seconds || 0)">{{ i+1 }}</button>
+                                        </div>
+                                        <div class="line inspect">
+                                            <small>{{ skips(test) }} skipped · {{ revisits(test) }} revisits</small>
+                                            <button v-if="test.board" class="primary" @click="inspect({test, name:studentName}, test.board.number)">
+                                                {{ test.board.state === 'joined' ? 'Live board' : 'Invitation sent' }} · Q{{ test.board.number }}
+                                            </button>
+                                            <button v-else @click="inspect({test, name:studentName}, test.question)">View working</button>
+                                        </div>
+                                    </div>
+                                </template>
+                                <small v-else>No recent test activity</small>
+                            </article>
+                            <p v-if="!visible.length">No students in this view.</p>
+                            <p class="hint">Select any question to inspect working. Amber means skipped. Times estimate visible screen time and include revisits. Away means hidden or no update for 35 seconds. Live entries expire after four hours.</p>
+                        </template>
                     </template>
-                </template>
+                </div>
             </div>
-        </template>
+        </div>
         <ExplanationRoom v-if="room" v-bind="room" @close="room = null; refresh()" />
     </section>
 </template>
@@ -163,78 +165,79 @@ import { syncDelay } from '../../composables/classroomSocket';
 
 const base = '/admin/tutor-groups';
 const ready = ref(false), saving = ref(false), error = ref(''), notice = ref('');
-const groups = ref([]), students = ref([]), grades = ref([]), groupId = ref(null);
+const groups = ref([]), students = ref([]), groupId = ref(null), groupSearch = ref('');
 const active = computed(() => groups.value.find(g => g.id === groupId.value));
-const gradeName = id => grades.value.find(g => g.id === id)?.name || '';
-const ungraded = computed(() => students.value.filter(s => !s.grade_id));
-const mode = ref(''), editingId = ref(null), name = ref(''), members = ref([]), pending = ref([]);
-const grade = ref(''), gradeFilter = ref(''), search = ref(''), onlySelected = ref(false);
-const grading = computed(() => mode.value === 'grades');
-const selected = computed({
-    get: () => grading.value ? pending.value : members.value,
-    set: ids => { if (grading.value) pending.value = ids; else members.value = ids; },
-});
-const options = computed(() => (grading.value ? ungraded.value : students.value).filter(s =>
-    (grading.value || (s.grade_id && (!gradeFilter.value || gradeFilter.value === s.grade_id)))
-    && (!onlySelected.value || selected.value.includes(s.id))
-    && (s.name + ' #' + s.id).toLowerCase().includes(search.value.toLowerCase())
+const filteredGroups = computed(() => groups.value.filter(g => g.name.toLowerCase().includes(groupSearch.value.toLowerCase())));
+const mode = ref(''), editingId = ref(null), name = ref(''), members = ref([]);
+const search = ref(''), onlySelected = ref(false), confirmDelete = ref(false);
+const options = computed(() => students.value.filter(s =>
+    (!onlySelected.value || members.value.includes(s.id))
+    && (s.name + ' ' + (s.email || '') + ' #' + s.id).toLowerCase().includes(search.value.toLowerCase())
 ));
 const message = e => Object.values(e.response?.data?.errors || {}).flat()[0] || e.response?.data?.message || 'Could not connect. Please try again.';
 
 async function load() {
     error.value = '';
     try {
-        const [roster, classes] = await Promise.all([api.get(base), api.get('/student-grades')]);
-        groups.value = roster.data.groups;
-        students.value = roster.data.students;
-        grades.value = classes.data;
-        groupId.value = groups.value[0]?.id;
+        const {data} = await api.get(base);
+        groups.value = data.groups;
+        students.value = data.students;
+        groupId.value = groups.value[0]?.id ?? null;
         ready.value = true;
     } catch (e) { error.value = message(e); }
 }
 
-let returning = false;
 function switchMode(next) {
-    search.value = gradeFilter.value = error.value = notice.value = '';
+    search.value = error.value = notice.value = '';
     onlySelected.value = false;
+    confirmDelete.value = false;
     mode.value = next;
+}
+function selectGroup(group) {
+    groupId.value = group.id;
+    switchMode('');
 }
 function edit(group) {
     name.value = group?.name || '';
     editingId.value = group?.id;
     members.value = [...(group?.student_ids || [])];
     switchMode('group');
+    onlySelected.value = !!group;
 }
-function openGrades() {
-    returning = mode.value === 'group';
-    grade.value = '';
-    pending.value = [];
-    switchMode('grades');
+function toggleMember(id) {
+    members.value = members.value.includes(id) ? members.value.filter(member => member !== id) : [...members.value, id];
 }
 function cancel() {
-    switchMode(grading.value && returning ? 'group' : '');
+    switchMode('');
 }
 async function save() {
     if (saving.value) return;
     saving.value = true;
     error.value = '';
     try {
-        if (grading.value) {
-            await api.post(base + '/assign-grade', { grade_id: grade.value, student_ids: pending.value });
-            for (const student of ungraded.value) {
-                if (pending.value.includes(student.id)) student.grade_id = grade.value;
-            }
-            cancel();
-            if (returning) gradeFilter.value = grade.value;
-            notice.value = gradeName(grade.value) + ' assigned to ' + pending.value.length + ' student(s).';
-        } else {
-            const data = { name: name.value, student_ids: members.value };
-            const saved = editingId.value ? await api.put(base + '/' + editingId.value, data) : await api.post(base, data);
-            const id = saved.data.id;
-            groups.value = [...groups.value.filter(g => g.id !== id), { id, ...data }].sort((a,b) => a.name.localeCompare(b.name));
-            groupId.value = id;
-            switchMode('');
-        }
+        const data = { name: name.value, student_ids: members.value };
+        const saved = editingId.value ? await api.put(base + '/' + editingId.value, data) : await api.post(base, data);
+        const id = saved.data.id;
+        groups.value = [...groups.value.filter(g => g.id !== id), { id, ...data }].sort((a,b) => a.name.localeCompare(b.name));
+        groupId.value = id;
+        groupSearch.value = '';
+        switchMode('');
+        notice.value = 'Group saved.';
+    } catch (e) { error.value = message(e); }
+    finally { saving.value = false; }
+}
+async function removeGroup() {
+    if (saving.value || !active.value) return;
+    saving.value = true;
+    error.value = '';
+    const id = active.value.id;
+    try {
+        await api.delete(base + '/' + id);
+        groups.value = groups.value.filter(g => g.id !== id);
+        groupId.value = groups.value[0]?.id ?? null;
+        groupSearch.value = '';
+        switchMode('');
+        notice.value = 'Group deleted.';
     } catch (e) { error.value = message(e); }
     finally { saving.value = false; }
 }
@@ -454,10 +457,6 @@ fieldset { border:0; display:grid; gap:15px; margin:0; padding:0; }
 fieldset > label { display:grid; gap:6px; }
 .actions input { flex:1 1 200px; }
 .choices { max-height:min(45vh,420px); overflow:auto; border-block:1px solid var(--line); }
-.choices label { display:flex; align-items:center; padding:11px 8px; gap:10px; cursor:pointer; }
-.choices label:hover,.choices label:has(:checked) { background:#a5b4fc14; }
-.choices span { flex:1; }
-.choices input[type=checkbox] { width:20px; height:20px; min-height:0; flex:none; accent-color:#99b1ff; margin:0; }
 .choices p { padding:20px; text-align:center; }
 .sync.good:before { content:''; display:inline-block; width:7px; height:7px; background:var(--mint); border-radius:50%; margin-right:6px; }
 .counts { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin:20px 0; }
@@ -504,5 +503,55 @@ i.current { outline:2px solid #bbcbff; outline-offset:0; }
     .legend { gap:6px; font-size:.68rem; }
     .actions { gap:6px; }
     .track i { font-size:.55rem; }
+}
+
+.class-header { padding:18px 20px; border:1px solid #899bd32e; border-radius:16px; background:linear-gradient(115deg,#718bdb22,#53bca80d 70%),var(--app-glass); }
+.workspace { display:grid; grid-template-columns:minmax(190px,245px) minmax(0,1fr); gap:16px; align-items:start; margin-top:16px; }
+.group-nav { padding:12px; border:1px solid var(--line); border-radius:16px; background:#6c82b70d; display:grid; gap:10px; }
+.nav-title { padding:4px 5px; }
+.nav-title small { background:#8ea7f323; color:#bfcfff; border-radius:8px; padding:3px 8px; }
+.group-list { display:grid; gap:6px; max-height:55vh; overflow:auto; }
+.group-list p { padding:10px; }
+.live-class .group-link { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border-color:transparent; background:transparent; padding:10px; }
+.group-link > span:nth-child(2) { flex:1; }
+.group-link small { display:block; margin-top:3px; }
+.group-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:#8ea7f31c; color:#bfcfff; flex:none; }
+.group-icon svg { width:18px; }
+.group-link[aria-current=true] { background:#7894db24; border-color:#9bb3f360; box-shadow:inset 3px 0 #9bb3f3; }
+.chevron { font-size:1.2rem; color:#a6b9e9; }
+.group-content .panel { margin:0; }
+.group-heading { padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:10px; }
+.group-heading h2 { font-size:1.3rem; }
+.live-class .manage,.live-class .member-tabs button[aria-pressed=true] { background:#5fc5af18; color:#a5e6d6; border-color:#5fc5af55; }
+.live-class .danger { color:#f2aeb2; border-color:#d7788144; background:#d778810e; }
+.delete-confirm { border:1px solid #d7788155; background:#d7788114; padding:12px; border-radius:12px; margin:12px 0; display:grid; gap:10px; }
+.name-field { max-width:520px; }
+.member-tabs { display:flex; gap:8px; flex-wrap:wrap; }
+.member-tabs small { padding-left:6px; }
+.choices { max-height:min(48vh,460px); border:1px solid var(--line); border-radius:12px; }
+.student-choice { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-bottom:1px solid var(--line); }
+.student-choice:last-child { border-bottom:0; }
+.student-choice:nth-child(even) { background:#8198b908; }
+.student-info { display:grid; gap:4px; }
+.live-class .member-action { min-width:88px; min-height:36px; flex:none; color:#a5e6d6; background:#5fc5af10; border-color:#5fc5af33; }
+.live-class .member-action.chosen { color:#e8b5bd; background:#d778810c; border-color:#d7788135; }
+.editor-footer { padding-top:8px; }
+.empty button { margin-top:16px; }
+.counts button:nth-child(1) { background:#8ea7f310; }
+.counts button:nth-child(2) { background:#5fc5af12; }
+.counts button:nth-child(3) { background:#ffce8610; }
+.counts button:nth-child(4) { background:#b7c6ff10; }
+@container (max-width:920px) {
+    .workspace { grid-template-columns:1fr; }
+    .group-list { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); max-height:220px; }
+    .group-heading .actions { width:auto; }
+}
+@container (max-width:420px) {
+    .class-header { padding:13px; }
+    .group-list { grid-template-columns:1fr 1fr; }
+    .group-icon { display:none; }
+    .member-tabs { gap:5px; }
+    .student-choice { padding:9px 8px; }
+    .student-info small { font-size:.68rem; }
 }
 </style>

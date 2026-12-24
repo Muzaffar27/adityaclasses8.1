@@ -137,7 +137,7 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::get('/admin/tutor-groups', [TutorGroupController::class, 'index'])->middleware('tool:liveClass');
     Route::post('/admin/tutor-groups', [TutorGroupController::class, 'save'])->middleware('tool:liveClass');
     Route::put('/admin/tutor-groups/{group}', [TutorGroupController::class, 'save'])->whereNumber('group')->middleware('tool:liveClass');
-    Route::post('/admin/tutor-groups/assign-grade', [TutorGroupController::class, 'assignGrade'])->middleware('tool:liveClass');
+    Route::delete('/admin/tutor-groups/{group}', [TutorGroupController::class, 'destroy'])->whereNumber('group')->middleware('tool:liveClass');
     Route::get('/admin/tutor-groups/{group}/progress', [TutorGroupController::class, 'progress'])->whereNumber('group')->middleware('tool:liveClass');
     Route::post('/test-papers/presence', [TutorGroupController::class, 'presence']);
     Route::post('/test-papers/socket', \App\Http\Controllers\ClassroomSocketController::class)

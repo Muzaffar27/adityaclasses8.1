@@ -34,7 +34,7 @@ class TutorGroupController extends Controller
 
         return response()->json([
             'groups' => $groups,
-            'students' => $this->students()->get(['u.id', 'u.name', 'p.grade_id']),
+            'students' => $this->students()->get(['u.id', 'u.name', 'u.email', 'p.grade_id']),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -44,25 +44,6 @@ class TutorGroupController extends Controller
             'student_ids' => 'present|array|max:500',
             'student_ids.*' => 'required|integer|min:1|distinct',
         ]);
-    }
-
-    public function assignGrade(Request $request)
-    {
-        $this->owner($request);
-        $data = $this->selectedStudents($request, [
-            'grade_id' => 'required|integer|exists:grades,id',
-            'student_ids' => 'required|array|min:1|max:500',
-        ]);
-        DB::transaction(function () use ($data) {
-            $ids = User::where('role', 'student')->whereKey($data['student_ids'])->orderBy('id')->lockForUpdate()->pluck('id');
-            $profiles = DB::table('student_profiles')->whereIn('user_id', $ids)->lockForUpdate()->get();
-            if ($ids->count() !== count($data['student_ids']) || $profiles->whereNotNull('grade_id')->isNotEmpty()) {
-                throw ValidationException::withMessages(['student_ids' => 'Select only students without a grade. Refresh to check recent changes.']);
-            }
-            $rows = $ids->map(fn ($id) => ['user_id' => $id, 'grade_id' => $data['grade_id'], 'created_at' => now(), 'updated_at' => now()]);
-            DB::table('student_profiles')->upsert($rows->all(), ['user_id'], ['grade_id', 'updated_at']);
-        }, 3);
-        return response()->noContent();
     }
 
     public function save(Request $request, ?int $group = null)
@@ -81,9 +62,9 @@ class TutorGroupController extends Controller
                 $group = DB::table('tutor_groups')->insertGetId($fields + ['tutor_id' => $owner, 'created_at' => now()]);
             }
             $ids = $data['student_ids'];
-            $eligible = $this->students()->whereIn('u.id', $ids)->whereNotNull('p.grade_id')->lockForUpdate()->pluck('u.id');
+            $eligible = User::where('role', 'student')->whereKey($ids)->orderBy('id')->lockForUpdate()->pluck('id');
             if ($eligible->count() !== count($ids)) {
-                throw ValidationException::withMessages(['student_ids' => 'Each group member must be a student with an assigned grade.']);
+                throw ValidationException::withMessages(['student_ids' => 'Each group member must be a student.']);
             }
             DB::table('tutor_group_members')->where('group_id', $group)->whereNotIn('student_id', $ids)->delete();
             DB::table('tutor_group_members')->insertOrIgnore($eligible->map(fn ($id) => [
@@ -95,12 +76,21 @@ class TutorGroupController extends Controller
         return response()->json(['id' => $id]);
     }
 
+    public function destroy(Request $request, int $group)
+    {
+        $owner = $this->owner($request);
+        $deleted = DB::table('tutor_groups')->where('tutor_id', $owner)->where('id', $group)->delete();
+        abort_unless($deleted, 404);
+
+        return response()->noContent();
+    }
+
     public function progress(Request $request, int $group, LiveTestProgress $live)
     {
         $owner = $this->owner($request);
         abort_unless(DB::table('tutor_groups')->where('tutor_id', $owner)->where('id', $group)->exists(), 404);
         $students = $this->students()->join('tutor_group_members as m', 'm.student_id', 'u.id')
-            ->where('m.group_id', $group)->whereNotNull('p.grade_id')->get(['u.id', 'u.name', 'p.grade_id']);
+            ->where('m.group_id', $group)->get(['u.id', 'u.name', 'p.grade_id']);
 
         return response()->json(['students' => $live->roster($students, $owner)])->header('Cache-Control', 'private, no-store');
     }
