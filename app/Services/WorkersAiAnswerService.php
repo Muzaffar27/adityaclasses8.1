@@ -72,34 +72,54 @@ PROMPT;
                         'temperature' => 0.2,
                     ]);
         } catch (ConnectionException) {
+            $this->recordProviderEvent('connection_error');
             abort(503, 'AI drafting could not connect. Try again later or enter an answer.');
         }
 
         if ($response->status() === 429) {
             $codes = array_column($response->json('errors') ?? [], 'code');
             if (in_array(3036, $codes, true)) {
-                Cache::put($budget.':provider-paused', true, now('UTC')->addDay()->startOfDay());
+                $reset = now('UTC')->addDay()->startOfDay();
+                Cache::put($budget.':provider-paused', $reset->toIso8601String(), $reset);
+                $this->recordProviderEvent('daily_quota_exhausted', $codes, 429);
                 abort(429, 'The AI pilot has reached its daily limit. You can enter the answer manually.');
             }
+            $this->recordProviderEvent('rate_or_capacity_limit', $codes, 429);
             abort(503, 'AI drafting is temporarily busy. Try again later or enter an answer.');
+        }
+        if (!$response->successful() || $response->json('success') !== true) {
+            $this->recordProviderEvent('provider_error', array_column($response->json('errors') ?? [], 'code'), $response->status());
         }
         abort_unless($response->successful() && $response->json('success') === true, 503, 'AI drafting is unavailable. Try again later or enter an answer.');
 
         $result = $response->json('result.choices.0.message.content') ?? $response->json('result.response');
         if (is_string($result)) $result = json_decode($result, true);
+        if (!is_array($result) || !is_bool($result['can_answer'] ?? null)) $this->recordProviderEvent('invalid_response');
         abort_unless(is_array($result) && is_bool($result['can_answer'] ?? null), 502, 'AI did not return a usable draft. Try again or enter an answer.');
-        if (!$result['can_answer']) return null;
+        if (!$result['can_answer']) {
+            $this->recordProviderEvent('needs_tutor');
+            return null;
+        }
 
         $validator = Validator::make($result, [
             'final_answer' => 'required|string|max:2000', 'working' => 'required|array|min:1|max:12',
             'working.*' => 'required|string|max:1000', 'marking_guidance' => 'required|string|max:500',
         ]);
+        if ($validator->fails() || !array_is_list($result['working'] ?? [])) $this->recordProviderEvent('invalid_response');
         abort_if($validator->fails() || !array_is_list($result['working'] ?? []), 502, 'AI did not return a complete draft. Try again or enter an answer.');
         $answer = $validator->validated();
+        $this->recordProviderEvent('success');
 
         return ['final_answer' => $answer['final_answer'], 'accepted_answers' => [], 'working' => $answer['working'],
             'marks' => '1.00', 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'unit' => null,
             'rubric' => [['description' => $answer['marking_guidance'], 'marks' => '1.00']]];
+    }
+
+    private function recordProviderEvent(string $status, array $codes = [], ?int $httpStatus = null): void
+    {
+        Cache::put($this->budgetKey().':last-provider-event', [
+            'status' => $status, 'codes' => $codes, 'http_status' => $httpStatus, 'at' => now()->toIso8601String(),
+        ], now()->addDays(7));
     }
 
     private function question(array $content): string

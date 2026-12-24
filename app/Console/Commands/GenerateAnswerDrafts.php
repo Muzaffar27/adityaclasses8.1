@@ -87,7 +87,8 @@ class GenerateAnswerDrafts extends Command
                     continue;
                 }
                 if ($tryAi && $e->getStatusCode() === 503) {
-                    Cache::put(self::BACKOFF_KEY, true, now()->addMinutes(30));
+                    $retryAt = now()->addMinutes(30);
+                    Cache::put(self::BACKOFF_KEY, $retryAt->toIso8601String(), $retryAt);
                     $this->warn('AI drafting paused for 30 minutes. '.$e->getMessage());
                     continue;
                 }

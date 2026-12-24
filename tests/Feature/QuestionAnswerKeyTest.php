@@ -45,6 +45,7 @@ class QuestionAnswerKeyTest extends TestCase
         Storage::fake('local');
         $this->tutor = User::factory()->create(['role' => 'tutor']); $this->student = User::factory()->create(['role' => 'student']);
         $grade = Grade::create(['name' => 'Grade 8'])->id; $subject = Subject::create(['name' => 'Mathematics'])->id;
+        $this->student->studentProfile()->create(['grade_id' => $grade]);
         LessonAccess::create(['user_id' => $this->student->id, 'grade_id' => $grade, 'subject_id' => $subject, 'status' => 'accepted']);
         $this->input = ['student_id' => $this->student->id, 'grade_id' => $grade, 'subject_id' => $subject, 'purpose' => 'main',
             'topics' => ['A', 'B', 'C'], 'batch_key' => (string) Str::uuid()];
@@ -197,10 +198,24 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame($reviewCount, QuestionReview::count());
         $this->assertNull($lesson->fresh()->question_pdf_path);
         $this->getJson('/api/admin/generation-report/'.$pool)->assertOk()->assertJsonCount(30, 'rows');
+        (require database_path('migrations/2026_12_23_000001_create_tutor_groups.php'))->up();
+        (require database_path('migrations/2026_12_23_000002_create_classroom_help.php'))->up();
+        $group = $this->postJson('/api/admin/tutor-groups', ['name' => 'Practice', 'student_ids' => [$this->student->id]])->assertOk()->json('id');
         Sanctum::actingAs($this->student);
         $url = '/api/test-papers/practice';
         $this->getJson($url.'/topics')->assertOk()->assertJsonFragment(['id' => $pool, 'size' => 10]);
         $test = $this->postJson($url.'/'.$pool.'/start')->assertOk()->assertJsonCount(10, 'questions')->json();
+        $this->postJson('/api/test-papers/presence', ['type' => 'practice', 'id' => $test['id'], 'question' => 3])->assertNoContent();
+        $help = '/api/test-papers/classroom/practice/'.$test['id'].'/3';
+        $this->postJson($help, ['action'=>'raise'])->assertOk();
+        Sanctum::actingAs($this->tutor);
+        $hash = $this->getJson("$help?group=$group")->assertOk()->assertJsonPath('requested',true)
+            ->assertJsonPath('content.text',$test['questions'][2]['text'])->assertJsonMissingPath('content.answer')->json('draft_hash');
+        $this->postJson("$help?group=$group", ['action'=>'send', 'ink'=>[], 'note'=>'Check the signs', 'draft_hash'=>$hash])->assertOk();
+        $this->getJson("/api/admin/tutor-groups/$group/progress")->assertOk()
+            ->assertJsonPath('students.0.test.topic', $lesson->topic)->assertJsonPath('students.0.test.question', 3)
+            ->assertJsonPath('students.0.test.completed.0', false);
+        Sanctum::actingAs($this->student);
         $answers = [];
         foreach ($test['questions'] as $question) {
             preg_match('/A\((-?\d+), (-?\d+)\) and B\((-?\d+), (-?\d+)\)/', $question['text'], $matches);
@@ -211,6 +226,10 @@ class QuestionAnswerKeyTest extends TestCase
         }
         $submitted = $this->putJson($url.'/'.$test['id'], ['answers' => $answers, 'revision' => 0, 'submit' => true])->assertOk()->json();
         $this->assertSame(10, collect($submitted['results'])->where('correct', true)->count());
+        $this->getJson($help)->assertOk()->assertJsonPath('board.note','Check the signs')->assertJsonPath('active',false);
+        Sanctum::actingAs($this->tutor);
+        $this->getJson("/api/admin/tutor-groups/$group/progress")->assertOk()
+            ->assertJsonPath('students.0.test.status', 'submitted')->assertJsonPath('students.0.test.completed.0', true);
         Sanctum::actingAs(User::factory()->create(['role' => 'student']));
         $this->postJson($url.'/'.$pool.'/start')->assertForbidden();
     }
