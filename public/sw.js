@@ -1,6 +1,7 @@
-const CACHE_VERSION = "aditya-classes-v14-20261204";
+const CACHE_VERSION = "aditya-classes-v15-20261224";
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
+const recoveryClients = new Map();
 
 const APP_SHELL_URLS = [
     "/manifest.webmanifest",
@@ -30,7 +31,7 @@ self.addEventListener("activate", (event) => {
             .then((cacheNames) =>
                 Promise.all(
                     cacheNames
-                        .filter((cacheName) => !cacheName.startsWith(CACHE_VERSION))
+                        .filter((cacheName) => cacheName.startsWith("aditya-classes-") && !cacheName.startsWith(CACHE_VERSION))
                         .map((cacheName) => caches.delete(cacheName))
                 )
             )
@@ -49,6 +50,7 @@ self.addEventListener("message", (event) => {
     if (event.data?.type === "SKIP_WAITING") {
         self.skipWaiting();
     }
+    if (event.data?.type === "BOOT_READY") recoveryClients.delete(event.source?.id);
 });
 
 function isPrivateApiPath(pathname) {
@@ -85,7 +87,10 @@ self.addEventListener("fetch", (event) => {
     }
 
     if (request.mode === "navigate") {
-        event.respondWith(networkFirst(request, "/"));
+        if (url.searchParams.has("__boot_retry") && event.resultingClientId) {
+            recoveryClients.set(event.resultingClientId, Date.now() + 60000);
+        }
+        event.respondWith(navigate(request));
         return;
     }
 
@@ -94,10 +99,77 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
+    if (url.origin === self.location.origin && /^\/build\/.*\.(?:js|css)$/.test(url.pathname)) {
+        const now = Date.now();
+        for (const [client, expires] of recoveryClients) {
+            if (expires <= now) recoveryClients.delete(client);
+        }
+        event.respondWith(buildAsset(request, recoveryClients.has(event.clientId)));
+        return;
+    }
+
     if (url.origin === self.location.origin) {
         event.respondWith(staleWhileRevalidate(request));
     }
 });
+
+// Bound a stalled document request and always offer a usable offline response.
+async function navigate(request) {
+    const url = new URL(request.url);
+    const retry = url.searchParams.has("__boot_retry");
+    url.searchParams.delete("__boot_retry");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+        const response = await fetch(request, { cache: "no-store", signal: controller.signal });
+        if (response.ok) {
+            try {
+                const cache = await caches.open(RUNTIME_CACHE);
+                await cache.put(url.href, response.clone());
+            } catch { /* Serve the page even if the cache is full. */ }
+            return response;
+        }
+        if (response.status < 500) return response;
+    } catch { /* Try the saved shell if available. */ }
+    finally { clearTimeout(timeout); }
+
+    if (!retry) {
+        try {
+            const cached = await caches.match(url.href) || await caches.match("/");
+            if (cached) return cached;
+        } catch { /* Continue to the self-contained retry page. */ }
+    }
+
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Aditya Classes</title>
+        <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f172a;color:#fff;font:16px Arial,sans-serif;text-align:center}main{padding:24px}p{color:#cbd5e1}button{border:0;border-radius:10px;padding:12px 24px;background:#a5b4fc;color:#172036;font:inherit;font-weight:bold}</style>
+        <main><h1>Connection unavailable</h1><p>Reconnect to the internet and try again.</p><button onclick="location.reload()">Try again</button></main>
+        <script>addEventListener("online",()=>location.reload())</script></html>`, {
+        status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    });
+}
+
+// Hashed JS and CSS are immutable. Never cache an HTML fallback as a build file.
+async function buildAsset(request, retry = false) {
+    const valid = response => response?.ok && (new URL(request.url).pathname.endsWith(".css")
+        ? /text\/css/i.test(response.headers.get("Content-Type") || "")
+        : /javascript|ecmascript/i.test(response.headers.get("Content-Type") || ""));
+    let cache;
+    try {
+        cache = await caches.open(RUNTIME_CACHE);
+        if (!retry) {
+            const cached = await cache.match(request);
+            if (valid(cached)) return cached;
+        }
+    } catch { /* A cache failure should not block an asset request. */ }
+    const response = await fetch(request, { cache: "no-store" });
+    if (valid(response)) {
+        try { await cache?.put(request, response.clone()); } catch { /* Serve it anyway. */ }
+        return response;
+    }
+    return new Response("", { status: 503 });
+}
 
 async function networkFirst(request, fallbackUrl = null) {
     try {

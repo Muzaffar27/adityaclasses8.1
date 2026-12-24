@@ -1,13 +1,13 @@
 {
-  "_ChevronLeftIcon-D6hCIN7R.js": {
-    "file": "assets/ChevronLeftIcon-D6hCIN7R.js",
+  "_ChevronLeftIcon-CfiJXfZU.js": {
+    "file": "assets/ChevronLeftIcon-CfiJXfZU.js",
     "name": "ChevronLeftIcon",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_ClipboardDocumentListIcon-BSccN2pd.js": {
-    "file": "assets/ClipboardDocumentListIcon-BSccN2pd.js",
+  "_ClipboardDocumentListIcon-CUzT9-OT.js": {
+    "file": "assets/ClipboardDocumentListIcon-CUzT9-OT.js",
     "name": "ClipboardDocumentListIcon",
     "imports": [
       "resources/js/app.js"
@@ -17,12 +17,12 @@
     "file": "assets/DashboardPerformance-D0eqLcPP.css",
     "src": "_DashboardPerformance-!~{00n}~.js"
   },
-  "_DashboardPerformance-B_iVv2Pn.js": {
-    "file": "assets/DashboardPerformance-B_iVv2Pn.js",
+  "_DashboardPerformance-Cl75Meqi.js": {
+    "file": "assets/DashboardPerformance-Cl75Meqi.js",
     "name": "DashboardPerformance",
     "imports": [
       "resources/js/app.js",
-      "_ChevronLeftIcon-D6hCIN7R.js"
+      "_ChevronLeftIcon-CfiJXfZU.js"
     ],
     "dynamicImports": [
       "resources/js/components/DashboardPerformanceChart.vue"
@@ -35,8 +35,8 @@
     "file": "assets/MathExpressionEditor-JqREho5O.css",
     "src": "_MathExpressionEditor-!~{00D}~.js"
   },
-  "_MathExpressionEditor-BlWVzd5z.js": {
-    "file": "assets/MathExpressionEditor-BlWVzd5z.js",
+  "_MathExpressionEditor-DVxPUXSc.js": {
+    "file": "assets/MathExpressionEditor-DVxPUXSc.js",
     "name": "MathExpressionEditor",
     "imports": [
       "resources/js/app.js"
@@ -49,13 +49,13 @@
     "file": "assets/MathsAnswerEditor-klzyNRyu.css",
     "src": "_MathsAnswerEditor-!~{00g}~.js"
   },
-  "_MathsAnswerEditor-COT8N5bl.js": {
-    "file": "assets/MathsAnswerEditor-COT8N5bl.js",
+  "_MathsAnswerEditor-hkgjrdxP.js": {
+    "file": "assets/MathsAnswerEditor-hkgjrdxP.js",
     "name": "MathsAnswerEditor",
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_ChevronLeftIcon-D6hCIN7R.js"
+      "_StructuredQuestion-BhG90ODh.js",
+      "_ChevronLeftIcon-CfiJXfZU.js"
     ],
     "css": [
       "assets/MathsAnswerEditor-klzyNRyu.css"
@@ -87,14 +87,14 @@
     "file": "assets/QuestionReviewPanel-BudA7rpW.css",
     "src": "_QuestionReviewPanel-!~{00p}~.js"
   },
-  "_QuestionReviewPanel-Bp8c0ABI.js": {
-    "file": "assets/QuestionReviewPanel-Bp8c0ABI.js",
+  "_QuestionReviewPanel-DWgqpBRA.js": {
+    "file": "assets/QuestionReviewPanel-DWgqpBRA.js",
     "name": "QuestionReviewPanel",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_questionReviewSaves-BEhZs2rz.js",
-      "_StructuredQuestion-DFQ01wKH.js"
+      "_questionReviewSaves-CmUWFAPd.js",
+      "_StructuredQuestion-BhG90ODh.js"
     ],
     "dynamicImports": [
       "resources/js/components/tutor/PracticeReview.vue",
@@ -113,8 +113,8 @@
     "file": "assets/StructuredQuestion-B8BkWgt4.css",
     "src": "_StructuredQuestion-!~{00h}~.js"
   },
-  "_StructuredQuestion-DFQ01wKH.js": {
-    "file": "assets/StructuredQuestion-DFQ01wKH.js",
+  "_StructuredQuestion-BhG90ODh.js": {
+    "file": "assets/StructuredQuestion-BhG90ODh.js",
     "name": "StructuredQuestion",
     "imports": [
       "resources/js/app.js"
@@ -127,12 +127,12 @@
     "file": "assets/StudentHelp-CujpJl78.css",
     "src": "_StudentHelp-!~{00i}~.js"
   },
-  "_StudentHelp-CyM-HEpX.js": {
-    "file": "assets/StudentHelp-CyM-HEpX.js",
+  "_StudentHelp-CdEWj4_7.js": {
+    "file": "assets/StudentHelp-CdEWj4_7.js",
     "name": "StudentHelp",
     "imports": [
       "resources/js/app.js",
-      "_classroomRealtime-CbqpmM3_.js"
+      "_classroomRealtime-R81s1bSm.js"
     ],
     "dynamicImports": [
       "resources/js/components/common/ExplanationRoom.vue"
@@ -145,20 +145,20 @@
     "file": "assets/TutorSpace-BA5vBvo7.css",
     "src": "_TutorSpace-!~{00c}~.js"
   },
-  "_TutorSpace-BWU5Pxvu.js": {
-    "file": "assets/TutorSpace-BWU5Pxvu.js",
+  "_TutorSpace-DYqcgDgn.js": {
+    "file": "assets/TutorSpace-DYqcgDgn.js",
     "name": "TutorSpace",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_questionReviewSaves-BEhZs2rz.js",
+      "_questionReviewSaves-CmUWFAPd.js",
       "resources/js/components/PackageBuilder.vue",
       "_packagePricing-CK1aSmC_.js",
       "resources/js/components/StudentManagement.vue",
-      "_ClipboardDocumentListIcon-BSccN2pd.js"
+      "_ClipboardDocumentListIcon-CUzT9-OT.js"
     ],
     "dynamicImports": [
-      "_QuestionReviewPanel-Bp8c0ABI.js",
+      "_QuestionReviewPanel-DWgqpBRA.js",
       "resources/js/components/tutor/GenerationPanel.vue",
       "resources/js/components/tutor/TestPaperManagement.vue",
       "resources/js/components/tutor/LiveClass.vue",
@@ -169,8 +169,8 @@
       "assets/TutorSpace-BA5vBvo7.css"
     ]
   },
-  "_classroomRealtime-CbqpmM3_.js": {
-    "file": "assets/classroomRealtime-CbqpmM3_.js",
+  "_classroomRealtime-R81s1bSm.js": {
+    "file": "assets/classroomRealtime-R81s1bSm.js",
     "name": "classroomRealtime",
     "imports": [
       "resources/js/app.js"
@@ -180,8 +180,8 @@
     "file": "assets/packagePricing-CK1aSmC_.js",
     "name": "packagePricing"
   },
-  "_questionReviewSaves-BEhZs2rz.js": {
-    "file": "assets/questionReviewSaves-BEhZs2rz.js",
+  "_questionReviewSaves-CmUWFAPd.js": {
+    "file": "assets/questionReviewSaves-CmUWFAPd.js",
     "name": "questionReviewSaves",
     "imports": [
       "resources/js/app.js"
@@ -278,7 +278,7 @@
     "src": "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
   },
   "resources/js/app.js": {
-    "file": "assets/app-DumcO9ub.js",
+    "file": "assets/app-aT_7rANR.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -295,7 +295,7 @@
       "resources/js/components/Profile.vue",
       "resources/js/components/PackagePage.vue",
       "resources/js/components/PackageBuilder.vue",
-      "_TutorSpace-BWU5Pxvu.js",
+      "_TutorSpace-DYqcgDgn.js",
       "resources/js/components/tutor/RegistrationPage.vue",
       "resources/js/components/tutor/QuestionReviewPage.vue",
       "resources/js/components/StudentAccessPage.vue"
@@ -308,21 +308,21 @@
     ]
   },
   "resources/js/components/Dashboard.vue": {
-    "file": "assets/Dashboard-B_NKlbGr.js",
+    "file": "assets/Dashboard-B5mJpn-S.js",
     "name": "Dashboard",
     "src": "resources/js/components/Dashboard.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_DashboardPerformance-B_iVv2Pn.js",
-      "_ChevronLeftIcon-D6hCIN7R.js"
+      "_DashboardPerformance-Cl75Meqi.js",
+      "_ChevronLeftIcon-CfiJXfZU.js"
     ],
     "css": [
       "assets/Dashboard-BHLzuKlJ.css"
     ]
   },
   "resources/js/components/DashboardPerformanceChart.vue": {
-    "file": "assets/DashboardPerformanceChart-BgMNvobU.js",
+    "file": "assets/DashboardPerformanceChart-DG6Pp8Zl.js",
     "name": "DashboardPerformanceChart",
     "src": "resources/js/components/DashboardPerformanceChart.vue",
     "isDynamicEntry": true,
@@ -331,7 +331,7 @@
     ]
   },
   "resources/js/components/MyCourse.vue": {
-    "file": "assets/MyCourse-DZ1sOvxW.js",
+    "file": "assets/MyCourse-B2vPD7AT.js",
     "name": "MyCourse",
     "src": "resources/js/components/MyCourse.vue",
     "isDynamicEntry": true,
@@ -343,7 +343,7 @@
     ]
   },
   "resources/js/components/PackageBuilder.vue": {
-    "file": "assets/PackageBuilder-DSz_eno4.js",
+    "file": "assets/PackageBuilder-CmkSLnem.js",
     "name": "PackageBuilder",
     "src": "resources/js/components/PackageBuilder.vue",
     "isDynamicEntry": true,
@@ -356,7 +356,7 @@
     ]
   },
   "resources/js/components/PackagePage.vue": {
-    "file": "assets/PackagePage-0tlhkGxP.js",
+    "file": "assets/PackagePage-CIx5icgl.js",
     "name": "PackagePage",
     "src": "resources/js/components/PackagePage.vue",
     "isDynamicEntry": true,
@@ -369,7 +369,7 @@
     ]
   },
   "resources/js/components/Profile.vue": {
-    "file": "assets/Profile-C3zN7YT9.js",
+    "file": "assets/Profile-C1W6kE3l.js",
     "name": "Profile",
     "src": "resources/js/components/Profile.vue",
     "isDynamicEntry": true,
@@ -381,7 +381,7 @@
     ]
   },
   "resources/js/components/StudentAccessPage.vue": {
-    "file": "assets/StudentAccessPage-BERnyt_c.js",
+    "file": "assets/StudentAccessPage-CSCPLLO1.js",
     "name": "StudentAccessPage",
     "src": "resources/js/components/StudentAccessPage.vue",
     "isDynamicEntry": true,
@@ -393,7 +393,7 @@
     ]
   },
   "resources/js/components/StudentManagement.vue": {
-    "file": "assets/StudentManagement-Ba-ztOI8.js",
+    "file": "assets/StudentManagement-DNEs-IZR.js",
     "name": "StudentManagement",
     "src": "resources/js/components/StudentManagement.vue",
     "isDynamicEntry": true,
@@ -405,73 +405,73 @@
     ]
   },
   "resources/js/components/TestPaperDemo.vue": {
-    "file": "assets/TestPaperDemo-bZGW9Iyf.js",
+    "file": "assets/TestPaperDemo-BP3Z8hPq.js",
     "name": "TestPaperDemo",
     "src": "resources/js/components/TestPaperDemo.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_MathsAnswerEditor-COT8N5bl.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_ChevronLeftIcon-D6hCIN7R.js"
+      "_MathsAnswerEditor-hkgjrdxP.js",
+      "_StructuredQuestion-BhG90ODh.js",
+      "_ChevronLeftIcon-CfiJXfZU.js"
     ],
     "css": [
       "assets/TestPaperDemo-BVYyeCJp.css"
     ]
   },
   "resources/js/components/TestPapersPage.vue": {
-    "file": "assets/TestPapersPage-DNlu1C1T.js",
+    "file": "assets/TestPapersPage-Cfa7jJig.js",
     "name": "TestPapersPage",
     "src": "resources/js/components/TestPapersPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_MathsAnswerEditor-COT8N5bl.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_StudentHelp-CyM-HEpX.js",
-      "_ClipboardDocumentListIcon-BSccN2pd.js",
-      "_ChevronLeftIcon-D6hCIN7R.js",
-      "_classroomRealtime-CbqpmM3_.js"
+      "_MathsAnswerEditor-hkgjrdxP.js",
+      "_StructuredQuestion-BhG90ODh.js",
+      "_StudentHelp-CdEWj4_7.js",
+      "_ClipboardDocumentListIcon-CUzT9-OT.js",
+      "_ChevronLeftIcon-CfiJXfZU.js",
+      "_classroomRealtime-R81s1bSm.js"
     ],
     "css": [
       "assets/TestPapersPage-BIiI0im0.css"
     ]
   },
   "resources/js/components/TopicPracticePage.vue": {
-    "file": "assets/TopicPracticePage-D9p7b8Xn.js",
+    "file": "assets/TopicPracticePage-D9O4puEg.js",
     "name": "TopicPracticePage",
     "src": "resources/js/components/TopicPracticePage.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StudentHelp-CyM-HEpX.js",
-      "_MathsAnswerEditor-COT8N5bl.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_classroomRealtime-CbqpmM3_.js",
-      "_ChevronLeftIcon-D6hCIN7R.js"
+      "_StudentHelp-CdEWj4_7.js",
+      "_MathsAnswerEditor-hkgjrdxP.js",
+      "_StructuredQuestion-BhG90ODh.js",
+      "_classroomRealtime-R81s1bSm.js",
+      "_ChevronLeftIcon-CfiJXfZU.js"
     ],
     "css": [
       "assets/TopicPracticePage-PLk6yD2g.css"
     ]
   },
   "resources/js/components/common/ExplanationRoom.vue": {
-    "file": "assets/ExplanationRoom-CTu4rK9t.js",
+    "file": "assets/ExplanationRoom-Cl_Wpxyg.js",
     "name": "ExplanationRoom",
     "src": "resources/js/components/common/ExplanationRoom.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_MathsAnswerEditor-COT8N5bl.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_classroomRealtime-CbqpmM3_.js",
-      "_ChevronLeftIcon-D6hCIN7R.js"
+      "_MathsAnswerEditor-hkgjrdxP.js",
+      "_StructuredQuestion-BhG90ODh.js",
+      "_classroomRealtime-R81s1bSm.js",
+      "_ChevronLeftIcon-CfiJXfZU.js"
     ],
     "css": [
       "assets/ExplanationRoom-dakEDHvk.css"
     ]
   },
   "resources/js/components/tutor/AdminAccess.vue": {
-    "file": "assets/AdminAccess-wnRMuklO.js",
+    "file": "assets/AdminAccess-BGvNwzei.js",
     "name": "AdminAccess",
     "src": "resources/js/components/tutor/AdminAccess.vue",
     "isDynamicEntry": true,
@@ -483,29 +483,29 @@
     ]
   },
   "resources/js/components/tutor/GenerationPanel.vue": {
-    "file": "assets/GenerationPanel-nkm8GAKz.js",
+    "file": "assets/GenerationPanel-B113FZbX.js",
     "name": "GenerationPanel",
     "src": "resources/js/components/tutor/GenerationPanel.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DFQ01wKH.js"
+      "_StructuredQuestion-BhG90ODh.js"
     ],
     "css": [
       "assets/GenerationPanel-VpaAGfp1.css"
     ]
   },
   "resources/js/components/tutor/LessonQuestionEditor.vue": {
-    "file": "assets/LessonQuestionEditor-B4ZYnVpk.js",
+    "file": "assets/LessonQuestionEditor-BSfT74m6.js",
     "name": "LessonQuestionEditor",
     "src": "resources/js/components/tutor/LessonQuestionEditor.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_MathExpressionEditor-BlWVzd5z.js",
-      "_QuestionReviewPanel-Bp8c0ABI.js",
-      "_questionReviewSaves-BEhZs2rz.js"
+      "_StructuredQuestion-BhG90ODh.js",
+      "_MathExpressionEditor-DVxPUXSc.js",
+      "_QuestionReviewPanel-DWgqpBRA.js",
+      "_questionReviewSaves-CmUWFAPd.js"
     ],
     "dynamicImports": [
       "resources/js/app.js",
@@ -516,19 +516,19 @@
     ]
   },
   "resources/js/components/tutor/LiveClass.vue": {
-    "file": "assets/LiveClass-Dtmiu10I.js",
+    "file": "assets/LiveClass-DewTrR5p.js",
     "name": "LiveClass",
     "src": "resources/js/components/tutor/LiveClass.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_classroomRealtime-CbqpmM3_.js",
-      "_TutorSpace-BWU5Pxvu.js",
-      "_questionReviewSaves-BEhZs2rz.js",
+      "_classroomRealtime-R81s1bSm.js",
+      "_TutorSpace-DYqcgDgn.js",
+      "_questionReviewSaves-CmUWFAPd.js",
       "resources/js/components/PackageBuilder.vue",
       "_packagePricing-CK1aSmC_.js",
       "resources/js/components/StudentManagement.vue",
-      "_ClipboardDocumentListIcon-BSccN2pd.js"
+      "_ClipboardDocumentListIcon-CUzT9-OT.js"
     ],
     "dynamicImports": [
       "resources/js/components/common/ExplanationRoom.vue"
@@ -538,15 +538,15 @@
     ]
   },
   "resources/js/components/tutor/PdfQuestionReview.vue": {
-    "file": "assets/PdfQuestionReview-BZDgZKGp.js",
+    "file": "assets/PdfQuestionReview-BVp6QqRX.js",
     "name": "PdfQuestionReview",
     "src": "resources/js/components/tutor/PdfQuestionReview.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_questionReviewSaves-BEhZs2rz.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_QuestionReviewPanel-Bp8c0ABI.js"
+      "_questionReviewSaves-CmUWFAPd.js",
+      "_StructuredQuestion-BhG90ODh.js",
+      "_QuestionReviewPanel-DWgqpBRA.js"
     ],
     "dynamicImports": [
       "resources/js/components/tutor/QuestionDiagrams.vue",
@@ -557,44 +557,44 @@
     ]
   },
   "resources/js/components/tutor/PracticeReview.vue": {
-    "file": "assets/PracticeReview-B8rNLBpl.js",
+    "file": "assets/PracticeReview-BqHnVesl.js",
     "name": "PracticeReview",
     "src": "resources/js/components/tutor/PracticeReview.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DFQ01wKH.js"
+      "_StructuredQuestion-BhG90ODh.js"
     ],
     "css": [
       "assets/PracticeReview-hvkmR0ka.css"
     ]
   },
   "resources/js/components/tutor/QuestionAnswerKeyEditor.vue": {
-    "file": "assets/QuestionAnswerKeyEditor-Bz9X3JCx.js",
+    "file": "assets/QuestionAnswerKeyEditor-DtflhqjW.js",
     "name": "QuestionAnswerKeyEditor",
     "src": "resources/js/components/tutor/QuestionAnswerKeyEditor.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_QuestionReviewPanel-Bp8c0ABI.js",
-      "_questionReviewSaves-BEhZs2rz.js"
+      "_StructuredQuestion-BhG90ODh.js",
+      "_QuestionReviewPanel-DWgqpBRA.js",
+      "_questionReviewSaves-CmUWFAPd.js"
     ],
     "css": [
       "assets/QuestionAnswerKeyEditor-e-ffTGLO.css"
     ]
   },
   "resources/js/components/tutor/QuestionCorrectionPanel.vue": {
-    "file": "assets/QuestionCorrectionPanel-DrMHu6mk.js",
+    "file": "assets/QuestionCorrectionPanel-_aCZ36go.js",
     "name": "QuestionCorrectionPanel",
     "src": "resources/js/components/tutor/QuestionCorrectionPanel.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DFQ01wKH.js",
-      "_QuestionReviewPanel-Bp8c0ABI.js",
-      "_MathExpressionEditor-BlWVzd5z.js",
-      "_questionReviewSaves-BEhZs2rz.js"
+      "_StructuredQuestion-BhG90ODh.js",
+      "_QuestionReviewPanel-DWgqpBRA.js",
+      "_MathExpressionEditor-DVxPUXSc.js",
+      "_questionReviewSaves-CmUWFAPd.js"
     ],
     "dynamicImports": [
       "resources/js/app.js",
@@ -605,7 +605,7 @@
     ]
   },
   "resources/js/components/tutor/QuestionDiagrams.vue": {
-    "file": "assets/QuestionDiagrams-CznVGlLr.js",
+    "file": "assets/QuestionDiagrams-B2kvi3D4.js",
     "name": "QuestionDiagrams",
     "src": "resources/js/components/tutor/QuestionDiagrams.vue",
     "isDynamicEntry": true,
@@ -617,19 +617,19 @@
     ]
   },
   "resources/js/components/tutor/QuestionReviewPage.vue": {
-    "file": "assets/QuestionReviewPage-geeDo3Mq.js",
+    "file": "assets/QuestionReviewPage-DY3MfCpB.js",
     "name": "QuestionReviewPage",
     "src": "resources/js/components/tutor/QuestionReviewPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_QuestionReviewPanel-Bp8c0ABI.js",
-      "_questionReviewSaves-BEhZs2rz.js",
-      "_StructuredQuestion-DFQ01wKH.js"
+      "_QuestionReviewPanel-DWgqpBRA.js",
+      "_questionReviewSaves-CmUWFAPd.js",
+      "_StructuredQuestion-BhG90ODh.js"
     ]
   },
   "resources/js/components/tutor/RegistrationPage.vue": {
-    "file": "assets/RegistrationPage-zmdzLpcv.js",
+    "file": "assets/RegistrationPage-B8X6T94g.js",
     "name": "RegistrationPage",
     "src": "resources/js/components/tutor/RegistrationPage.vue",
     "isDynamicEntry": true,
@@ -639,7 +639,7 @@
     ]
   },
   "resources/js/components/tutor/RegistrationPanel.vue": {
-    "file": "assets/RegistrationPanel-CTc4Bps1.js",
+    "file": "assets/RegistrationPanel-CZhUtnn0.js",
     "name": "RegistrationPanel",
     "src": "resources/js/components/tutor/RegistrationPanel.vue",
     "isDynamicEntry": true,
@@ -651,15 +651,15 @@
     ]
   },
   "resources/js/components/tutor/TestPaperManagement.vue": {
-    "file": "assets/TestPaperManagement-Dl_NXI41.js",
+    "file": "assets/TestPaperManagement-Do6eC0CA.js",
     "name": "TestPaperManagement",
     "src": "resources/js/components/tutor/TestPaperManagement.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_DashboardPerformance-B_iVv2Pn.js",
-      "_ClipboardDocumentListIcon-BSccN2pd.js",
-      "_ChevronLeftIcon-D6hCIN7R.js"
+      "_DashboardPerformance-Cl75Meqi.js",
+      "_ClipboardDocumentListIcon-CUzT9-OT.js",
+      "_ChevronLeftIcon-CfiJXfZU.js"
     ],
     "css": [
       "assets/TestPaperManagement-6QN0tsRY.css"

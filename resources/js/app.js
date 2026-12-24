@@ -1,5 +1,5 @@
 import "./bootstrap";
-import { createApp } from "vue";
+import { createApp, nextTick } from "vue";
 import { createPinia } from "pinia";
 import router from "./router";
 import App from "./components/App.vue";
@@ -117,53 +117,15 @@ const auth = useAuthStore();
 app.mount("#app");
 window.__ADITYA_APP_MOUNTED = true;
 
+// The startup indicator stays active until the first route has actually resolved.
+router.isReady().then(async () => {
+    await nextTick();
+    window.__ADITYA_BOOT_READY?.();
+}).catch((error) => {
+    reportClientError("initial-route-failed", error);
+    window.__ADITYA_BOOT_FAILURE?.("Initial route could not load");
+});
+
 auth.fetchUser().catch((error) => {
     reportClientError("initial-user-fetch-failed", error);
 });
-
-const canUseServiceWorker =
-    "serviceWorker" in navigator &&
-    (window.location.protocol === "https:" ||
-        ["localhost", "127.0.0.1"].includes(window.location.hostname));
-
-if (canUseServiceWorker) {
-    let refreshing = false;
-    let controlled = Boolean(navigator.serviceWorker.controller);
-
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-        const firstClaim = !controlled;
-        controlled = Boolean(navigator.serviceWorker.controller);
-        // First install already has the current shell. Never interrupt an open test or its autosave.
-        if (refreshing || firstClaim || /^\/test-papers(?:\/|$)/.test(window.location.pathname)) return;
-
-        refreshing = true;
-        window.location.reload();
-    });
-
-    window.addEventListener("load", () => {
-        navigator.serviceWorker
-            .register("/sw.js", { updateViaCache: "none" })
-            .then((registration) => {
-                registration.update();
-
-                if (registration.waiting) {
-                    registration.waiting.postMessage({ type: "SKIP_WAITING" });
-                }
-
-                registration.addEventListener("updatefound", () => {
-                    const worker = registration.installing;
-                    if (!worker) return;
-
-                    worker.addEventListener("statechange", () => {
-                        if (worker.state === "installed" && navigator.serviceWorker.controller) {
-                            worker.postMessage({ type: "SKIP_WAITING" });
-                        }
-                    });
-                });
-            })
-            .catch((error) => {
-                console.error("Service worker registration failed:", error);
-                reportClientError("service-worker-registration-failed", error);
-            });
-    });
-}
