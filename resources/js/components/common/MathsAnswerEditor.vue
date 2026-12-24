@@ -117,7 +117,7 @@ function typed(name, value) {
 
 function updateWorkspace(value) {
     if (props.readOnly) return;
-    const working = value.v === 3
+    const working = value.v >= 3
         ? value.pages.flatMap(page => page.blocks.map(block => block.value)).filter(Boolean).join('\n')
         : props.modelValue.working;
     emit('update:modelValue', { ...props.modelValue, working_ink: value, working });
@@ -221,6 +221,9 @@ async function insert(key) {
         && await pad.value?.backspaceIndent()) {
         nextTick(keepBlockVisible);
         return;
+    }
+    if (field.value === 'working' && props.handwritingAvailable && !activeInput()) {
+        await pad.value?.beginTyping();
     }
     activeInput()?.insert(key);
     if (key === '/' || key === '^' || key === 'mixed') selectPage('123');

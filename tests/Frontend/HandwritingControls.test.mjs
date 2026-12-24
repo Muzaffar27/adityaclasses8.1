@@ -1,22 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scrollArrowPositions } from '../../resources/js/utils/handwriting.mjs';
+import { growWorkingExtent, workingExtent, workingLimits } from '../../resources/js/utils/handwriting.mjs';
 
-test('scroll arrows avoid the writing toolbar at different scroll positions', () => {
-    for (const toolbar of [{ top: 0, bottom: 62 }, { top: 100, bottom: 162 }, { top: 300, bottom: 362 }, { top: 480, bottom: 542 }]) {
-        const positions = scrollArrowPositions(650, toolbar);
-        assert.ok(positions);
-        assert.ok(positions.down - positions.up >= 52);
-        for (const top of [positions.up, positions.down]) {
-            assert.ok(top >= 4 && top + 44 <= 646);
-            assert.ok(top + 44 <= toolbar.top || top >= toolbar.bottom);
-        }
-    }
+test('working extent keeps the original page dimensions and restores extended ink', () => {
+    const page = { strokes: [[[.25, .5], [.8, .9]]], blocks: [] };
+    assert.deepEqual(workingExtent(page), [1, 1]);
+    page.strokes.push([[1.25, 3.1]]);
+    assert.deepEqual(workingExtent(page), [2, 4]);
+    assert.deepEqual(workingExtent(page, 5.1), [2, 6]);
+    assert.deepEqual(page.strokes[0], [[.25, .5], [.8, .9]]);
 });
 
-test('scroll arrows sit side by side if there is room for only one control row', () => {
-    const positions = scrollArrowPositions(140, { top: 0, bottom: 62 });
-    assert.ok(positions.sideBySide);
-    assert.equal(positions.up, positions.down);
-    assert.ok(positions.up >= 70 && positions.up + 44 <= 136);
+test('working extent leaves room for typed blocks and grows near either scrollbar edge', () => {
+    assert.deepEqual(workingExtent({ strokes: [], blocks: [{ x: 2.1, y: 4.9, value: 'x' }] }), [4, 6]);
+    assert.equal(growWorkingExtent(2, 0, 80, 240), 2);
+    assert.equal(growWorkingExtent(2, 0, 20, 240), 3);
+    assert.equal(growWorkingExtent(6, 1, 40, 400), 7);
+    assert.equal(growWorkingExtent(workingLimits[1], 1, 0, 400), workingLimits[1]);
 });
