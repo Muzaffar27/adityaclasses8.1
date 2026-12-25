@@ -30,6 +30,7 @@ class RegistrationManagementTest extends TestCase
         Schema::table('users', fn (Blueprint $table) => $table->string('role')->default('student'));
         (require database_path('migrations/2026_11_04_000001_create_course_registrations_table.php'))->up();
         (require database_path('migrations/2026_11_04_000002_add_staff_workflow_to_course_registrations.php'))->up();
+        (require database_path('migrations/2026_12_25_000001_create_registration_capacities.php'))->up();
         $this->tutor = User::factory()->create(['role' => 'tutor']);
     }
 
@@ -57,6 +58,52 @@ class RegistrationManagementTest extends TestCase
     {
         return array_replace(['registration_status' => 'contacted', 'payment_status' => 'unverified',
             'staff_notes' => 'Called parent; waiting for reply.', 'version' => $registration->workflow_version], $changes);
+    }
+
+    public function test_class_capacity_counts_all_face_to_face_and_filters_mixed_attendance(): void
+    {
+        $details = ['subjects' => ['English', 'Mathematics'], 'timetable' => [
+            ['subject' => 'English', 'attendance_mode' => 'face_to_face'],
+            ['subject' => 'Mathematics', 'attendance_mode' => 'online'],
+            ['subject' => 'English', 'attendance_mode' => 'face_to_face'],
+        ]];
+        $this->registration($details, ['registration_status' => 'enrolled', 'payment_status' => 'verified']);
+        $this->registration($details);
+        $this->registration($details, ['registration_status' => 'enrolled']);
+        $this->registration();
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $url = '/api/admin/registrations/capacities';
+        $capacity = ['grade' => 'Grade 8', 'subject' => 'English', 'capacity' => 2];
+        $this->getJson($url)->assertForbidden();
+        $this->putJson($url, $capacity)->assertForbidden();
+        Sanctum::actingAs($this->tutor);
+        $response = $this->putJson($url, $capacity)->assertOk();
+        $classes = collect($response->json('classes'))->where('grade', 'Grade 8')->keyBy('subject');
+        $this->assertSame(2, $classes['English']['capacity']);
+        $this->assertSame(3, $classes['English']['face_to_face']);
+        $this->assertSame(1, $classes['English']['unknown']);
+        $this->assertSame(3, $classes['Mathematics']['online']);
+        $this->assertNull($classes['Mathematics']['capacity']);
+        $this->getJson('/api/admin/registrations?status=all&grade=Grade%208&subject=English&attendance=online')
+            ->assertOk()->assertJsonPath('meta.total', 0);
+        $this->getJson('/api/admin/registrations?status=all')->assertOk()
+            ->assertJsonPath('groups.0.label', 'Grade 7')->assertJsonPath('groups.0.count', 0)
+            ->assertJsonPath('groups.1.label', 'Grade 8')->assertJsonPath('groups.1.count', 4);
+        $this->getJson('/api/admin/registrations?status=all&grade=Grade%208')->assertOk()
+            ->assertJsonPath('groups.0.label', 'English')->assertJsonPath('groups.0.count', 4)
+            ->assertJsonPath('groups.1.label', 'French')->assertJsonPath('groups.1.count', 0)
+            ->assertJsonPath('groups.2.label', 'Mathematics')->assertJsonPath('groups.2.count', 3);
+        $this->getJson('/api/admin/registrations?status=all&grade=Grade%208&subject=English')->assertOk()
+            ->assertJsonPath('groups.0.value', 'face_to_face')->assertJsonPath('groups.0.count', 3)
+            ->assertJsonPath('groups.1.value', 'online')->assertJsonPath('groups.1.count', 0)
+            ->assertJsonPath('groups.2.value', 'unknown')->assertJsonPath('groups.2.count', 1);
+        $this->getJson('/api/admin/registrations?status=enrolled&grade=Grade%208&subject=English&attendance=face_to_face')
+            ->assertOk()->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('filtered_counts.pending', 1)->assertJsonPath('filtered_counts.enrolled', 2);
+        $this->putJson($url, array_replace($capacity, ['subject' => 'Physics']))->assertUnprocessable();
+        $this->putJson($url, array_replace($capacity, ['capacity' => -1]))->assertUnprocessable();
+        $this->putJson($url, array_replace($capacity, ['capacity' => null]))->assertOk();
+        $this->assertDatabaseCount('registration_capacities', 0);
     }
 
     public function test_guests_and_students_cannot_list_read_update_or_export_registrations(): void
@@ -447,6 +494,45 @@ class RegistrationManagementTest extends TestCase
         $this->assertStringContainsString('Online', $csv);
         $this->assertStringContainsString('Face-to-face', $csv);
         $this->assertArrayNotHasKey('attendance_modes', $legacy->fresh()->details);
+    }
+
+    public function test_staff_can_correct_attendance_without_changing_original_registration(): void
+    {
+        $registration = $this->registration(['subjects' => ['English', 'Mathematics']]);
+        $original = $registration->details;
+        $url = '/api/admin/registrations/'.$registration->id;
+        $changes = $this->changes($registration, ['attendance_changes' => [
+            ['subject' => 'English', 'mode' => 'face_to_face'],
+            ['subject' => 'Mathematics', 'mode' => 'online'],
+        ]]);
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->putJson($url, $changes)->assertForbidden();
+        Sanctum::actingAs($this->tutor);
+        $this->putJson($url, array_replace($changes, ['attendance_changes' => [
+            ['subject' => 'Physics', 'mode' => 'face_to_face'],
+        ]]))->assertUnprocessable();
+        $this->putJson($url, array_replace($changes, ['attendance_changes' => [
+            ['subject' => 'English', 'mode' => 'hybrid'],
+        ]]))->assertUnprocessable();
+        $this->putJson($url, $changes)->assertOk()
+            ->assertJsonPath('subject_attendance.English', 'Face-to-face')
+            ->assertJsonPath('subject_attendance.Mathematics', 'Online')
+            ->assertJsonPath('payment_status', 'unverified');
+        $saved = $registration->fresh();
+        $this->assertSame($original, array_diff_key($saved->details, ['staff_attendance_modes' => true]));
+        $this->assertSame($registration->payload_hash, $saved->payload_hash);
+        $this->putJson($url, $changes)->assertConflict();
+        $this->getJson('/api/admin/registrations?status=all&grade=Grade%208&subject=English&attendance=face_to_face')
+            ->assertOk()->assertJsonPath('meta.total', 1);
+        $classes = collect($this->getJson('/api/admin/registrations/capacities')->assertOk()->json('classes'))
+            ->where('grade', 'Grade 8')->keyBy('subject');
+        $this->assertSame(1, $classes['English']['face_to_face']);
+        $this->assertSame(1, $classes['Mathematics']['online']);
+        $this->assertSame(0, $classes['English']['unknown']);
+        $this->assertStringContainsString('Face-to-face', $this->get('/api/admin/registrations/export')->assertOk()->streamedContent());
+        $this->putJson($url, $this->changes($saved, ['attendance_changes' => [
+            ['subject' => 'English', 'mode' => null],
+        ]]))->assertOk()->assertJsonPath('subject_attendance.English', 'Not specified');
     }
 
 }

@@ -121,7 +121,7 @@ class RegistrationManagementController extends Controller
             'Registration management setup is pending.');
     }
 
-    private function filtered(Request $request): Builder
+    private function filtered(Request $request, bool $includeStatus = true): Builder
     {
         $subjects = collect(config('registration.catalogue'))->flatMap(fn ($grade) => array_column($grade['courses'], 'name'))->unique()->values()->all();
         $filters = $request->validate([
@@ -129,6 +129,7 @@ class RegistrationManagementController extends Controller
             'status' => ['nullable', Rule::in(['pending', 'new', 'contacted', 'enrolled', 'all'])],
             'grade' => ['nullable', Rule::in(array_keys(config('registration.catalogue')))],
             'subject' => ['nullable', Rule::in($subjects)],
+            'attendance' => ['nullable', Rule::in(['face_to_face', 'online', 'unknown'])],
             'payment' => ['nullable', Rule::in(['unverified', 'verified'])],
             'email' => ['nullable', Rule::in(['pending', 'sent'])],
             'page' => ['nullable', 'integer', 'min:1'],
@@ -137,10 +138,22 @@ class RegistrationManagementController extends Controller
         ]);
         $query = CourseRegistration::query();
         $status = $filters['status'] ?? 'pending';
-        if ($status === 'pending') $query->whereIn('registration_status', ['new', 'contacted']);
-        elseif ($status !== 'all') $query->where('registration_status', $status);
+        if ($includeStatus && $status === 'pending') $query->whereIn('registration_status', ['new', 'contacted']);
+        elseif ($includeStatus && $status !== 'all') $query->where('registration_status', $status);
         if ($filters['grade'] ?? null) $query->where('details->grade', $filters['grade']);
         if ($filters['subject'] ?? null) $query->whereJsonContains('details->subjects', $filters['subject']);
+        if ($filters['attendance'] ?? null) {
+            $label = CourseRegistration::attendanceLabel($filters['attendance']);
+            $ids = [];
+            foreach ((clone $query)->select('id', 'details')->lazyById(250) as $registration) {
+                $attendance = $registration->subjectAttendance();
+                if (! empty($filters['subject'])) {
+                    $attendance = array_intersect_key($attendance, [$filters['subject'] => true]);
+                }
+                if (in_array($label, $attendance, true)) $ids[] = $registration->id;
+            }
+            $query->whereIntegerInRaw('id', $ids);
+        }
         if ($filters['payment'] ?? null) $query->where('payment_status', $filters['payment']);
         if (($filters['email'] ?? null) === 'pending') $query->whereNull('acknowledged_at');
         elseif (($filters['email'] ?? null) === 'sent') $query->whereNotNull('acknowledged_at');
@@ -267,8 +280,12 @@ class RegistrationManagementController extends Controller
     public function index(Request $request)
     {
         $this->authorizeStaff($request);
-        $page = $this->filtered($request)->paginate($request->integer('per_page', 15));
+        $query = $this->filtered($request);
+        $page = (clone $query)->paginate($request->integer('per_page', 15));
         $totals = CourseRegistration::select('registration_status', DB::raw('count(*) as total'))
+            ->groupBy('registration_status')->pluck('total', 'registration_status');
+        $filteredTotals = $this->filtered($request, false)->reorder()
+            ->select('registration_status', DB::raw('count(*) as total'))
             ->groupBy('registration_status')->pluck('total', 'registration_status');
         return response()->json([
             'data' => $page->getCollection()->map(fn ($registration) => $this->summary($registration)),
@@ -277,9 +294,102 @@ class RegistrationManagementController extends Controller
             'counts' => ['new' => (int) ($totals['new'] ?? 0), 'contacted' => (int) ($totals['contacted'] ?? 0),
                 'enrolled' => (int) ($totals['enrolled'] ?? 0),
                 'pending' => (int) ($totals['new'] ?? 0) + (int) ($totals['contacted'] ?? 0)],
+            'filtered_counts' => [
+                'new' => (int) ($filteredTotals['new'] ?? 0),
+                'contacted' => (int) ($filteredTotals['contacted'] ?? 0),
+                'enrolled' => (int) ($filteredTotals['enrolled'] ?? 0),
+                'pending' => (int) ($filteredTotals['new'] ?? 0) + (int) ($filteredTotals['contacted'] ?? 0),
+            ],
+            'groups' => $this->registrationGroups($request, $query),
             'grades' => array_keys(config('registration.catalogue')),
             'subjects' => collect(config('registration.catalogue'))->flatMap(fn ($grade) => array_column($grade['courses'], 'name'))->unique()->sort()->values(),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function registrationGroups(Request $request, Builder $query): array
+    {
+        if ($request->filled('attendance')) return [];
+        $level = ! $request->filled('grade') ? 'grade' : (! $request->filled('subject') ? 'subject' : 'attendance');
+        $counts = [];
+        $attendanceValues = ['Face-to-face' => 'face_to_face', 'Online' => 'online', 'Not specified' => 'unknown'];
+        foreach ((clone $query)->reorder()->select('id', 'details')->lazyById(250) as $registration) {
+            $values = match ($level) {
+                'grade' => [$registration->details['grade'] ?? ''],
+                'subject' => array_keys($registration->subjectAttendance()),
+                'attendance' => [$attendanceValues[$registration->subjectAttendance()[$request->input('subject')] ?? 'Not specified']],
+            };
+            foreach (array_unique($values) as $value) {
+                if ($value !== '') $counts[$value] = ($counts[$value] ?? 0) + 1;
+            }
+        }
+        if ($level === 'attendance') {
+            $counts = array_replace(array_fill_keys(array_values($attendanceValues), 0), $counts);
+            if ($counts['unknown'] === 0) unset($counts['unknown']);
+        } else {
+            $catalogue = config('registration.catalogue');
+            $labels = $level === 'grade' ? array_keys($catalogue)
+                : array_column($catalogue[$request->input('grade')]['courses'], 'name');
+            $counts = array_replace(array_fill_keys($labels, 0), $counts);
+            uksort($counts, 'strnatcasecmp');
+        }
+        return collect($counts)->map(fn ($count, $value) => [
+            'value' => $value,
+            'label' => $level === 'attendance' ? CourseRegistration::attendanceLabel($value) : $value,
+            'count' => $count,
+        ])->values()->all();
+    }
+
+    public function capacityOverview(Request $request)
+    {
+        $this->authorizeStaff($request);
+        abort_unless(Schema::hasTable('registration_capacities'), 503, 'Capacity setup is pending.');
+        $capacities = DB::table('registration_capacities')->get()->groupBy('grade');
+        $classes = [];
+        foreach (config('registration.catalogue') as $grade => $entry) {
+            $limits = ($capacities[$grade] ?? collect())->keyBy('subject');
+            foreach ($entry['courses'] as $course) {
+                $subject = $course['name'];
+                $classes[$grade][$subject] = [
+                    'grade' => $grade, 'subject' => $subject,
+                    'capacity' => isset($limits[$subject]) ? (int) $limits[$subject]->capacity : null,
+                    'face_to_face' => 0, 'online' => 0, 'unknown' => 0,
+                ];
+            }
+        }
+        foreach (CourseRegistration::select('id', 'details')->lazyById(250) as $registration) {
+            $grade = $registration->details['grade'] ?? '';
+            foreach ($registration->subjectAttendance() as $subject => $mode) {
+                if (! isset($classes[$grade][$subject])) continue;
+                $key = match ($mode) {
+                    'Face-to-face' => 'face_to_face',
+                    'Online' => 'online',
+                    default => 'unknown',
+                };
+                $classes[$grade][$subject][$key]++;
+            }
+        }
+        return response()->json(['classes' => collect($classes)->flatMap(fn ($subjects) => array_values($subjects))->values()])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function saveCapacity(Request $request)
+    {
+        $this->authorizeStaff($request);
+        abort_unless(Schema::hasTable('registration_capacities'), 503, 'Capacity setup is pending.');
+        $data = $request->validate([
+            'grade' => ['required', Rule::in(array_keys(config('registration.catalogue')))],
+            'subject' => ['required', 'string'],
+            'capacity' => ['present', 'nullable', 'integer', 'min:0', 'max:100000'],
+        ]);
+        $subjects = array_column(config('registration.catalogue')[$data['grade']]['courses'], 'name');
+        abort_unless(in_array($data['subject'], $subjects, true), 422, 'Invalid grade and subject.');
+        $key = ['grade' => $data['grade'], 'subject' => $data['subject']];
+        if ($data['capacity'] === null) {
+            DB::table('registration_capacities')->where($key)->delete();
+        } else {
+            DB::table('registration_capacities')->upsert([$key + ['capacity' => $data['capacity']]], ['grade', 'subject'], ['capacity']);
+        }
+        return $this->capacityOverview($request);
     }
 
     public function show(Request $request, int $id)
@@ -298,6 +408,10 @@ class RegistrationManagementController extends Controller
             'payment_status' => ['required', Rule::in(['unverified', 'verified'])],
             'staff_notes' => ['nullable', 'string', 'max:5000'],
             'version' => ['required', 'integer', 'min:0'],
+            'attendance_changes' => ['sometimes', 'array', 'max:'.count($registration->details['subjects'] ?? [])],
+            'attendance_changes.*' => ['required', 'array:subject,mode'],
+            'attendance_changes.*.subject' => ['required', 'string', 'distinct', Rule::in($registration->details['subjects'] ?? [])],
+            'attendance_changes.*.mode' => ['present', 'nullable', Rule::in(['online', 'face_to_face'])],
             'confirm_payment' => $request->input('payment_status') === 'verified' && $registration->payment_status !== 'verified'
                 ? ['required', 'accepted'] : ['sometimes', 'boolean'],
         ]);
@@ -311,6 +425,13 @@ class RegistrationManagementController extends Controller
             'payment_verified_by' => $verified ? ($wasVerified ? $registration->payment_verified_by : $request->user()->id) : null,
             'workflow_version' => DB::raw('workflow_version + 1'), 'updated_at' => now(),
         ];
+        if (! empty($data['attendance_changes'])) {
+            $details = $registration->details;
+            foreach ($data['attendance_changes'] as $attendance) {
+                $details['staff_attendance_modes'][$attendance['subject']] = $attendance['mode'];
+            }
+            $changes['details'] = json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        }
         if (! CourseRegistration::whereKey($id)->where('workflow_version', $data['version'])->update($changes)) {
             return response()->json(['message' => 'Another tutor updated this registration. Your edits are still here. Reload the saved details before saving again.'], 409)
                 ->header('Cache-Control', 'private, no-store');
@@ -332,9 +453,10 @@ class RegistrationManagementController extends Controller
             $query->chunk(200, function ($registrations) use ($stream, $safe) {
                 foreach ($registrations as $registration) {
                     $details = $registration->details;
+                    $attendance = $registration->subjectAttendance();
                     $timetable = collect($details['timetable'] ?? [])->map(fn ($item) => implode(' · ', array_filter([
                         $item['subject'], $item['batch'] ?? null, $item['note'] ?? null,
-                        isset($item['attendance_mode']) ? CourseRegistration::attendanceLabel($item['attendance_mode']) : null,
+                        ($attendance[$item['subject']] ?? 'Not specified') !== 'Not specified' ? $attendance[$item['subject']] : null,
                         $item['day'], $item['time'], 'Starts '.$item['start'],
                     ])))->implode('; ');
                     fputcsv($stream, array_map($safe, [$registration->reference, $registration->created_at->toIso8601String(),

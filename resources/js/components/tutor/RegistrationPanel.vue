@@ -1,17 +1,23 @@
 <template>
     <section class="registration-panel" aria-labelledby="registrations-heading">
         <header class="panel-heading">
-            <div><p class="eyebrow">2027 INTAKE</p><h1 id="registrations-heading">Registrations</h1><p>Find a student by name or grade, then open their details.</p></div>
-            <div class="header-actions"><button type="button" class="secondary" title="Export registrations matching the current filters" :disabled="exporting || loading || searchPending" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button><button type="button" class="secondary" :disabled="loading" @click="loadList">Refresh list</button></div>
+            <div><p class="eyebrow">2027 INTAKE</p><h1 id="registrations-heading">Registrations</h1><p>Review admissions and manage face-to-face class capacity.</p></div>
+            <div v-if="activeView === 'registrations'" class="header-actions"><button type="button" class="secondary" title="Export registrations matching the current filters" :disabled="exporting || loading || searchPending" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button><button type="button" class="secondary" :disabled="loading" @click="loadList">Refresh list</button></div>
         </header>
 
+        <nav class="registration-tabs" aria-label="Registration views">
+            <button type="button" :class="{active: activeView === 'overview'}" :aria-pressed="activeView === 'overview'" @click="activeView = 'overview'">Overview</button>
+            <button type="button" :class="{active: activeView === 'registrations'}" :aria-pressed="activeView === 'registrations'" @click="activeView = 'registrations'">Registrations</button>
+        </nav>
+        <RegistrationCapacityOverview v-if="activeView === 'overview'" @view="viewClass" />
+        <div v-show="activeView === 'registrations'">
         <p v-if="deletionMessage" class="saved-message" role="status">{{ deletionMessage }}</p>
-        <div class="counts" aria-label="All registration counts">
+        <div class="counts" aria-label="Registration counts matching filters">
             <button type="button" v-for="tab in statusTabs" :key="tab.value" :class="{active: filters.status === tab.value}" :aria-pressed="filters.status === tab.value" @click="setStatus(tab.value)"><span>{{ tab.label }}</span><strong>{{ tab.count }}</strong></button>
         </div>
 
         <form class="filters" @submit.prevent="applyFilters">
-            <div class="search-row"><label class="search-field">Search registrations<input v-model="filters.search" type="search" maxlength="100" placeholder="Student or parent name, reference, email or phone" @input="scheduleSearch"></label><label class="grade-filter">Grade<span class="select is-fullwidth"><select aria-label="Filter by grade" v-model="filters.grade" @change="applyFilters"><option value="">All grades</option><option v-for="grade in grades" :key="grade">{{ grade }}</option></select></span></label><button type="submit" class="primary">Search</button><button v-if="hasFilters" type="button" class="secondary" @click="clearFilters">Clear filters</button></div>
+            <div class="search-row"><label class="search-field">Search registrations<input v-model="filters.search" type="search" maxlength="100" placeholder="Student or parent name, reference, email or phone" @input="scheduleSearch"></label><button type="submit" class="primary">Search</button><button v-if="hasFilters" type="button" class="secondary" @click="clearFilters">Clear filters</button></div>
             <details class="more-filters"><summary>More filters<span v-if="extraFilterCount"> · {{ extraFilterCount }} active</span></summary><div class="filter-selects">
                 <label>Registration status<span class="select is-fullwidth"><select aria-label="Filter by registration status" v-model="filters.status" @change="applyFilters"><option value="pending">Pending (new + contacted)</option><option value="new">New</option><option value="contacted">Contacted</option><option value="enrolled">Enrolled</option><option value="all">All registrations</option></select></span></label>
                 <label>Payment<span class="select is-fullwidth"><select aria-label="Filter by payment status" v-model="filters.payment" @change="applyFilters"><option value="">All payment statuses</option><option value="unverified">Not verified</option><option value="verified">Verified</option></select></span></label>
@@ -22,9 +28,28 @@
         </form>
         <p v-if="exportError" class="error-message" role="alert">{{ exportError }}</p>
 
-        <section ref="listPanel" class="inbox-list" aria-label="Registration list" :aria-busy="loading" tabindex="-1">
+        <nav ref="groupPath" class="group-path" aria-label="Registration groups">
+            <button type="button" :class="{current: !filters.grade}" @click="goToLevel('grade')">All grades</button>
+            <template v-if="filters.grade"><span aria-hidden="true">/</span><button type="button" :class="{current: !filters.subject}" @click="goToLevel('subject')">{{ filters.grade }}</button></template>
+            <template v-if="filters.subject"><span aria-hidden="true">/</span><button type="button" :class="{current: !filters.attendance}" @click="goToLevel('attendance')">{{ filters.subject }}</button></template>
+            <template v-if="filters.attendance"><span aria-hidden="true">/</span><span class="current">{{ attendanceLabel }}</span></template>
+        </nav>
+        <section v-if="!showStudents" class="group-browser" aria-label="Browse registration groups" :aria-busy="loading">
+            <div class="group-heading"><h2>{{ groupHeading }}</h2><span>{{ meta.total }} registrations</span></div>
+            <p v-if="loading" class="state-message" role="status">Loading groups...</p>
+            <div v-else-if="listError" class="state-message" role="alert">{{ listError }} <button type="button" class="secondary" @click="loadList">Retry</button></div>
+            <p v-else-if="!groups.length" class="state-message">No registrations match these filters.</p>
+            <div v-else class="group-list">
+                <button v-for="group in groups" :key="group.value" type="button" class="group-row" :class="group.value" :aria-label="`${group.label}, ${group.count} registrations`" @click="openGroup(group)">
+                    <span class="group-dot" aria-hidden="true"></span>
+                    <span class="group-name">{{ group.label }}</span><strong class="group-count">{{ group.count }}</strong><span class="group-arrow" aria-hidden="true">&rsaquo;</span>
+                </button>
+            </div>
+            <div class="group-tools"><button type="button" class="secondary" :disabled="loading || !meta.total" @click="viewAll = true">View all matching students</button><button type="button" class="secondary" :disabled="loading || saving || deleteBusy" @click="reviewDeletion('older')">Delete older than one year</button></div>
+        </section>
+        <section v-show="showStudents" ref="listPanel" class="inbox-list" aria-label="Registration list" :aria-busy="loading" tabindex="-1">
             <div class="list-toolbar">
-                <p class="list-caption">Showing {{ meta.from || 0 }}–{{ meta.to || 0 }} of {{ meta.total }} registrations</p>
+                <p class="list-caption"><button v-if="viewAll && !filters.attendance" type="button" class="secondary" @click="viewAll = false; cancelSelection()">Back to groups</button> Showing {{ meta.from || 0 }}–{{ meta.to || 0 }} of {{ meta.total }} registrations</p>
                 <div class="header-actions"><button v-if="!selectionMode" type="button" class="secondary" :disabled="loading || !rows.length" @click="selectionMode = true">Select registrations</button><button type="button" class="secondary" :disabled="loading || searchPending || saving || resending || deleteBusy" @click="reviewDeletion('older')">Delete older than one year</button></div>
                 <nav v-if="meta.last_page > 1" class="quick-pages" aria-label="Quick page navigation"><button type="button" class="secondary" :disabled="loading || meta.page <= 1" @click="changePage(meta.page - 1)">Previous</button><span>{{ meta.page }} / {{ meta.last_page }}</span><button type="button" class="secondary" :disabled="loading || meta.page >= meta.last_page" @click="changePage(meta.page + 1)">Next</button></nav>
             </div>
@@ -55,6 +80,7 @@
             </nav>
         </section>
 
+        </div>
         <dialog ref="detailDialog" class="registration-dialog" aria-labelledby="registration-details-title" @cancel.prevent="closeDetails">
             <header class="drawer-bar">
                 <div class="drawer-title-line"><h2 id="registration-details-title">Registration details</h2><button type="button" class="secondary" :disabled="saving || resending" @click="closeDetails">Close details</button></div>
@@ -73,7 +99,24 @@
 
                     <section class="detail-block"><h3>Student</h3><dl><div><dt>Full name</dt><dd>{{ selected.details.studentName }}</dd></div><div><dt>Phone</dt><dd>{{ selected.details.student_phone || 'Not recorded' }}</dd></div><div><dt>Grade</dt><dd>{{ selected.details.grade }}</dd></div><div><dt>School</dt><dd>{{ selected.details.school }}</dd></div><div><dt>Student type</dt><dd>{{ selected.details.returning }}</dd></div></dl></section>
                     <section class="detail-block"><h3>Parent / guardian</h3><dl><div><dt>Name</dt><dd>{{ selected.details.guardian }}</dd></div><div><dt>Phone</dt><dd>{{ selected.details.phone }}</dd></div><div><dt>Email</dt><dd>{{ selected.details.email }}</dd></div></dl></section>
-                    <section class="detail-block"><h3>Selected classes &amp; fees</h3><ul class="attendance-details"><li v-for="(mode, subject) in selected.subject_attendance" :key="subject"><strong>{{ subject }}</strong><span>{{ mode }}</span></li></ul><ul v-if="selected.details.timetable?.length" class="timetable"><li v-for="(meeting, index) in selected.details.timetable" :key="index"><strong>{{ meeting.subject }}{{ meeting.batch ? ' · ' + meeting.batch : '' }}</strong><span v-if="meeting.note">{{ meeting.note }}</span><span>{{ meeting.day }} · {{ meeting.time }}</span><small>Starts {{ meeting.start }}</small></li></ul><p v-else>Timetable was not recorded on this earlier submission.</p><div class="fee-total"><span>Monthly tuition</span><strong>{{ money(selected.monthly_total) }}</strong><small v-if="selected.details.monthly_fee_per_subject">{{ selected.details.subjects.length }} subject(s) × {{ money(selected.details.monthly_fee_per_subject) }}</small></div></section>
+                    <section class="detail-block">
+                        <div class="attendance-heading"><h3>Selected classes &amp; fees</h3><button v-if="!editingAttendance" type="button" class="secondary" :disabled="saving || resending" @click="startAttendanceEdit">{{ Object.values(selected.subject_attendance).includes('Not specified') ? 'Set attendance' : 'Edit attendance' }}</button></div>
+                        <p v-if="editingAttendance" class="hint">Choose the confirmed attendance mode for each subject.</p>
+                        <ul class="attendance-details">
+                            <li v-for="(mode, subject) in selected.subject_attendance" :key="subject">
+                                <strong>{{ subject }}</strong>
+                                <select v-if="editingAttendance" v-model="attendanceDraft[subject]" :aria-label="'Attendance for ' + subject" :disabled="saving || resending">
+                                    <option>Not specified</option><option>Face-to-face</option><option>Online</option>
+                                </select>
+                                <span v-else :class="{ 'attendance-missing': mode === 'Not specified' }">{{ mode }}</span>
+                            </li>
+                        </ul>
+                        <div v-if="editingAttendance" class="save-actions">
+                            <button type="button" class="primary" :disabled="!attendanceChanges.length || saving || resending || conflict" @click="saveRegistration">{{ saving ? 'Saving...' : 'Save changes' }}</button>
+                            <button type="button" class="secondary" :disabled="saving || resending" @click="cancelAttendanceEdit">Cancel</button>
+                        </div>
+                        <p v-if="editingAttendance && saveError" class="error-message" role="alert">{{ saveError }}</p>
+                        <p v-if="attendanceNotice" class="saved-message" role="status">{{ attendanceNotice }}</p><ul v-if="selected.details.timetable?.length" class="timetable"><li v-for="(meeting, index) in selected.details.timetable" :key="index"><strong>{{ meeting.subject }}{{ meeting.batch ? ' · ' + meeting.batch : '' }}</strong><span v-if="meeting.note">{{ meeting.note }}</span><span>{{ meeting.day }} · {{ meeting.time }}</span><small>Starts {{ meeting.start }}</small></li></ul><p v-else>Timetable was not recorded on this earlier submission.</p><div class="fee-total"><span>Monthly tuition</span><strong>{{ money(selected.monthly_total) }}</strong><small v-if="selected.details.monthly_fee_per_subject">{{ selected.details.subjects.length }} subject(s) × {{ money(selected.details.monthly_fee_per_subject) }}</small></div></section>
                     <section class="detail-block"><h3>Parent notes &amp; consent</h3><p class="multiline">{{ selected.details.message || 'No additional notes.' }}</p><dl><div><dt>Contact consent</dt><dd>{{ selected.details.consent ? 'Given' : 'Not recorded' }}</dd></div><div><dt>Optional updates</dt><dd>{{ selected.details.updates ? 'Opted in' : 'Not opted in' }}</dd></div></dl></section>
                     <section class="detail-block"><h3>Acknowledgement email</h3><p>{{ selected.email_status === 'sent' ? 'Sent · ' + date(selected.acknowledged_at) : 'Pending — no successful send recorded.' }}</p><p v-if="selected.email_enabled === false" class="hint">Email sending is not enabled yet.</p><button v-if="selected.email_status === 'pending'" type="button" class="secondary resend-button" :disabled="resending || saving || selected.email_enabled === false" @click="resendAcknowledgement">{{ resending ? 'Sending acknowledgement…' : 'Resend acknowledgement' }}</button><p v-if="resendMessage" :class="selected.email_status === 'sent' ? 'saved-message' : 'error-message'" role="status">{{ resendMessage }}</p></section>
 
@@ -114,13 +157,18 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import api from '../../api';
+import RegistrationCapacityOverview from './RegistrationCapacityOverview.vue';
+const activeView = ref('overview');
 
 const rows = ref([]), counts = ref({ pending: 0, new: 0, contacted: 0, enrolled: 0 });
-const grades = ref([]), meta = ref({page: 1, last_page: 1, total: 0, from: null, to: null});
-const filters = reactive({search: '', status: 'all', grade: '', payment: '', email: '', sort: 'newest', per_page: 25});
+const groups = ref([]), viewAll = ref(false), groupPath = ref(null), meta = ref({page: 1, last_page: 1, total: 0, from: null, to: null});
+const filters = reactive({search: '', status: 'all', grade: '', subject: '', attendance: '', payment: '', email: '', sort: 'newest', per_page: 25});
 const loading = ref(false), listError = ref(''), exporting = ref(false), exportError = ref('');
 const selected = ref(null), requestedId = ref(null), detailLoading = ref(false), detailError = ref(''), detailPanel = ref(null);
 const draft = reactive({registration_status: 'new', payment_status: 'unverified', staff_notes: ''});
+const editingAttendance = ref(false), attendanceDraft = ref({}), attendanceNotice = ref('');
+const attendanceCodes = {'Not specified': null, 'Face-to-face': 'face_to_face', Online: 'online'};
+const attendanceChanges = computed(() => Object.entries(attendanceDraft.value).filter(([subject, mode]) => mode !== selected.value?.subject_attendance[subject]).map(([subject, mode]) => ({subject, mode: attendanceCodes[mode]})));
 const confirmPayment = ref(false), saving = ref(false), saveError = ref(''), savedMessage = ref(''), conflict = ref(false);
 const detailDialog = ref(null), listPanel = ref(null), jumpPage = ref(1), searchPending = ref(false);
 const resending = ref(false), resendMessage = ref('');
@@ -131,6 +179,10 @@ const statusTabs = computed(() => [
     {value: 'pending', label: 'Needs follow-up', count: counts.value.pending},
     {value: 'enrolled', label: 'Enrolled', count: counts.value.enrolled},
 ]);
+const groupLevel = computed(() => !filters.grade ? 'grade' : !filters.subject ? 'subject' : 'attendance');
+const groupHeading = computed(() => ({grade: 'Select a grade', subject: 'Select a subject', attendance: 'Select attendance mode'}[groupLevel.value]));
+const showStudents = computed(() => viewAll.value || !!filters.attendance);
+const attendanceLabel = computed(() => ({face_to_face: 'Face-to-face', online: 'Online', unknown: 'Not specified'}[filters.attendance]));
 const extraFilterCount = computed(() => Number(!!filters.payment) + Number(!!filters.email)
     + Number(['new', 'contacted'].includes(filters.status)) + Number(filters.sort !== 'newest') + Number(filters.per_page !== 25));
 const hasFilters = computed(() => !!filters.search || !!filters.grade || filters.status !== 'all' || extraFilterCount.value > 0);
@@ -149,7 +201,7 @@ const pageItems = computed(() => {
     return items;
 });
 const dirty = computed(() => !!selected.value && (draft.registration_status !== selected.value.registration_status
-    || draft.payment_status !== selected.value.payment_status || draft.staff_notes !== (selected.value.staff_notes || '')));
+    || draft.payment_status !== selected.value.payment_status || draft.staff_notes !== (selected.value.staff_notes || '') || attendanceChanges.value.length > 0));
 const statusLabel = value => ({new: 'New', contacted: 'Contacted', enrolled: 'Enrolled'}[value] || value);
 const money = value => value == null ? 'Not recorded' : `Rs ${Number(value).toLocaleString('en-MU')}`;
 const date = value => value ? new Intl.DateTimeFormat('en-GB', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Indian/Mauritius'}).format(new Date(value)) : 'Not recorded';
@@ -166,14 +218,38 @@ async function loadList() {
         const {data} = await api.get('/admin/registrations', {params: {...params(), page: meta.value.page}});
         if (sequence !== listSequence) return;
         if (data.meta.page > data.meta.last_page) {meta.value.page = data.meta.last_page; await loadList(); return;}
-        rows.value = data.data; selectedIds.value = []; meta.value = data.meta; jumpPage.value = data.meta.page; counts.value = data.counts; grades.value = data.grades;
+        rows.value = data.data; selectedIds.value = []; meta.value = data.meta; jumpPage.value = data.meta.page; counts.value = data.filtered_counts || data.counts; groups.value = data.groups || [];
     } catch (error) { if (sequence === listSequence) listError.value = message(error, 'Registrations could not be loaded. Please retry.'); }
     finally { if (sequence === listSequence) loading.value = false; }
 }
 function applyFilters() { clearTimeout(searchTimer); searchPending.value = false; meta.value.page = 1; loadList(); }
+function goToLevel(level) {
+    viewAll.value = false;
+    cancelSelection();
+    if (level === 'grade') filters.grade = '';
+    if (level !== 'attendance') filters.subject = '';
+    filters.attendance = '';
+    applyFilters();
+    nextTick(() => groupPath.value?.scrollIntoView({block: 'start'}));
+}
+function openGroup(group) {
+    viewAll.value = false;
+    cancelSelection();
+    filters[groupLevel.value] = group.value;
+    applyFilters();
+    nextTick(() => groupPath.value?.scrollIntoView({block: 'start'}));
+}
+function viewClass(item) {
+    viewAll.value = false;
+    cancelSelection();
+    Object.assign(filters, {search: '', status: 'all', grade: item.grade, subject: item.subject, attendance: item.attendance || '', payment: '', email: ''});
+    activeView.value = 'registrations';
+    applyFilters();
+    nextTick(() => groupPath.value?.scrollIntoView({block: 'start'}));
+}
 function scheduleSearch() { clearTimeout(searchTimer); searchPending.value = true; searchTimer = setTimeout(applyFilters, 350); }
 function setStatus(status) { filters.status = status; applyFilters(); }
-function clearFilters() { Object.assign(filters, {search: '', status: 'all', grade: '', payment: '', email: '', sort: 'newest', per_page: 25}); applyFilters(); }
+function clearFilters() { viewAll.value = false; cancelSelection(); Object.assign(filters, {search: '', status: 'all', grade: '', subject: '', attendance: '', payment: '', email: '', sort: 'newest', per_page: 25}); applyFilters(); }
 async function changePage(page) {
     const number = Number(page);
     if (!Number.isInteger(number) || number < 1 || number > meta.value.last_page || loading.value) return;
@@ -190,8 +266,19 @@ async function closeDetails() {
     const opener = listPanel.value?.querySelector(`[data-registration-id="${selected.value?.id}"] button`);
     (opener || listPanel.value)?.focus({preventScroll: true});
 }
+function startAttendanceEdit() {
+    attendanceNotice.value = '';
+    attendanceDraft.value = {...selected.value.subject_attendance};
+    editingAttendance.value = true;
+}
+function cancelAttendanceEdit() {
+    attendanceDraft.value = {...selected.value.subject_attendance};
+    editingAttendance.value = false;
+}
 function setSelected(data) {
     selected.value = data;
+    cancelAttendanceEdit();
+    attendanceNotice.value = '';
     Object.assign(draft, {registration_status: data.registration_status, payment_status: data.payment_status, staff_notes: data.staff_notes || ''});
     confirmPayment.value = false; saveError.value = ''; conflict.value = false;
 }
@@ -215,10 +302,13 @@ async function saveRegistration() {
     if (saving.value || resending.value || !selected.value || conflict.value) return;
     saving.value = true; saveError.value = ''; savedMessage.value = '';
     try {
+        const changes = attendanceChanges.value;
         const payload = {...draft, version: selected.value.version};
+        if (changes.length) payload.attendance_changes = changes;
         if (confirmPayment.value) payload.confirm_payment = true;
         const {data} = await api.put(`/admin/registrations/${selected.value.id}`, payload);
-        setSelected(data); savedMessage.value = 'Follow-up saved.';
+        setSelected(data); savedMessage.value = 'Changes saved.';
+        if (changes.length) attendanceNotice.value = 'Attendance updated.';
         await loadList();
     } catch (error) {
         conflict.value = error.response?.status === 409;
@@ -312,8 +402,12 @@ onBeforeUnmount(() => {clearTimeout(searchTimer); listSequence++; detailSequence
 
 <style scoped>
 .attendance-overview { display: block; margin-top: 5px; color: #c7d2fe; font-size: .72rem; overflow-wrap: anywhere; }
+.attendance-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.attendance-heading .secondary {flex-shrink:0;}
+.attendance-details select {box-sizing:border-box;width:min(100%,180px);min-height:42px;padding:8px 10px;background:#182237;color:#e2e8f0;border:1px solid #475569;border-radius:8px;font-size:13px;}
+.attendance-details .attendance-missing {background:#49351e;border-color:#73542c;color:#fde68a;}
 .attendance-details { list-style: none; padding: 0; display: grid; gap: 7px; }
-.attendance-details li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.attendance-details li { display: flex; justify-content:space-between; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .attendance-details span { border: 1px solid rgba(129,140,248,.35); background: rgba(79,70,229,.12); color: #c7d2fe; padding: 3px 8px; border-radius: 6px; font-size: .75rem; }
 .registration-panel {color:#e2e8f0; min-width:0; width:100%;}
 .panel-heading {display:flex; justify-content:space-between; align-items:flex-start; gap:20px; margin-bottom:22px;}
@@ -476,4 +570,30 @@ dt {color:#94a3b8;} dd {margin:0; overflow-wrap:anywhere;}
  .drawer-bar h2 {font-size:13px;}.counts > button {padding:12px;}
  .page-buttons .secondary {padding:8px; font-size:11px;}.page-number {min-width:32px;}
 }
+
+.registration-tabs { display:flex; gap:4px; padding:4px; background:#141e30; border:1px solid #334155; border-radius:11px; width:fit-content; margin-bottom:22px; }
+.registration-tabs button { padding:10px 20px; min-height:42px; border-radius:8px; color:#aab8cc; font-size:13px; font-weight:600; }
+.registration-tabs button.active { background:#312e64; color:#e0e7ff; }
+.counts > button:nth-child(2) strong { color:#fcd34d; }
+.counts > button:nth-child(3) strong { color:#86efac; }
+@media(max-width:480px) { .registration-tabs { width:100%; } .registration-tabs button { flex:1; } }
+
+.group-path {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:14px;color:#64748b;font-size:12px;scroll-margin-top:100px;}
+.group-path button,.group-path .current {padding:8px 5px;color:#a5b4fc;min-height:36px;display:inline-flex;align-items:center;}
+.group-path .current {color:#f8fafc;font-weight:650;}
+.group-heading {display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 12px;}
+.group-heading h2 {font-size:17px;font-weight:650;color:#f8fafc;}
+.group-heading > span {font-size:12px;color:#aab8cc;}
+.group-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px;}
+.group-row {box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:12px;min-height:58px;border:1px solid #334155;border-radius:10px;background:#172136;text-align:left;color:#e2e8f0;min-width:0;}
+.group-row:hover,.group-row:focus-visible {border-color:#818cf8;background:#222b47;}
+.group-dot {width:9px;height:9px;flex-shrink:0;background:#a5b4fc;border-radius:50%;}
+.group-row.face_to_face .group-dot {background:#86efac;}
+.group-row.online .group-dot {background:#93c5fd;}
+.group-row.unknown .group-dot {background:#fcd34d;}
+.group-name {font-size:14px;font-weight:600;flex:1;min-width:0;}
+.group-count {background:#25334a;color:#e0e7ff;border-radius:999px;min-width:36px;padding:4px 9px;text-align:center;font-size:15px;}
+.group-arrow {font-size:22px;color:#94a3b8;}
+.group-tools {display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}
+@media(max-width:480px) {.group-list {grid-template-columns:1fr;gap:8px;} .group-row {min-height:54px;padding:10px;} .group-heading h2 {font-size:16px;} .group-tools .secondary {font-size:11px;} }
 </style>

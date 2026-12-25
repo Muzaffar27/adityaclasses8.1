@@ -169,6 +169,8 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::post('/admin/test-papers/{paper}/cancel', [\App\Http\Controllers\TestPaperController::class, 'cancel'])->whereUuid('paper')->middleware('tool:testPapers');
     Route::post('/admin/test-papers/{paper}/replace', [\App\Http\Controllers\TestPaperController::class, 'replace'])->whereUuid('paper')->middleware('throttle:10,1,saved-test-paper-replace:')->middleware('tool:testPapers');
     Route::get('/test-papers/{paper}/diagrams/{hash}', [\App\Http\Controllers\TestPaperController::class, 'diagram'])->whereUuid('paper')->where('hash', '[a-f0-9]{64}');
+    Route::get('/admin/registrations/capacities', [\App\Http\Controllers\RegistrationManagementController::class, 'capacityOverview'])->middleware('tool:registrations');
+    Route::put('/admin/registrations/capacities', [\App\Http\Controllers\RegistrationManagementController::class, 'saveCapacity'])->middleware('tool:registrations');
     Route::get('/admin/registrations/export', [\App\Http\Controllers\RegistrationManagementController::class, 'export'])->middleware('tool:registrations');
     Route::post('/admin/registrations/deletion-preview', [\App\Http\Controllers\RegistrationManagementController::class, 'previewDeletion'])->middleware('throttle:20,1,registration-delete-preview:')->middleware('tool:registrations');
     Route::post('/admin/registrations/deletion-review', [\App\Http\Controllers\RegistrationManagementController::class, 'deletionReview'])->middleware('tool:registrations');

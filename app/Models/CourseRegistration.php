@@ -23,9 +23,13 @@ class CourseRegistration extends Model
     public function subjectAttendance(): array
     {
         $meetings = collect($this->details['timetable'] ?? []);
-        return collect($this->details['subjects'] ?? [])->mapWithKeys(fn ($subject) => [
-            $subject => self::attendanceLabel($meetings->firstWhere('subject', $subject)['attendance_mode'] ?? null),
-        ])->all();
+        $overrides = $this->details['staff_attendance_modes'] ?? [];
+        return collect($this->details['subjects'] ?? [])->mapWithKeys(function ($subject) use ($meetings, $overrides) {
+            $mode = array_key_exists($subject, $overrides)
+                ? $overrides[$subject]
+                : ($meetings->firstWhere('subject', $subject)['attendance_mode'] ?? null);
+            return [$subject => self::attendanceLabel($mode)];
+        })->all();
     }
 
     public function staffUpdatedBy()
