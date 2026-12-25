@@ -10,6 +10,9 @@ const firstWord = /^(?:define|state|explain|describe|distinguish|identify|list|g
 // Only accept whole pages with complete, self-contained questions. A partial
 // match must fall through so the ordinary extractor can report open issues.
 export function recoverCoordinateOrQuadraticPage(items, height, topic) {
+    // Curve-sketching worksheets already use diagram crops. Switching them to
+    // plain text would change the fingerprints linked to reviewed questions.
+    if (/\bquadratics?\s+curve\s+sketching\b/i.test(topic)) return [];
     const rows = textLines(items, height).map(row => ({
         ...row, text: joinPdfText(row.items).normalize('NFKC').replace(/[−–]/g, '-'),
     }));

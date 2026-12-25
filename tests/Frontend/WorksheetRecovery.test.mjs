@@ -17,6 +17,15 @@ test('coordinate questions require complete prompts and blank answer lines', () 
     assert.deepEqual(read([...page.slice(0, 3), item('Ans: 4', 150)]), []);
 });
 
+test('graph prompts retain the diagram path on curve-sketching worksheets', () => {
+    const page = [item('Question 6', 40), item('2', 96, 50, 5),
+        item('Draw the graph of y = x', 100),
+        item('+ 3, showing clearly the point of intersection with the axes.', 100, 60, 300)];
+    assert.equal(recoverElementaryMathText(page, 800, '10. Quadratics')[0].text,
+        'Draw the graph of y = x² + 3 showing intersections with the axes.');
+    assert.deepEqual(recoverElementaryMathText(page, 800, '5. Quadratic Curve Sketching'), []);
+});
+
 test('detached powers must align with the correct base and no other content can be discarded', () => {
     const read = items => recoverElementaryMathText(items, 800, '10. Quadratics');
     const page = [item('Question 1', 40), item('2', 96, 50, 5), item('2', 96, 160, 5),
