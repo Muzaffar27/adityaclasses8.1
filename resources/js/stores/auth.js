@@ -44,8 +44,10 @@ export const useAuthStore = defineStore("auth", () => {
         try {
             const { data } = await api.get("/me");
             if (token !== localStorage.getItem("auth_token")) return;
+            if (!data?.user?.id) throw new Error("Unable to verify saved session");
             user.value = data.user;
         } catch (err) {
+            if (token !== localStorage.getItem("auth_token")) return;
             const status = err.response?.status;
             console.error("fetchUser failed:", status, err.response?.data);
             window.reportAdityaClientError?.("fetch-user-failed", err, {
@@ -54,13 +56,15 @@ export const useAuthStore = defineStore("auth", () => {
             });
 
             // Only wipe token if explicitly unauthorized
-            if (status === 401) {
+            if (status === 401 && err.response?.data?.message === "Unauthenticated.") {
                 localStorage.removeItem("auth_token");
                 user.value = null;
+                return;
             }
-            // Network errors, 500s, etc. — leave the token alone
+            // Let startup recovery retry when the saved session could not be verified.
+            if (!user.value) throw err;
         } finally {
-            isInitialLoading.value = false;
+            if (!localStorage.getItem("auth_token") || user.value) isInitialLoading.value = false;
         }
     }
 

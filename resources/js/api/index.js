@@ -45,10 +45,16 @@ api.interceptors.response.use(
         const loader = useLoaderStore();
         if (!error.config?.background) loader.stop();
 
-        if (error.response?.status === 401) {
-            localStorage.removeItem("auth_token");
-            // Consider using router.push('/login') if you pass router to this file
-            router.push("/login");
+        const token = error.config?.headers?.["X-Auth-Token"];
+        if (error.response?.status === 401 && token && token === localStorage.getItem("auth_token")
+            && !["/me", "/logout"].includes(error.config.url)) {
+            // Confirm the current session independently before discarding a saved login.
+            const auth = useAuthStore();
+            auth.fetchUser().then(() => {
+                if (!auth.isLoggedIn && !localStorage.getItem("auth_token")) {
+                    return router.replace({ name: "login" });
+                }
+            }).catch(() => {});
         }
         if (error.response?.data?.code === "account_name_required" && !nameConfirmationRedirect) {
             const auth = useAuthStore();
@@ -56,7 +62,7 @@ api.interceptors.response.use(
                 if (!auth.isLoggedIn) return;
                 auth.user.requires_name_confirmation = true;
                 return router.replace({ name: "profile" });
-            }).finally(() => { nameConfirmationRedirect = undefined; });
+            }).catch(() => {}).finally(() => { nameConfirmationRedirect = undefined; });
         }
 
         return Promise.reject(error);
