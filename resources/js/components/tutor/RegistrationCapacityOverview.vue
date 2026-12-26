@@ -28,19 +28,25 @@
                 </div>
             </div>
             <section v-for="group in displayedGroups" :key="group.grade" class="grade-group">
-                <header class="grade-heading"><h3>{{ group.grade }}</h3><small><template v-if="group.classes.length > 1">{{ group.classes.length }} subjects &middot; </template>{{ group.count }} {{ groupLabel }}</small></header>
+                <header class="grade-heading"><h3>{{ group.grade }}</h3><small><template v-if="group.classes.length > 1">{{ group.classes.length }} classes &middot; </template>{{ group.count }} {{ groupLabel }}</small></header>
                 <div class="class-grid">
-                    <article v-for="item in group.classes" :key="item.subject" class="class-card" :class="'class-card--' + (showCapacity ? tone(item) : attendance)">
+                    <article v-for="item in group.classes" :key="item.subject + ':' + item.batch" class="class-card" :class="'class-card--' + (showCapacity ? tone(item) : attendance)">
                         <div class="class-title">
-                            <h3>{{ item.subject }}</h3>
-                            <button v-if="showCapacity" type="button" class="capacity-button" :aria-label="item.capacity === null ? 'Set max capacity' : 'Edit max capacity'" @click="edit(item)">{{ item.capacity === null ? 'Set limit' : 'Edit limit' }}</button>
+                            <div>
+                                <h3>{{ item.subject }}</h3>
+                                <strong v-if="item.batch_label" class="batch-label">{{ item.batch_label }}</strong>
+                                <p v-for="(meeting, index) in item.meetings" :key="index" class="batch-timetable">{{ meeting.day }} · {{ meeting.time }}</p>
+                            </div>
+                            <button v-if="showCapacity && item.batch !== 'unassigned'" type="button" class="capacity-button" :aria-label="item.capacity === null ? 'Set max capacity' : 'Edit max capacity'" @click="edit(item)">{{ item.capacity === null ? 'Set limit' : 'Edit limit' }}</button>
                         </div>
+                        <p v-if="showCapacity && item.legacy_capacity !== null && item.capacity === null" class="legacy-limit">Previous combined limit: {{ item.legacy_capacity }} seats across all batches.</p>
                         <template v-if="showCapacity">
                         <div class="occupancy">
-                            <div class="seat-info"><span>Face-to-face registrations</span><strong>{{ item.face_to_face }} / {{ item.capacity ?? '—' }}</strong></div>
-                            <strong class="seat-availability" :class="tone(item)">{{ availability(item) }}</strong>
+                            <div class="seat-info"><span>Face-to-face registrations</span><strong>{{ item.face_to_face }}<template v-if="item.batch !== 'unassigned'"> / {{ item.capacity ?? '—' }}</template></strong></div>
+                            <strong v-if="item.batch !== 'unassigned'" class="seat-availability" :class="tone(item)">{{ availability(item) }}</strong>
+                            <strong v-else class="seat-availability amber">Batch needs review</strong>
                         </div>
-                        <div class="capacity-track" :class="tone(item)" :aria-label="item.capacity === null ? 'Capacity not set' : item.face_to_face + ' of ' + item.capacity + ' seats'">
+                        <div v-if="item.batch !== 'unassigned'" class="capacity-track" :class="tone(item)" :aria-label="item.capacity === null ? 'Capacity not set' : item.face_to_face + ' of ' + item.capacity + ' seats'">
                             <div :style="{ width: percentage(item) + '%' }"></div>
                         </div>
                         </template>
@@ -65,7 +71,7 @@
         <dialog ref="editor" class="capacity-dialog" aria-labelledby="capacity-title" @cancel.prevent="closeEditor">
             <form v-if="editing" class="capacity-edit" @submit.prevent="save(Number(limit))">
                 <header class="editor-heading">
-                    <div><h3 id="capacity-title">Maximum capacity</h3><p>{{ editing.grade }} &middot; {{ editing.subject }}</p></div>
+                    <div><h3 id="capacity-title">Maximum capacity</h3><p>{{ editing.grade }} &middot; {{ editing.subject }}<template v-if="editing.batch_label"> &middot; {{ editing.batch_label }}</template></p><p v-for="(meeting, index) in editing.meetings" :key="index">{{ meeting.day }} · {{ meeting.time }}</p></div>
                     <button type="button" class="close-button" aria-label="Close capacity editor" :disabled="saving" @click="closeEditor">&times;</button>
                 </header>
                 <div class="editor-metrics">
@@ -88,10 +94,11 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import api from '../../api';
 
 defineEmits(['view']);
+const props = defineProps({active: {type: Boolean, default: true}});
 const classes = ref([]), grade = ref(''), subject = ref(''), attendance = ref('');
 const loading = ref(false), error = ref(''), editing = ref(null), limit = ref('');
 const editor = ref(null), limitInput = ref(null);
@@ -104,7 +111,7 @@ const grades = computed(() => [...new Set(classes.value.map(item => item.grade))
 const subjects = computed(() => [...new Set(classes.value.filter(item => !grade.value || item.grade === grade.value).map(item => item.subject))].sort());
 watch(grade, () => { if (!subjects.value.includes(subject.value)) subject.value = ''; });
 const visible = computed(() => classes.value.filter(item => (!grade.value || item.grade === grade.value)
-    && (!subject.value || item.subject === subject.value) && (!attendance.value || item[attendance.value] > 0)));
+    && (!subject.value || item.subject === subject.value) && (!attendance.value || attendance.value === 'face_to_face' || item[attendance.value] > 0)));
 const showCapacity = computed(() => !attendance.value || attendance.value === 'face_to_face');
 const groupLabel = computed(() => ({face_to_face: 'face-to-face', online: 'online', unknown: 'unspecified'}[attendance.value || 'face_to_face']));
 const gradeCountLabel = computed(() => ({face_to_face: 'Face-to-face registrations', online: 'Online registrations', unknown: 'Unspecified attendance'}[attendance.value || 'face_to_face']));
@@ -171,7 +178,7 @@ async function save(capacity) {
     saving.value = true; saveError.value = '';
     try {
         const {data} = await api.put('/admin/registrations/capacities', {
-            grade: item.grade, subject: item.subject, capacity,
+            grade: item.grade, subject: item.subject, batch: item.batch, capacity,
         });
         classes.value = data.classes;
         editor.value?.close();
@@ -180,7 +187,7 @@ async function save(capacity) {
         saveError.value = err.response?.data?.message || 'Could not save capacity.';
     } finally { saving.value = false; }
 }
-onMounted(load);
+watch(() => props.active, active => { if (active) load(); }, {immediate: true});
 </script>
 
 <style scoped>
@@ -225,6 +232,9 @@ select,input { display:block; width:100%; min-width:0; min-height:42px; padding:
 .class-card--online { --card-tint:rgba(91,151,215,.10); --card-border:#3c5575; }
 .class-title,.occupancy,.class-bottom { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .class-card h3 { color:#f8fafc; font-size:15px; font-weight:650; line-height:1.4; margin:0; }
+.batch-label { display:block; color:#c7d2fe; font-size:13px; margin-top:2px; }
+.batch-timetable,.legacy-limit { color:#aab8cc; font-size:12px; line-height:1.4; margin-top:3px; }
+.legacy-limit { color:#fcd34d; }
 .capacity-button { box-sizing:border-box; flex-shrink:0; color:#c7d2fe; font-size:12px; border:1px solid #52548a; background:#28294a; padding:7px 9px; border-radius:7px; min-height:42px; }
 .occupancy { margin-top:8px; align-items:flex-end; }
 .filtered-occupancy { margin:12px 0; }

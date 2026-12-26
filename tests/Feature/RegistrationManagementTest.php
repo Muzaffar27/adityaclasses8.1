@@ -31,6 +31,7 @@ class RegistrationManagementTest extends TestCase
         (require database_path('migrations/2026_11_04_000001_create_course_registrations_table.php'))->up();
         (require database_path('migrations/2026_11_04_000002_add_staff_workflow_to_course_registrations.php'))->up();
         (require database_path('migrations/2026_12_25_000001_create_registration_capacities.php'))->up();
+        (require database_path('migrations/2026_12_26_000001_create_registration_batch_capacities.php'))->up();
         $this->tutor = User::factory()->create(['role' => 'tutor']);
     }
 
@@ -104,6 +105,49 @@ class RegistrationManagementTest extends TestCase
         $this->putJson($url, array_replace($capacity, ['capacity' => -1]))->assertUnprocessable();
         $this->putJson($url, array_replace($capacity, ['capacity' => null]))->assertOk();
         $this->assertDatabaseCount('registration_capacities', 0);
+    }
+
+    public function test_batch_capacities_and_registration_filters_are_independent(): void
+    {
+        $base = ['subjects' => ['Mathematics'], 'timetable' => [
+            ['subject' => 'Mathematics', 'batch' => 'Batch 1', 'attendance_mode' => 'face_to_face'],
+        ]];
+        $first = $this->registration($base + ['batches' => ['mathematics' => 'batch-1']]);
+        $second = $this->registration(array_replace($base, ['timetable' => [
+            ['subject' => 'Mathematics', 'batch' => 'Batch 2', 'attendance_mode' => 'face_to_face'],
+        ]]));
+        $this->registration(array_replace($base, ['timetable' => [
+            ['subject' => 'Mathematics', 'batch' => 'Batch 2', 'attendance_mode' => 'online'],
+        ]]));
+        $unassigned = $this->registration(array_replace($base, ['timetable' => [
+            ['subject' => 'Mathematics', 'attendance_mode' => 'face_to_face'],
+        ]]));
+        $key = ['grade' => 'Grade 8', 'subject' => 'Mathematics'];
+        DB::table('registration_capacities')->insert($key + ['capacity' => 40]);
+        Sanctum::actingAs($this->tutor);
+        $url = '/api/admin/registrations/capacities';
+        $this->putJson($url, $key + ['capacity' => 10])->assertUnprocessable();
+        $this->putJson($url, $key + ['batch' => 'unassigned', 'capacity' => 10])->assertUnprocessable();
+        $this->putJson($url, $key + ['batch' => 'batch-1', 'capacity' => 10])->assertOk();
+        $response = $this->putJson($url, $key + ['batch' => 'batch-2', 'capacity' => 25])->assertOk();
+        $classes = collect($response->json('classes'))->where('grade', 'Grade 8')->where('subject', 'Mathematics')->keyBy('batch');
+        $this->assertSame(10, $classes['batch-1']['capacity']);
+        $this->assertSame(25, $classes['batch-2']['capacity']);
+        $this->assertSame(40, $classes['batch-1']['legacy_capacity']);
+        $this->assertSame(1, $classes['batch-1']['face_to_face']);
+        $this->assertSame(1, $classes['batch-2']['face_to_face']);
+        $this->assertSame(1, $classes['batch-2']['online']);
+        $this->assertSame(1, $classes['unassigned']['face_to_face']);
+        $this->assertNull($classes['unassigned']['capacity']);
+        $list = '/api/admin/registrations?status=all&grade=Grade%208&subject=Mathematics&attendance=face_to_face&batch=';
+        foreach (['batch-1' => $first, 'batch-2' => $second, 'unassigned' => $unassigned] as $batch => $registration) {
+            $this->getJson($list.$batch)->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $registration->id);
+        }
+        $this->getJson($list.'batch-3')->assertUnprocessable();
+        $this->putJson($url, $key + ['batch' => 'batch-1', 'capacity' => null])->assertOk();
+        $this->assertDatabaseMissing('registration_batch_capacities', $key + ['batch' => 'batch-1']);
+        $this->assertDatabaseHas('registration_batch_capacities', $key + ['batch' => 'batch-2', 'capacity' => 25]);
+        $this->assertDatabaseHas('registration_capacities', $key + ['capacity' => 40]);
     }
 
     public function test_guests_and_students_cannot_list_read_update_or_export_registrations(): void

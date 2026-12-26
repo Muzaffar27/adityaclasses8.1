@@ -129,6 +129,7 @@ class RegistrationManagementController extends Controller
             'status' => ['nullable', Rule::in(['pending', 'new', 'contacted', 'enrolled', 'all'])],
             'grade' => ['nullable', Rule::in(array_keys(config('registration.catalogue')))],
             'subject' => ['nullable', Rule::in($subjects)],
+            'batch' => ['nullable', 'string', 'max:30'],
             'attendance' => ['nullable', Rule::in(['face_to_face', 'online', 'unknown'])],
             'payment' => ['nullable', Rule::in(['unverified', 'verified'])],
             'email' => ['nullable', Rule::in(['pending', 'sent'])],
@@ -142,15 +143,24 @@ class RegistrationManagementController extends Controller
         elseif ($includeStatus && $status !== 'all') $query->where('registration_status', $status);
         if ($filters['grade'] ?? null) $query->where('details->grade', $filters['grade']);
         if ($filters['subject'] ?? null) $query->whereJsonContains('details->subjects', $filters['subject']);
-        if ($filters['attendance'] ?? null) {
-            $label = CourseRegistration::attendanceLabel($filters['attendance']);
+        $batch = $filters['batch'] ?? null;
+        if ($batch !== null) {
+            $course = collect(config('registration.catalogue')[$filters['grade'] ?? '']['courses'] ?? [])
+                ->firstWhere('name', $filters['subject'] ?? '');
+            $options = array_column($course['options'] ?? [], 'id');
+            if (count($options) > 1) $options[] = 'unassigned';
+            abort_unless(in_array($batch, $options, true), 422, 'Invalid grade, subject and batch.');
+        }
+        if (($filters['attendance'] ?? null) || $batch !== null) {
+            $label = isset($filters['attendance']) ? CourseRegistration::attendanceLabel($filters['attendance']) : null;
             $ids = [];
             foreach ((clone $query)->select('id', 'details')->lazyById(250) as $registration) {
+                if ($batch !== null && $registration->subjectBatch($filters['subject']) !== $batch) continue;
                 $attendance = $registration->subjectAttendance();
                 if (! empty($filters['subject'])) {
                     $attendance = array_intersect_key($attendance, [$filters['subject'] => true]);
                 }
-                if (in_array($label, $attendance, true)) $ids[] = $registration->id;
+                if ($label === null || in_array($label, $attendance, true)) $ids[] = $registration->id;
             }
             $query->whereIntegerInRaw('id', $ids);
         }
@@ -342,52 +352,80 @@ class RegistrationManagementController extends Controller
     public function capacityOverview(Request $request)
     {
         $this->authorizeStaff($request);
-        abort_unless(Schema::hasTable('registration_capacities'), 503, 'Capacity setup is pending.');
+        abort_unless(Schema::hasTable('registration_capacities') && Schema::hasTable('registration_batch_capacities'), 503, 'Capacity setup is pending.');
         $capacities = DB::table('registration_capacities')->get()->groupBy('grade');
+        $batchCapacities = DB::table('registration_batch_capacities')->get()->groupBy('grade');
         $classes = [];
         foreach (config('registration.catalogue') as $grade => $entry) {
             $limits = ($capacities[$grade] ?? collect())->keyBy('subject');
+            $batchLimits = ($batchCapacities[$grade] ?? collect())->groupBy('subject');
             foreach ($entry['courses'] as $course) {
                 $subject = $course['name'];
-                $classes[$grade][$subject] = [
-                    'grade' => $grade, 'subject' => $subject,
-                    'capacity' => isset($limits[$subject]) ? (int) $limits[$subject]->capacity : null,
-                    'face_to_face' => 0, 'online' => 0, 'unknown' => 0,
-                ];
+                $combinedLimit = isset($limits[$subject]) ? (int) $limits[$subject]->capacity : null;
+                $multiple = count($course['options']) > 1;
+                $options = $course['options'];
+                if ($multiple) $options[] = ['id' => 'unassigned', 'label' => 'Batch unspecified', 'meetings' => []];
+                $subjectLimits = ($batchLimits[$subject] ?? collect())->keyBy('batch');
+                foreach ($options as $option) {
+                    $batch = $option['id'];
+                    $classes[$grade][$subject][$batch] = [
+                        'grade' => $grade, 'subject' => $subject,
+                        'batch' => $batch, 'batch_label' => $option['label'], 'meetings' => $option['meetings'],
+                        'capacity' => $multiple
+                            ? (isset($subjectLimits[$batch]) ? (int) $subjectLimits[$batch]->capacity : null)
+                            : $combinedLimit,
+                        'legacy_capacity' => $multiple && $batch !== 'unassigned' ? $combinedLimit : null,
+                        'face_to_face' => 0, 'online' => 0, 'unknown' => 0,
+                    ];
+                }
             }
         }
         foreach (CourseRegistration::select('id', 'details')->lazyById(250) as $registration) {
             $grade = $registration->details['grade'] ?? '';
             foreach ($registration->subjectAttendance() as $subject => $mode) {
-                if (! isset($classes[$grade][$subject])) continue;
+                $batch = $registration->subjectBatch($subject);
+                if (! isset($classes[$grade][$subject][$batch])) continue;
                 $key = match ($mode) {
                     'Face-to-face' => 'face_to_face',
                     'Online' => 'online',
                     default => 'unknown',
                 };
-                $classes[$grade][$subject][$key]++;
+                $classes[$grade][$subject][$batch][$key]++;
             }
         }
-        return response()->json(['classes' => collect($classes)->flatMap(fn ($subjects) => array_values($subjects))->values()])
+        $rows = collect($classes)->flatMap(fn ($subjects) => collect($subjects)->flatMap(fn ($batches) => array_values($batches)))
+            ->filter(fn ($item) => $item['batch'] !== 'unassigned' || $item['face_to_face'] + $item['online'] + $item['unknown'] > 0)
+            ->values();
+        return response()->json(['classes' => $rows])
             ->header('Cache-Control', 'private, no-store');
     }
 
     public function saveCapacity(Request $request)
     {
         $this->authorizeStaff($request);
-        abort_unless(Schema::hasTable('registration_capacities'), 503, 'Capacity setup is pending.');
+        abort_unless(Schema::hasTable('registration_capacities') && Schema::hasTable('registration_batch_capacities'), 503, 'Capacity setup is pending.');
         $data = $request->validate([
             'grade' => ['required', Rule::in(array_keys(config('registration.catalogue')))],
             'subject' => ['required', 'string'],
+            'batch' => ['nullable', 'string', 'max:30'],
             'capacity' => ['present', 'nullable', 'integer', 'min:0', 'max:100000'],
         ]);
-        $subjects = array_column(config('registration.catalogue')[$data['grade']]['courses'], 'name');
-        abort_unless(in_array($data['subject'], $subjects, true), 422, 'Invalid grade and subject.');
+        $course = collect(config('registration.catalogue')[$data['grade']]['courses'])->firstWhere('name', $data['subject']);
+        abort_unless($course, 422, 'Invalid grade and subject.');
+        $options = array_column($course['options'], 'id');
+        $multiple = count($options) > 1;
+        $batch = $data['batch'] ?? ($multiple ? null : $options[0]);
+        abort_unless(in_array($batch, $options, true), 422, 'Select a valid batch.');
         $key = ['grade' => $data['grade'], 'subject' => $data['subject']];
+        $table = 'registration_capacities';
+        if ($multiple) {
+            $table = 'registration_batch_capacities';
+            $key['batch'] = $batch;
+        }
         if ($data['capacity'] === null) {
-            DB::table('registration_capacities')->where($key)->delete();
+            DB::table($table)->where($key)->delete();
         } else {
-            DB::table('registration_capacities')->upsert([$key + ['capacity' => $data['capacity']]], ['grade', 'subject'], ['capacity']);
+            DB::table($table)->upsert([$key + ['capacity' => $data['capacity']]], array_keys($key), ['capacity']);
         }
         return $this->capacityOverview($request);
     }

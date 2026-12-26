@@ -32,6 +32,22 @@ class CourseRegistration extends Model
         })->all();
     }
 
+    public function subjectBatch(string $subject): string
+    {
+        $courses = config('registration.catalogue')[$this->details['grade'] ?? '']['courses'] ?? [];
+        foreach ($courses as $id => $course) {
+            if ($course['name'] !== $subject) continue;
+            $options = collect($course['options']);
+            if ($options->count() === 1) return $options->first()['id'];
+            $choice = $this->details['batches'][$id] ?? null;
+            if ($options->contains('id', $choice)) return $choice;
+            $label = collect($this->details['timetable'] ?? [])->firstWhere('subject', $subject)['batch'] ?? null;
+            return $options->firstWhere('label', $label)['id'] ?? 'unassigned';
+        }
+
+        return 'unassigned';
+    }
+
     public function staffUpdatedBy()
     {
         return $this->belongsTo(User::class, 'staff_updated_by');

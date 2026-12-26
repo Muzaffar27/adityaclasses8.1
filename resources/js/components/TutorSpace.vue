@@ -204,15 +204,21 @@ const activeToolComponent = computed(() => toolMap[currentView.value.name]);
 const activeToolProps = computed(() => currentView.value.name === 'students'
     ? { ...currentView.value.props, embedded: true }
     : currentView.value.props);
-function chooseTool(key) {
+async function chooseTool(key) {
     menuOpen.value = false;
     if (pinned.value.includes(key)) moreOpen.value = false;
-    openView(key);
-    if (allowed(key) && (['adminPanel', 'testPapers', 'liveClass'].includes(key) || route.query.tool)) {
-        router.replace({ query: { tool: key } });
+    if (!allowed(key)) return;
+    if (key === selectedTool.value) {
+        openView(key);
+        return;
     }
+    if (!route.query.tool && selectedTool.value !== tools.value[0]?.key) {
+        await router.replace({query: {tool: selectedTool.value}});
+    }
+    await router.push({query: {tool: key}});
 }
-watch(() => route.query.tool, tool => {
+watch(() => route.query.tool, queryTool => {
+    const tool = queryTool || tools.value[0]?.key;
     if (allowed(tool)) {
         openView(tool);
         moreOpen.value = !pinned.value.includes(tool);
