@@ -100,6 +100,8 @@ Route::get('/admin/check-db', function () {
 // Standalone course registration; no student login is created.
 Route::view('/registration', 'registration')
     ->name('registration');
+Route::post('/registration/availability', [\App\Http\Controllers\CourseRegistrationController::class, 'availability'])
+    ->middleware('throttle:60,1');
 Route::post('/registration', [\App\Http\Controllers\CourseRegistrationController::class, 'store'])
     ->middleware('throttle:6,1')->name('registration.store');
 

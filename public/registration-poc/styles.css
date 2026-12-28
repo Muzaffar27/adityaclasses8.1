@@ -1145,3 +1145,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .attendance-choice:has(input:checked) { border-color: #818cf8; background: rgba(99,102,241,.14); }
 .attendance-choice:has(input:focus-visible) { outline: 2px solid #a5b4fc; outline-offset: 2px; }
 .attendance-summary { color: var(--app-accent) !important; font-weight: 600; }
+
+.attendance-choice .seat-count, .batch-choice > span > .seat-count { display:block; margin-top:3px; font-size:12px; font-weight:650; color:#86efac; }
+.class-card .seat-count.low { color:#fcd34d; }
+.class-card .seat-count.full { color:#fda4af; }
+.class-card .seat-count:empty, #seat-status:empty { display:none; }
+.class-card label:has(input:disabled) { cursor:not-allowed; border-style:dashed; }
