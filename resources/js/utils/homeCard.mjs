@@ -1,4 +1,4 @@
-import gradeBands from '../../../config/topic-grade-bands.json' with { type: 'json' }
+import gradeBands from '../../topic-grade-bands.json' with { type: 'json' }
 
 // Keep only rotation keys in this tab. Never persist lesson titles or grades.
 export function draw(keys, key) {

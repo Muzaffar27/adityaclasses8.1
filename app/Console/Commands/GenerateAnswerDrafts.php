@@ -35,7 +35,7 @@ class GenerateAnswerDrafts extends Command
         $approved = QuestionReview::where('status', 'approved')
             ->where(function ($query) {
                 $query->whereNotNull('reviewer_id')->orWhereIn('review_note', [
-                    QuestionReviewService::AUTO_NOTE, QuestionReviewService::LEGACY_AUTO_NOTE,
+                    QuestionReviewService::AUTO_NOTE, QuestionReviewService::LEGACY_AUTO_NOTE, QuestionReviewService::VERIFIED_PDF_NOTE,
                 ]);
             })
             ->orderBy('approved_at')->orderBy('id')->get(['id', 'grade_id', 'subject_id', 'reviewer_id']);
@@ -87,7 +87,8 @@ class GenerateAnswerDrafts extends Command
                     continue;
                 }
                 if ($tryAi && $e->getStatusCode() === 503) {
-                    Cache::put(self::BACKOFF_KEY, true, now()->addMinutes(30));
+                    $retryAt = now()->addMinutes(30);
+                    Cache::put(self::BACKOFF_KEY, $retryAt->toIso8601String(), $retryAt);
                     $this->warn('AI drafting paused for 30 minutes. '.$e->getMessage());
                     continue;
                 }

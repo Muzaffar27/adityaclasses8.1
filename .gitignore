@@ -75,3 +75,7 @@ ADDITIONAL_FEATURES_IMPLEMENTATION_BACKLOG.md
 /work/development-workflow/
 .playwright-mcp/
 /tutor-space-desktop.png
+
+# Generated local builds and build reports
+/public/build/
+/work/*-build.log

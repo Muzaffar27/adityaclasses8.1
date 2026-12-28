@@ -21,7 +21,7 @@ class TopicPaperResults
     public static function grade(float $correct, float $total): string
     {
         static $bands;
-        $bands ??= json_decode(file_get_contents(config_path('topic-grade-bands.json')), true, flags: JSON_THROW_ON_ERROR);
+        $bands ??= json_decode(file_get_contents(resource_path('topic-grade-bands.json')), true, flags: JSON_THROW_ON_ERROR);
         $percent = round(100 * $correct / $total);
 
         return collect($bands)->first(fn (array $band) => $percent >= $band['minimum'])['grade'];

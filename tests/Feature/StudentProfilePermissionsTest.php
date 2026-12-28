@@ -133,12 +133,15 @@ class StudentProfilePermissionsTest extends TestCase
         $this->getJson('/api/getStudents')->assertForbidden();
     }
 
-    public function test_tutor_and_admin_can_assign_change_and_clear_student_grade(): void
+    public function test_tutor_and_admin_can_assign_and_change_but_cannot_clear_student_grade(): void
     {
         $otherGrade = Grade::create(['name' => 'Grade 11']);
         foreach (['tutor', 'admin'] as $role) {
             Sanctum::actingAs(User::factory()->create(['id' => random_int(2000001, 3000000), 'role' => $role]));
-            foreach ([null, $otherGrade->id, $this->grade->id] as $gradeId) {
+            $this->putJson('/api/students/' . $this->student->id . '/profile', $this->personalPayload() + [
+                'grade_id' => null, 'guardian_report_consent' => false,
+            ])->assertUnprocessable()->assertJsonValidationErrors('grade_id');
+            foreach ([$otherGrade->id, $this->grade->id] as $gradeId) {
                 $this->putJson('/api/students/' . $this->student->id . '/profile', $this->personalPayload() + [
                     'grade_id' => $gradeId, 'guardian_report_consent' => false,
                 ])->assertOk()->assertJsonPath('student.student_profile.grade_id', $gradeId);
@@ -175,7 +178,10 @@ class StudentProfilePermissionsTest extends TestCase
         $payload = ['email' => 'registration@example.test', 'password' => 'test-password-123',
             'password_confirmation' => 'test-password-123', 'first_name' => ' Anne Marie '];
         $this->postJson('/api/register', $payload)->assertUnprocessable()->assertJsonValidationErrors('last_name');
-        $this->postJson('/api/register', $payload + ['last_name' => " D'Souza "])->assertCreated()
+        $payload['last_name'] = " D'Souza ";
+        $this->postJson('/api/register', $payload)->assertUnprocessable()->assertJsonValidationErrors('grade_id');
+        $this->postJson('/api/register', $payload + ['grade_id' => $this->grade->id])->assertCreated()
+            ->assertJsonPath('user.student_profile.grade_id', $this->grade->id)
             ->assertJsonPath('user.name', "Anne Marie D'Souza")->assertJsonPath('user.requires_name_confirmation', false);
     }
 

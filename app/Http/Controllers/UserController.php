@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\Lesson;
+use App\Models\LessonAccess;
 use App\Models\Package;
 use App\Models\User;
 use App\Services\StudentLearningActivityService;
@@ -63,8 +64,8 @@ class UserController extends Controller
             ->orderBy('name')
             ->get();
 
-        $users->where('role', 'student')
-            ->load(['studentProfile.grade:id,name', 'lessonAccess.grade', 'lessonAccess.subject'])
+        $users->where('role', 'student')->load('studentProfile.grade:id,name');
+        $users->load(['lessonAccess.grade', 'lessonAccess.subject'])
             ->each(function ($student) use ($packages, $lessonCounts) {
                 $student->lessonAccess->each(function ($access) use ($lessonCounts) {
                     $access->lesson_count = $lessonCounts->get(
@@ -101,6 +102,7 @@ class UserController extends Controller
                                     'grade_name' => $item->grade?->name,
                                     'subject_name' => $item->subject?->name,
                                     'status' => $access->status,
+                                    'source' => $access->source,
                                     'expires_at' => $access->expires_at,
                                     'lesson_count' => $access->lesson_count,
                                 ];
@@ -112,13 +114,23 @@ class UserController extends Controller
                             return null;
                         }
 
+                        $classroomCount = $matchedItems->where('source', LessonAccess::CLASSROOM)->count();
+                        $full = $matchedItems->count() === $items->count();
+                        $accessLabel = match (true) {
+                            $classroomCount === $matchedItems->count() => 'In-class',
+                            $classroomCount > 0 => 'Package + In-class',
+                            $full => 'Full package',
+                            default => 'Partial package',
+                        };
+
                         return [
                             'id' => $package->id,
                             'name' => $package->name,
                             'grade_name' => $package->grade?->name,
                             'subject_name' => $package->subject?->name,
                             'total_price' => $package->total_price,
-                            'status' => $matchedItems->count() === $items->count() ? 'full' : 'partial',
+                            'status' => $full ? 'full' : 'partial',
+                            'access_label' => $accessLabel,
                             'matched_items' => $matchedItems->count(),
                             'total_items' => $items->count(),
                             'items' => $matchedItems,
@@ -263,7 +275,7 @@ class UserController extends Controller
             ? User::NAME_RULES : ['name' => 'required|string|max:255'];
         $validated = $request->validate($nameRules + [
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($student->id)],
-            'grade_id' => ['nullable', 'integer', 'exists:grades,id'],
+            'grade_id' => ['required', 'integer', 'exists:grades,id'],
             'academic_year' => ['nullable', 'string', 'max:20'],
             'student_phone' => ['nullable', 'string', 'max:32', self::PHONE_RULE],
             'guardian_name' => ['nullable', 'string', 'max:255'],
@@ -281,7 +293,7 @@ class UserController extends Controller
             ]);
 
             $student->studentProfile()->updateOrCreate([], [
-                'grade_id' => $validated['grade_id'] ?? null,
+                'grade_id' => $validated['grade_id'],
                 'academic_year' => $validated['academic_year'] ?? null,
                 'student_phone' => $validated['student_phone'] ?? null,
                 'guardian_name' => $validated['guardian_name'] ?? null,

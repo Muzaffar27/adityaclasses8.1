@@ -22,62 +22,27 @@
 </head>
 
 <body>
-    <div id="app">
-        <style>
-            body {
-                margin: 0;
-                background: #0f172a;
-                color: #fff;
-                font-family: Arial, sans-serif;
-            }
-
-            .boot-fallback {
-                align-items: center;
-                display: flex;
-                min-height: 100vh;
-                justify-content: center;
-                padding: 24px;
-                text-align: center;
-            }
-
-            .boot-fallback-card {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 14px;
-                max-width: 360px;
-                padding: 22px;
-            }
-
-            .boot-fallback-card h1 {
-                font-size: 20px;
-                margin: 0 0 8px;
-            }
-
-            .boot-fallback-card p {
-                color: #cbd5e1;
-                font-size: 14px;
-                line-height: 1.5;
-                margin: 0 0 16px;
-            }
-
-            .boot-fallback-card button {
-                background: #4f46e5;
-                border: 0;
-                border-radius: 8px;
-                color: #fff;
-                cursor: pointer;
-                font-weight: 700;
-                padding: 10px 14px;
-            }
-        </style>
-        <div class="boot-fallback">
-            <div class="boot-fallback-card">
-                <h1>Loading Aditya Classes</h1>
-                <p>If this stays here, refresh once. If it still does not open, clear this app/site from your browser cache and try again.</p>
-                <button type="button" onclick="window.location.reload()">Refresh</button>
-            </div>
-        </div>
+    <style>
+        body { margin: 0; background: #0f172a; color: #fff; font-family: Arial, sans-serif; }
+        #boot-status { position: fixed; inset: 0; z-index: 9999; background: #0f172a; min-height: 100svh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; box-sizing: border-box; text-align: center; }
+        #boot-status img { width: 65px; height: 65px; object-fit: contain; }
+        #boot-status p { margin: 0; color: #cbd5e1; font-size: 14px; max-width: 300px; line-height: 1.5; }
+        #boot-status button { background: #a5b4fc; border: 0; border-radius: 10px; color: #172036; font: inherit; font-weight: 700; padding: 12px 22px; }
+        #boot-status button[hidden] { display: none; }
+        #boot-status + #app { visibility: hidden; }
+        .boot-spinner { width: 24px; height: 24px; border: 3px solid #ffffff26; border-top-color: #a5b4fc; border-radius: 50%; animation: boot-spin .9s linear infinite; }
+        .boot-spinner[hidden] { display: none; }
+        @keyframes boot-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) { .boot-spinner { animation: none; } }
+    </style>
+    <div id="boot-status" role="status" aria-live="polite">
+        <img src="/logo.png" alt="Aditya Classes">
+        <span class="boot-spinner" aria-hidden="true"></span>
+        <p>Opening your classroom...</p>
+        <button type="button" hidden>Try again</button>
     </div>
+    <div id="app"></div>
+    <noscript><p>Enable JavaScript to open Aditya Classes.</p></noscript>
     <script>
         (function () {
             function displayMode() {
@@ -127,11 +92,89 @@
                 }
             }
 
-            window.setTimeout(function () {
-                if (!window.__ADITYA_APP_MOUNTED && document.querySelector(".boot-fallback")) {
-                    reportBootIssue("boot-fallback-visible", "Vue did not mount within 10 seconds");
+            var status = document.getElementById("boot-status");
+            var message = status.querySelector("p");
+            var spinner = status.querySelector(".boot-spinner");
+            var retryButton = status.querySelector("button");
+            var retryUrl = new URL(window.location.href);
+            var retried = retryUrl.searchParams.has("__boot_retry");
+            retryUrl.searchParams.delete("__boot_retry");
+            if (retried) history.replaceState(history.state, "", retryUrl.href);
+            var ready = false;
+            var recovering = false;
+            var failed = false;
+            var workerUpdate = Promise.resolve();
+
+            // Update even when the application bundle cannot load.
+            if ("serviceWorker" in navigator) {
+                workerUpdate = navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
+                    .then(function (registration) {
+                        return registration.update().catch(function () {});
+                    }).catch(function () {});
+            }
+
+            function showFailure() {
+                failed = true;
+                spinner.hidden = true;
+                retryButton.hidden = false;
+                message.textContent = navigator.onLine
+                    ? "The app could not open. Tap Try again to reconnect."
+                    : "You are offline. Reconnect to the internet and we will try again.";
+            }
+
+            function recover() {
+                if (ready || recovering) return;
+                if (!navigator.onLine) { showFailure(); return; }
+                recovering = true;
+                retried = true;
+                retryButton.hidden = true;
+                spinner.hidden = false;
+                message.textContent = "Reconnecting...";
+                // Bound the service worker check. A failed update must never prevent retry.
+                Promise.race([workerUpdate, new Promise(function (resolve) {
+                    setTimeout(resolve, 2000);
+                })]).then(function () {
+                    if (ready) return;
+                    var url = new URL(window.location.href);
+                    url.searchParams.set("__boot_retry", String(Date.now()));
+                    window.location.replace(url.href);
+                    setTimeout(function () {
+                        if (!ready) { recovering = false; showFailure(); }
+                    }, 12000);
+                });
+            }
+
+            function fail(reason) {
+                if (ready || recovering || failed) return;
+                reportBootIssue("boot-failed", reason);
+                if (!retried && navigator.onLine) recover();
+                else showFailure();
+            }
+
+            var watchdog = setTimeout(function () {
+                fail("Initial route did not become ready within 25 seconds");
+            }, 25000);
+
+            window.__ADITYA_BOOT_READY = function () {
+                ready = true;
+                clearTimeout(watchdog);
+                status.remove();
+                navigator.serviceWorker?.controller?.postMessage({ type: "BOOT_READY" });
+            };
+            window.__ADITYA_BOOT_FAILURE = fail;
+            retryButton.addEventListener("click", recover);
+            window.addEventListener("online", function () {
+                if (failed) recover();
+            });
+            window.addEventListener("error", function (event) {
+                var target = event.target;
+                if (target && target.tagName === "SCRIPT" && target.type === "module") {
+                    fail("Application module could not load");
                 }
-            }, 10000);
+            }, true);
+            window.addEventListener("vite:preloadError", function () {
+                fail("Application dependency could not load");
+            });
         })();
     </script>
 </body>

@@ -53,7 +53,8 @@ class ApproveVerifiedAnswers extends Command
             if (!$draft || $draft->status !== 'draft' || $versions->contains(fn ($key) => $key->approved_at !== null)) continue;
             $hash = $keys->contentHash($question['content']);
             if (!hash_equals($draft->question_content_hash, $hash)) continue;
-            $action = $keys->oneMarkPlan($question['content'], $draft->answer)['action'];
+            $action = $draft->generator === QuestionAnswerKeyService::RECOVERY_GENERATOR
+                ? 'review' : $keys->oneMarkPlan($question['content'], $draft->answer)['action'];
             $counts[match ($action) {'approve' => 'eligible', 'normalize' => 'needs_one_mark', default => 'awaiting_tutor'}]++;
             if (!$this->option('apply') || $action === 'review' || $counts['approved'] + $counts['normalized'] + $counts['changed_or_failed'] >= $limit) continue;
             $actor = $actors->get($draft->created_by) ?? $owner;

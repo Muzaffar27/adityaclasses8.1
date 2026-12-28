@@ -808,11 +808,6 @@ onMounted(async () => {
     white-space: nowrap;
 }
 
-/* hide scrollbar */
-.subjects::-webkit-scrollbar {
-    display: none;
-}
-
 /* tag */
 .subjects .tag {
     font-size: 0.6rem;

@@ -41,7 +41,7 @@ class SavedTestPaperService
         $this->ensureReady();
         abort_unless(in_array($actor->role, ['student', 'tutor', 'admin'], true), 403);
         $paper = TestPaper::with('batch')->findOrFail($id);
-        abort_unless($actor->role !== 'student' || (int) $paper->batch->student_id === $actor->id, 404);
+        abort_unless($actor->canUseTutorTool('testPapers') || (int) $paper->batch->student_id === $actor->id, 404);
         return $paper;
     }
 
@@ -168,6 +168,7 @@ class SavedTestPaperService
             $paper = TestPaper::with('batch')->whereKey($id)->lockForUpdate()->firstOrFail();
             $this->courseAccess($actor->id, $paper->batch->grade_id, $paper->batch->subject_id);
             if ($paper->status === 'started') return $paper;
+            if ($paper->status === 'available') $actor->requireGradeForNewTest();
             $this->transition($paper, $actor, 'started');
             $paper->attempt()->update(['started_at' => now()]);
             return $paper;

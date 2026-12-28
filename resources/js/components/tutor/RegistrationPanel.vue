@@ -1,17 +1,23 @@
 <template>
     <section class="registration-panel" aria-labelledby="registrations-heading">
         <header class="panel-heading">
-            <div><p class="eyebrow">2027 INTAKE</p><h1 id="registrations-heading">Registrations</h1><p>Find a student by name or grade, then open their details.</p></div>
-            <div class="header-actions"><button type="button" class="secondary" title="Export registrations matching the current filters" :disabled="exporting || loading || searchPending" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button><button type="button" class="secondary" :disabled="loading" @click="loadList">Refresh list</button></div>
+            <div><p class="eyebrow">2027 INTAKE</p><h1 id="registrations-heading">Registrations</h1><p>Review admissions and manage face-to-face class capacity.</p></div>
+            <div v-if="activeView === 'registrations'" class="header-actions"><button type="button" class="secondary" title="Export registrations matching the current filters" :disabled="exporting || loading || searchPending" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button><button type="button" class="secondary" :disabled="loading" @click="loadList">Refresh list</button></div>
         </header>
 
+        <nav class="registration-tabs" aria-label="Registration views">
+            <button type="button" :class="{active: activeView === 'overview'}" :aria-pressed="activeView === 'overview'" @click="openOverview">Overview</button>
+            <button type="button" :class="{active: activeView === 'registrations'}" :aria-pressed="activeView === 'registrations'" @click="openRegistrations">Registrations</button>
+        </nav>
+        <RegistrationCapacityOverview v-show="activeView === 'overview'" :active="activeView === 'overview'" @view="viewClass" />
+        <div v-show="activeView === 'registrations'">
         <p v-if="deletionMessage" class="saved-message" role="status">{{ deletionMessage }}</p>
-        <div class="counts" aria-label="All registration counts">
+        <div class="counts" aria-label="Registration counts matching filters">
             <button type="button" v-for="tab in statusTabs" :key="tab.value" :class="{active: filters.status === tab.value}" :aria-pressed="filters.status === tab.value" @click="setStatus(tab.value)"><span>{{ tab.label }}</span><strong>{{ tab.count }}</strong></button>
         </div>
 
         <form class="filters" @submit.prevent="applyFilters">
-            <div class="search-row"><label class="search-field">Search registrations<input v-model="filters.search" type="search" maxlength="100" placeholder="Student or parent name, reference, email or phone" @input="scheduleSearch"></label><label class="grade-filter">Grade<span class="select is-fullwidth"><select aria-label="Filter by grade" v-model="filters.grade" @change="applyFilters"><option value="">All grades</option><option v-for="grade in grades" :key="grade">{{ grade }}</option></select></span></label><button type="submit" class="primary">Search</button><button v-if="hasFilters" type="button" class="secondary" @click="clearFilters">Clear filters</button></div>
+            <div class="search-row"><label class="search-field">Search registrations<input v-model="filters.search" type="search" maxlength="100" placeholder="Student or parent name, reference, email or phone" @input="scheduleSearch"></label><label class="grade-filter">Grade<span class="select is-fullwidth"><select aria-label="Filter by grade" v-model="filters.grade" @change="changeGrade"><option value="">All grades</option><option v-for="grade in grades" :key="grade">{{ grade }}</option></select></span></label><button type="submit" class="primary">Search</button><button v-if="hasFilters" type="button" class="secondary" @click="clearFilters">Clear filters</button></div>
             <details class="more-filters"><summary>More filters<span v-if="extraFilterCount"> · {{ extraFilterCount }} active</span></summary><div class="filter-selects">
                 <label>Registration status<span class="select is-fullwidth"><select aria-label="Filter by registration status" v-model="filters.status" @change="applyFilters"><option value="pending">Pending (new + contacted)</option><option value="new">New</option><option value="contacted">Contacted</option><option value="enrolled">Enrolled</option><option value="all">All registrations</option></select></span></label>
                 <label>Payment<span class="select is-fullwidth"><select aria-label="Filter by payment status" v-model="filters.payment" @change="applyFilters"><option value="">All payment statuses</option><option value="unverified">Not verified</option><option value="verified">Verified</option></select></span></label>
@@ -22,6 +28,9 @@
         </form>
         <p v-if="exportError" class="error-message" role="alert">{{ exportError }}</p>
 
+        <p v-if="filters.subject" class="class-filter-summary">
+            {{ filters.grade }} / {{ filters.subject }}<template v-if="batchLabel"> / {{ batchLabel }}</template><template v-if="filters.attendance"> / {{ attendanceLabel }}</template>
+        </p>
         <section ref="listPanel" class="inbox-list" aria-label="Registration list" :aria-busy="loading" tabindex="-1">
             <div class="list-toolbar">
                 <p class="list-caption">Showing {{ meta.from || 0 }}–{{ meta.to || 0 }} of {{ meta.total }} registrations</p>
@@ -55,6 +64,7 @@
             </nav>
         </section>
 
+        </div>
         <dialog ref="detailDialog" class="registration-dialog" aria-labelledby="registration-details-title" @cancel.prevent="closeDetails">
             <header class="drawer-bar">
                 <div class="drawer-title-line"><h2 id="registration-details-title">Registration details</h2><button type="button" class="secondary" :disabled="saving || resending" @click="closeDetails">Close details</button></div>
@@ -73,7 +83,24 @@
 
                     <section class="detail-block"><h3>Student</h3><dl><div><dt>Full name</dt><dd>{{ selected.details.studentName }}</dd></div><div><dt>Phone</dt><dd>{{ selected.details.student_phone || 'Not recorded' }}</dd></div><div><dt>Grade</dt><dd>{{ selected.details.grade }}</dd></div><div><dt>School</dt><dd>{{ selected.details.school }}</dd></div><div><dt>Student type</dt><dd>{{ selected.details.returning }}</dd></div></dl></section>
                     <section class="detail-block"><h3>Parent / guardian</h3><dl><div><dt>Name</dt><dd>{{ selected.details.guardian }}</dd></div><div><dt>Phone</dt><dd>{{ selected.details.phone }}</dd></div><div><dt>Email</dt><dd>{{ selected.details.email }}</dd></div></dl></section>
-                    <section class="detail-block"><h3>Selected classes &amp; fees</h3><ul class="attendance-details"><li v-for="(mode, subject) in selected.subject_attendance" :key="subject"><strong>{{ subject }}</strong><span>{{ mode }}</span></li></ul><ul v-if="selected.details.timetable?.length" class="timetable"><li v-for="(meeting, index) in selected.details.timetable" :key="index"><strong>{{ meeting.subject }}{{ meeting.batch ? ' · ' + meeting.batch : '' }}</strong><span v-if="meeting.note">{{ meeting.note }}</span><span>{{ meeting.day }} · {{ meeting.time }}</span><small>Starts {{ meeting.start }}</small></li></ul><p v-else>Timetable was not recorded on this earlier submission.</p><div class="fee-total"><span>Monthly tuition</span><strong>{{ money(selected.monthly_total) }}</strong><small v-if="selected.details.monthly_fee_per_subject">{{ selected.details.subjects.length }} subject(s) × {{ money(selected.details.monthly_fee_per_subject) }}</small></div></section>
+                    <section class="detail-block">
+                        <div class="attendance-heading"><h3>Selected classes &amp; fees</h3><button v-if="!editingAttendance" type="button" class="secondary" :disabled="saving || resending" @click="startAttendanceEdit">{{ Object.values(selected.subject_attendance).includes('Not specified') ? 'Set attendance' : 'Edit attendance' }}</button></div>
+                        <p v-if="editingAttendance" class="hint">Choose the confirmed attendance mode for each subject.</p>
+                        <ul class="attendance-details">
+                            <li v-for="(mode, subject) in selected.subject_attendance" :key="subject">
+                                <strong>{{ subject }}</strong>
+                                <select v-if="editingAttendance" v-model="attendanceDraft[subject]" :aria-label="'Attendance for ' + subject" :disabled="saving || resending">
+                                    <option>Not specified</option><option>Face-to-face</option><option>Online</option>
+                                </select>
+                                <span v-else :class="{ 'attendance-missing': mode === 'Not specified' }">{{ mode }}</span>
+                            </li>
+                        </ul>
+                        <div v-if="editingAttendance" class="save-actions">
+                            <button type="button" class="primary" :disabled="!attendanceChanges.length || saving || resending || conflict" @click="saveRegistration">{{ saving ? 'Saving...' : 'Save changes' }}</button>
+                            <button type="button" class="secondary" :disabled="saving || resending" @click="cancelAttendanceEdit">Cancel</button>
+                        </div>
+                        <p v-if="editingAttendance && saveError" class="error-message" role="alert">{{ saveError }}</p>
+                        <p v-if="attendanceNotice" class="saved-message" role="status">{{ attendanceNotice }}</p><ul v-if="selected.details.timetable?.length" class="timetable"><li v-for="(meeting, index) in selected.details.timetable" :key="index"><strong>{{ meeting.subject }}{{ meeting.batch ? ' · ' + meeting.batch : '' }}</strong><span v-if="meeting.note">{{ meeting.note }}</span><span>{{ meeting.day }} · {{ meeting.time }}</span><small>Starts {{ meeting.start }}</small></li></ul><p v-else>Timetable was not recorded on this earlier submission.</p><div class="fee-total"><span>Monthly tuition</span><strong>{{ money(selected.monthly_total) }}</strong><small v-if="selected.details.monthly_fee_per_subject">{{ selected.details.subjects.length }} subject(s) × {{ money(selected.details.monthly_fee_per_subject) }}</small></div></section>
                     <section class="detail-block"><h3>Parent notes &amp; consent</h3><p class="multiline">{{ selected.details.message || 'No additional notes.' }}</p><dl><div><dt>Contact consent</dt><dd>{{ selected.details.consent ? 'Given' : 'Not recorded' }}</dd></div><div><dt>Optional updates</dt><dd>{{ selected.details.updates ? 'Opted in' : 'Not opted in' }}</dd></div></dl></section>
                     <section class="detail-block"><h3>Acknowledgement email</h3><p>{{ selected.email_status === 'sent' ? 'Sent · ' + date(selected.acknowledged_at) : 'Pending — no successful send recorded.' }}</p><p v-if="selected.email_enabled === false" class="hint">Email sending is not enabled yet.</p><button v-if="selected.email_status === 'pending'" type="button" class="secondary resend-button" :disabled="resending || saving || selected.email_enabled === false" @click="resendAcknowledgement">{{ resending ? 'Sending acknowledgement…' : 'Resend acknowledgement' }}</button><p v-if="resendMessage" :class="selected.email_status === 'sent' ? 'saved-message' : 'error-message'" role="status">{{ resendMessage }}</p></section>
 
@@ -113,14 +140,24 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import api from '../../api';
+import RegistrationCapacityOverview from './RegistrationCapacityOverview.vue';
+const route = useRoute();
+const router = useRouter();
+const activeView = computed(() => route.query.registrationView === 'list' || route.query.registrationId ? 'registrations' : 'overview');
+
 
 const rows = ref([]), counts = ref({ pending: 0, new: 0, contacted: 0, enrolled: 0 });
 const grades = ref([]), meta = ref({page: 1, last_page: 1, total: 0, from: null, to: null});
-const filters = reactive({search: '', status: 'all', grade: '', payment: '', email: '', sort: 'newest', per_page: 25});
+const filters = reactive({search: '', status: 'all', grade: '', subject: '', batch: '', attendance: '', payment: '', email: '', sort: 'newest', per_page: 25});
+const batchLabel = computed(() => filters.batch === 'unassigned' ? 'Batch unspecified' : filters.batch.startsWith('batch-') ? 'Batch ' + filters.batch.slice(6) : '');
 const loading = ref(false), listError = ref(''), exporting = ref(false), exportError = ref('');
 const selected = ref(null), requestedId = ref(null), detailLoading = ref(false), detailError = ref(''), detailPanel = ref(null);
 const draft = reactive({registration_status: 'new', payment_status: 'unverified', staff_notes: ''});
+const editingAttendance = ref(false), attendanceDraft = ref({}), attendanceNotice = ref('');
+const attendanceCodes = {'Not specified': null, 'Face-to-face': 'face_to_face', Online: 'online'};
+const attendanceChanges = computed(() => Object.entries(attendanceDraft.value).filter(([subject, mode]) => mode !== selected.value?.subject_attendance[subject]).map(([subject, mode]) => ({subject, mode: attendanceCodes[mode]})));
 const confirmPayment = ref(false), saving = ref(false), saveError = ref(''), savedMessage = ref(''), conflict = ref(false);
 const detailDialog = ref(null), listPanel = ref(null), jumpPage = ref(1), searchPending = ref(false);
 const resending = ref(false), resendMessage = ref('');
@@ -131,6 +168,7 @@ const statusTabs = computed(() => [
     {value: 'pending', label: 'Needs follow-up', count: counts.value.pending},
     {value: 'enrolled', label: 'Enrolled', count: counts.value.enrolled},
 ]);
+const attendanceLabel = computed(() => ({face_to_face: 'Face-to-face', online: 'Online', unknown: 'Not specified'}[filters.attendance]));
 const extraFilterCount = computed(() => Number(!!filters.payment) + Number(!!filters.email)
     + Number(['new', 'contacted'].includes(filters.status)) + Number(filters.sort !== 'newest') + Number(filters.per_page !== 25));
 const hasFilters = computed(() => !!filters.search || !!filters.grade || filters.status !== 'all' || extraFilterCount.value > 0);
@@ -149,7 +187,7 @@ const pageItems = computed(() => {
     return items;
 });
 const dirty = computed(() => !!selected.value && (draft.registration_status !== selected.value.registration_status
-    || draft.payment_status !== selected.value.payment_status || draft.staff_notes !== (selected.value.staff_notes || '')));
+    || draft.payment_status !== selected.value.payment_status || draft.staff_notes !== (selected.value.staff_notes || '') || attendanceChanges.value.length > 0));
 const statusLabel = value => ({new: 'New', contacted: 'Contacted', enrolled: 'Enrolled'}[value] || value);
 const money = value => value == null ? 'Not recorded' : `Rs ${Number(value).toLocaleString('en-MU')}`;
 const date = value => value ? new Intl.DateTimeFormat('en-GB', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Indian/Mauritius'}).format(new Date(value)) : 'Not recorded';
@@ -166,23 +204,69 @@ async function loadList() {
         const {data} = await api.get('/admin/registrations', {params: {...params(), page: meta.value.page}});
         if (sequence !== listSequence) return;
         if (data.meta.page > data.meta.last_page) {meta.value.page = data.meta.last_page; await loadList(); return;}
-        rows.value = data.data; selectedIds.value = []; meta.value = data.meta; jumpPage.value = data.meta.page; counts.value = data.counts; grades.value = data.grades;
+        rows.value = data.data; selectedIds.value = []; meta.value = data.meta; jumpPage.value = data.meta.page; counts.value = data.filtered_counts || data.counts; grades.value = data.grades || [];
     } catch (error) { if (sequence === listSequence) listError.value = message(error, 'Registrations could not be loaded. Please retry.'); }
     finally { if (sequence === listSequence) loading.value = false; }
 }
 function applyFilters() { clearTimeout(searchTimer); searchPending.value = false; meta.value.page = 1; loadList(); }
+function changeGrade() {
+    filters.subject = '';
+    filters.batch = '';
+    filters.attendance = '';
+    cancelSelection();
+    applyFilters();
+}
+function registrationLocation(view, id) {
+    const query = {...route.query};
+    delete query.registrationView;
+    delete query.registrationId;
+    if (view === 'registrations') query.registrationView = 'list';
+    if (id) query.registrationId = String(id);
+    return {path: route.path, query};
+}
+function openOverview() {
+    if (activeView.value !== 'overview') router.push(registrationLocation('overview'));
+}
+function openRegistrations() {
+    if (activeView.value === 'registrations') return;
+    clearFilters();
+    router.push(registrationLocation('registrations'));
+}
+async function viewClass(item) {
+    cancelSelection();
+    Object.assign(filters, {search: '', status: 'all', grade: item.grade, subject: item.subject, batch: item.batch || '', attendance: item.attendance || '', payment: '', email: '', sort: 'newest'});
+    await router.push(registrationLocation('registrations'));
+    applyFilters();
+    nextTick(() => listPanel.value?.scrollIntoView({block: 'start'}));
+}
 function scheduleSearch() { clearTimeout(searchTimer); searchPending.value = true; searchTimer = setTimeout(applyFilters, 350); }
 function setStatus(status) { filters.status = status; applyFilters(); }
-function clearFilters() { Object.assign(filters, {search: '', status: 'all', grade: '', payment: '', email: '', sort: 'newest', per_page: 25}); applyFilters(); }
+function clearFilters() { cancelSelection(); Object.assign(filters, {search: '', status: 'all', grade: '', subject: '', batch: '', attendance: '', payment: '', email: '', sort: 'newest', per_page: 25}); applyFilters(); }
 async function changePage(page) {
     const number = Number(page);
     if (!Number.isInteger(number) || number < 1 || number > meta.value.last_page || loading.value) return;
     meta.value.page = number; await loadList(); await nextTick();
     if (listPanel.value?.getBoundingClientRect().top < 0) listPanel.value.scrollIntoView({block: 'start'});
 }
-async function closeDetails() {
+function closeDetails() {
     if (saving.value || resending.value || deleteBusy.value) return;
-    if (dirty.value && !window.confirm('Discard your unsaved follow-up edits?')) return;
+    const listLocation = registrationLocation('registrations');
+    if (window.history.state?.back === router.resolve(listLocation).fullPath) router.back();
+    else router.replace(listLocation);
+}
+function canLeaveDetails() {
+    if (!detailDialog.value?.open) return true;
+    if (saving.value || resending.value || deleteBusy.value) return false;
+    return !dirty.value || window.confirm('Discard your unsaved follow-up edits?');
+}
+onBeforeRouteLeave(canLeaveDetails);
+onBeforeRouteUpdate((to, from) => {
+    if (to.query.registrationId !== from.query.registrationId || to.query.tool !== from.query.tool) {
+        return canLeaveDetails();
+    }
+    return true;
+});
+async function hideDetails() {
     detailSequence++; detailLoading.value = false;
     if (selected.value) setSelected(selected.value);
     detailDialog.value?.close();
@@ -190,17 +274,36 @@ async function closeDetails() {
     const opener = listPanel.value?.querySelector(`[data-registration-id="${selected.value?.id}"] button`);
     (opener || listPanel.value)?.focus({preventScroll: true});
 }
+function startAttendanceEdit() {
+    attendanceNotice.value = '';
+    attendanceDraft.value = {...selected.value.subject_attendance};
+    editingAttendance.value = true;
+}
+function cancelAttendanceEdit() {
+    attendanceDraft.value = {...selected.value.subject_attendance};
+    editingAttendance.value = false;
+}
 function setSelected(data) {
     selected.value = data;
+    cancelAttendanceEdit();
+    attendanceNotice.value = '';
     Object.assign(draft, {registration_status: data.registration_status, payment_status: data.payment_status, staff_notes: data.staff_notes || ''});
     confirmPayment.value = false; saveError.value = ''; conflict.value = false;
 }
 async function openRegistration(id, retry = false) {
     if (saving.value || resending.value) return;
-    if (dirty.value && !retry && !window.confirm('Discard your unsaved follow-up edits and load saved details?')) return;
+    if (String(id) === route.query.registrationId) {
+        if (dirty.value && !retry && !window.confirm('Discard your unsaved follow-up edits and load saved details?')) return;
+        return loadDetails(id);
+    }
+    const location = registrationLocation('registrations', id);
+    return route.query.registrationId ? router.replace(location) : router.push(location);
+}
+async function loadDetails(id) {
     const sequence = ++detailSequence;
     requestedId.value = id; detailLoading.value = true; detailError.value = ''; savedMessage.value = ''; resendMessage.value = '';
     await nextTick();
+    if (sequence !== detailSequence || !detailDialog.value) return;
     if (!detailDialog.value.open) detailDialog.value.showModal();
     try {
         const {data} = await api.get(`/admin/registrations/${id}`);
@@ -215,10 +318,13 @@ async function saveRegistration() {
     if (saving.value || resending.value || !selected.value || conflict.value) return;
     saving.value = true; saveError.value = ''; savedMessage.value = '';
     try {
+        const changes = attendanceChanges.value;
         const payload = {...draft, version: selected.value.version};
+        if (changes.length) payload.attendance_changes = changes;
         if (confirmPayment.value) payload.confirm_payment = true;
         const {data} = await api.put(`/admin/registrations/${selected.value.id}`, payload);
-        setSelected(data); savedMessage.value = 'Follow-up saved.';
+        setSelected(data); savedMessage.value = 'Changes saved.';
+        if (changes.length) attendanceNotice.value = 'Attendance updated.';
         await loadList();
     } catch (error) {
         conflict.value = error.response?.status === 409;
@@ -295,7 +401,10 @@ async function confirmDeletion() {
         const {data} = await api.delete('/admin/registrations', {data: {token: deletePreview.value.token, confirmation: deleteConfirmation.value}});
         const removesOpen = selected.value && (deletePreview.value.mode === 'selected' ? deleteScopeIds.includes(selected.value.id)
             : new Date(selected.value.submitted_at) < new Date(deletePreview.value.cutoff));
-        if (removesOpen) {detailSequence++; detailDialog.value?.close(); selected.value = null; detailLoading.value = false;}
+        if (removesOpen) {
+            detailSequence++; detailDialog.value?.close(); selected.value = null; detailLoading.value = false;
+            await router.replace(registrationLocation('registrations'));
+        }
         deleteDialog.value.close(); cancelSelection(); deletionMessage.value = data.message;
         await loadList();
         await nextTick(); listPanel.value?.focus({preventScroll: true});
@@ -306,14 +415,27 @@ async function confirmDeletion() {
     } finally { deleting.value = false; }
 }
 watch(() => draft.payment_status, () => {confirmPayment.value = false;});
-onMounted(loadList);
+function syncDetails(id) {
+    if (route.name === 'tutorSpace' && route.query.tool && route.query.tool !== 'registrations') return;
+    if (typeof id === 'string' && /^\d+$/.test(id)) loadDetails(Number(id));
+    else if (detailDialog.value?.open) hideDetails();
+}
+watch(() => route.query.registrationId, syncDetails);
+onMounted(() => {
+    loadList();
+    syncDetails(route.query.registrationId);
+});
 onBeforeUnmount(() => {clearTimeout(searchTimer); listSequence++; detailSequence++; deleteSequence++; detailDialog.value?.close(); deleteDialog.value?.close();});
 </script>
 
 <style scoped>
 .attendance-overview { display: block; margin-top: 5px; color: #c7d2fe; font-size: .72rem; overflow-wrap: anywhere; }
+.attendance-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.attendance-heading .secondary {flex-shrink:0;}
+.attendance-details select {box-sizing:border-box;width:min(100%,180px);min-height:42px;padding:8px 10px;background:#182237;color:#e2e8f0;border:1px solid #475569;border-radius:8px;font-size:13px;}
+.attendance-details .attendance-missing {background:#49351e;border-color:#73542c;color:#fde68a;}
 .attendance-details { list-style: none; padding: 0; display: grid; gap: 7px; }
-.attendance-details li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.attendance-details li { display: flex; justify-content:space-between; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .attendance-details span { border: 1px solid rgba(129,140,248,.35); background: rgba(79,70,229,.12); color: #c7d2fe; padding: 3px 8px; border-radius: 6px; font-size: .75rem; }
 .registration-panel {color:#e2e8f0; min-width:0; width:100%;}
 .panel-heading {display:flex; justify-content:space-between; align-items:flex-start; gap:20px; margin-bottom:22px;}
@@ -476,4 +598,13 @@ dt {color:#94a3b8;} dd {margin:0; overflow-wrap:anywhere;}
  .drawer-bar h2 {font-size:13px;}.counts > button {padding:12px;}
  .page-buttons .secondary {padding:8px; font-size:11px;}.page-number {min-width:32px;}
 }
+
+.registration-tabs { display:flex; gap:4px; padding:4px; background:#141e30; border:1px solid #334155; border-radius:11px; width:fit-content; margin-bottom:22px; }
+.registration-tabs button { padding:10px 20px; min-height:42px; border-radius:8px; color:#aab8cc; font-size:13px; font-weight:600; }
+.registration-tabs button.active { background:#312e64; color:#e0e7ff; }
+.counts > button:nth-child(2) strong { color:#fcd34d; }
+.counts > button:nth-child(3) strong { color:#86efac; }
+@media(max-width:480px) { .registration-tabs { width:100%; } .registration-tabs button { flex:1; } }
+
+.class-filter-summary {color:#aab8cc;font-size:13px;margin-bottom:14px;}
 </style>

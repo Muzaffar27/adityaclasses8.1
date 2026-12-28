@@ -181,14 +181,16 @@ class QuestionReviewService
 
     public const LEGACY_AUTO_NOTE = 'Auto-approved: validated extraction and exact calculation v1';
     public const AUTO_NOTE = 'Auto-approved: extraction quality checks v2';
+    public const VERIFIED_PDF_NOTE = 'Auto-approved: verified original PDF and question snapshot';
 
-    public function autoApproveSources(array $sourceIds, bool $apply = false): int
+    public function autoApproveSources(array $sourceIds, bool $apply = false, ?array $verifiedSnapshots = null): int
     {
         if (!$sourceIds || !Schema::hasTable('question_reviews')) return 0;
-        return DB::transaction(function () use ($sourceIds, $apply) {
+        return DB::transaction(function () use ($sourceIds, $apply, $verifiedSnapshots) {
             $sources = LessonQuestionSource::whereIn('id', $sourceIds)->orderBy('id')
                 ->when($apply, fn ($query) => $query->lockForUpdate())->get()->keyBy('id');
             $current = $this->currentQuestions($sourceIds);
+            $verifiedCurrent = $verifiedSnapshots === null ? [] : $this->currentQuestions(questionIds: array_keys($verifiedSnapshots));
             $rows = QuestionReview::whereIn('id', array_keys($current))->orderBy('id')
                 ->when($apply, fn ($query) => $query->lockForUpdate())->get()->keyBy('id');
             $blocked = [];
@@ -220,7 +222,18 @@ class QuestionReviewService
                     if (!$issue || $issue->replacement_id !== $id || $issue->corrected_content != $row->content
                         || !empty($issue->original['content']['diagrams'])) continue;
                 }
-                if (!$policy->automatic($row->content) && !$quality->accepts($row->content)) continue;
+                if ($verifiedSnapshots !== null) {
+                    $snapshot = $verifiedSnapshots[$id] ?? null;
+                    if ($correction || !$snapshot || !isset($verifiedCurrent[$id])
+                        || $snapshot['question'] != $verifiedCurrent[$id]) continue;
+                    foreach ($question['origins'] as $origin) {
+                        $source = $sources->get($origin['source_id']);
+                        $expected = $snapshot['sources'][$origin['source_id']] ?? null;
+                        if (!$source || !$expected || $source->revision !== $expected['revision']
+                            || $source->pdf_path !== $expected['pdf_path']
+                            || $source->source_sha256 !== $expected['sha256']) continue 2;
+                    }
+                } elseif (!$policy->automatic($row->content) && !$quality->accepts($row->content)) continue;
                 foreach ($question['origins'] as $origin) {
                     $source = $sources->get($origin['source_id']);
                     if (!$source || isset($blocked[$source->id]) || !$origin['page'] || trim((string) $origin['label']) === ''
@@ -232,7 +245,7 @@ class QuestionReviewService
             if (!$apply || !$eligible) return count($eligible);
             $count = QuestionReview::whereIn('id', $eligible)->where('status', 'pending')->where('revision', 1)
                 ->update(['status' => 'approved', 'approved_at' => now(), 'revision' => 2,
-                    'review_note' => self::AUTO_NOTE]);
+                    'review_note' => $verifiedSnapshots === null ? self::AUTO_NOTE : self::VERIFIED_PDF_NOTE]);
             if ($resolved) QuestionCorrection::whereIn('replacement_id', $resolved)
                 ->where('status', 'review_needed')->update(['status' => 'resolved']);
             return $count;

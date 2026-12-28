@@ -56,6 +56,7 @@ class PdfSamplePolicy
         $children = match ($type) {
             'expression' => $node['children'] ?? [],
             'fraction' => [$node['numerator'] ?? null, $node['denominator'] ?? null],
+            'power' => [$node['base'] ?? null, $node['exponent'] ?? null],
             default => [],
         };
         if (count($children) < 2) return null;

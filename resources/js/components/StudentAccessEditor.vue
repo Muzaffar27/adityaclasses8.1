@@ -4,7 +4,7 @@
             <div>
                 <h3 class="title is-6 mb-1">Course Access Details</h3>
                 <p class="is-size-7 has-text-grey">
-                    {{ student.name }} - {{ student.email }}
+                    {{ student.first_name && student.last_name ? `${student.first_name} ${student.last_name}` : student.name }} - {{ student.email }}
                 </p>
             </div>
 
@@ -21,8 +21,8 @@
                         <span>{{ pkg.grade_name || 'Grade' }} - {{ pkg.subject_name || 'Subject' }}</span>
                     </div>
 
-                    <span class="package-status" :class="pkg.status === 'full' ? 'is-full' : 'is-partial'">
-                        {{ pkg.status === 'full' ? 'Full access' : `Partial ${pkg.matched_items}/${pkg.total_items}` }}
+                    <span class="package-status" :class="pkg.access_label === 'Full package' ? 'is-full' : 'is-partial'">
+                        {{ pkg.access_label }}
                     </span>
                 </div>
 
@@ -49,7 +49,7 @@
 
         <div v-if="standaloneAccessRecords.length" class="access-list">
             <div class="section-heading">
-                <span class="label is-small mb-0">Other Access</span>
+                <span class="label is-small mb-0">Other Access Records</span>
                 <span class="section-count">{{ standaloneAccessRecords.length }}</span>
             </div>
 
@@ -60,9 +60,10 @@
                     </div>
 
                     <div class="access-meta">
-                        <span class="tag is-small" :class="statusClass(access.status)">
-                            {{ access.status }}
+                        <span class="tag is-small" :class="statusClass(isExpired(access) ? 'expired' : access.status)">
+                            {{ isExpired(access) ? 'expired' : access.status }}
                         </span>
+                        <span class="tag is-small">{{ access.source === 'classroom' ? 'In-class' : 'Store' }}</span>
                         <span>
                             {{ lessonCount(access) }} lesson{{ lessonCount(access) === 1 ? '' : 's' }}
                         </span>
@@ -91,7 +92,7 @@
         </div>
 
         <p v-if="!packageAccess.length && !standaloneAccessRecords.length" class="has-text-grey is-size-7">
-            This student does not have any lesson access records yet.
+            This account does not have any lesson access records yet.
         </p>
     </div>
 </template>
@@ -108,7 +109,7 @@ const props = defineProps({
     }
 });
 
-const emit = defineEmits(['updated']);
+const emit = defineEmits(['updated', 'remove']);
 const workingId = ref(null);
 
 const accessRecords = computed(() => {
@@ -158,21 +159,7 @@ async function removeAccess(access) {
 
     if (!confirmed) return;
 
-    const accessId = access.id || access.access_id;
-    workingId.value = accessId;
-
-    try {
-        await api.delete(`/lesson-access/${accessId}`);
-        emit('updated');
-    } catch (error) {
-        console.error('Failed to remove access:', error);
-        await showAlert({
-            title: 'Remove Failed',
-            message: 'Could not remove this access record. Please try again.',
-        });
-    } finally {
-        workingId.value = null;
-    }
+    emit('remove', access.id || access.access_id);
 }
 
 function getAccessLabel(access) {
@@ -195,6 +182,7 @@ function statusClass(status) {
         pending: 'is-warning is-light',
         accepted: 'is-success is-light',
         refused: 'is-danger is-light',
+        expired: 'is-warning is-light',
     }[status] || 'is-light';
 }
 

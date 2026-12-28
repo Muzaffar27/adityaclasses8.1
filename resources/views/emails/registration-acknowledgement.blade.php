@@ -21,13 +21,14 @@
 @if($registration->details['session'] ?? null)
 <p style="margin:0 0 6px;font-size:13px;line-height:20px;color:#525252;">Preferred time: {{ $registration->details['session'] }}</p>
 @endif
+@php($attendance = $registration->subjectAttendance())
 @if($registration->details['timetable'] ?? null)
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #e5e5e5;">
 @foreach($registration->details['timetable'] as $meeting)
 <tr><td style="padding:9px 0;border-bottom:1px solid #e5e5e5;font-size:13px;line-height:20px;color:#525252;">
 <strong style="color:#171717;">{{ $meeting['subject'] }}{{ $meeting['batch'] ? ' - '.$meeting['batch'] : '' }}</strong><br>
-@if(isset($meeting['attendance_mode']))
-{{ \App\Models\CourseRegistration::attendanceLabel($meeting['attendance_mode']) }}<br>
+@if(($attendance[$meeting['subject']] ?? 'Not specified') !== 'Not specified')
+{{ $attendance[$meeting['subject']] }}<br>
 @endif
 {{ $meeting['day'] }} &middot; {{ $meeting['time'] }}<br>
 <span style="color:#171717;">Starts {{ $meeting['start'] }}@if($meeting['note']) &middot; {{ $meeting['note'] }}@endif</span>

@@ -11,7 +11,9 @@ class PreventRequestsDuringMaintenance extends Middleware
      *
      * @var array<int, string>
      */
-    protected $except = [
-        //
-    ];
+    protected function inExceptArray($request)
+    {
+        return (PHP_SAPI === 'cli' && defined('ADITYA_RELEASE_CONSOLE') && $request->is('admin/migrate'))
+            || parent::inExceptArray($request);
+    }
 }

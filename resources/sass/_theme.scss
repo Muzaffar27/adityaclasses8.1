@@ -21,6 +21,29 @@
     --app-radius: 20px;
     --app-shadow: 0 16px 40px rgba(2, 6, 23, 0.2);
     --app-blur: 18px;
+    --app-scroll-thumb: #8295c5;
+    --app-scroll-track: #1e293b;
+    --app-scroll-active: var(--app-accent);
+}
+
+html,
+* {
+    scrollbar-color: var(--app-scroll-thumb) var(--app-scroll-track);
+}
+
+@supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--app-scroll-track); }
+    ::-webkit-scrollbar-thumb {
+        background: var(--app-scroll-thumb);
+        border: 2px solid var(--app-scroll-track);
+        border-radius: 10px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--app-scroll-active); }
+}
+
+@media (forced-colors: active) {
+    * { scrollbar-color: auto; }
 }
 
 html.theme-dark {

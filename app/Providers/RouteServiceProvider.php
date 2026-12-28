@@ -25,7 +25,14 @@ class RouteServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+            $user = $request->user();
+            // Keep background classroom traffic from exhausting login and answer-save capacity.
+            if ($user && ($request->is('api/test-papers/presence', 'api/test-papers/socket',
+                'api/admin/tutor-groups/*/progress') ||
+                ($request->isMethod('get') && $request->is('api/test-papers/classroom/*')))) {
+                return Limit::perMinute(60)->by('class-sync:'.$user->id);
+            }
+            return Limit::perMinute(60)->by($user?->id ?: $request->ip());
         });
 
         $this->routes(function () {

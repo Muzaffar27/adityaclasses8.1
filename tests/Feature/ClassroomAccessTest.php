@@ -448,6 +448,13 @@ class ClassroomAccessTest extends TestCase
         $tutor = User::factory()->create(['role' => 'tutor']);
         $admin = User::factory()->create(['role' => 'admin']);
         $directory = '/api/getStudents?include_staff=1';
+        $grade = Grade::create(['name' => 'Grade 8']);
+        $subject = Subject::create(['name' => 'Maths']);
+        $course = ['grade_id' => $grade->id, 'subject_id' => $subject->id];
+        $package = Package::create($course + ['name' => 'Maths package']);
+        $package->items()->create($course + ['price' => 250, 'type' => 'subject']);
+        LessonAccess::create($course + ['user_id' => $tutor->id, 'status' => 'accepted', 'source' => LessonAccess::CLASSROOM]);
+        LessonAccess::create($course + ['user_id' => $admin->id, 'status' => 'accepted', 'source' => LessonAccess::STORE]);
 
         Sanctum::actingAs($student);
         $this->getJson($directory)->assertForbidden();
@@ -459,7 +466,9 @@ class ClassroomAccessTest extends TestCase
             $rows = collect($response->json())->keyBy('role');
             $this->assertArrayHasKey('student_profile', $rows['student']);
             $this->assertArrayNotHasKey('student_profile', $rows['tutor']);
-            $this->assertArrayNotHasKey('lesson_access', $rows['admin']);
+            $this->assertCount(1, $rows['admin']['lesson_access']);
+            $this->assertSame('Full package', $rows['admin']['package_access'][0]['access_label']);
+            $this->assertSame('In-class', $rows['tutor']['package_access'][0]['access_label']);
             $this->assertArrayNotHasKey('password', $rows['admin']);
             $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         }

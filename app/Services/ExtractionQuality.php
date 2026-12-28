@@ -5,6 +5,8 @@ namespace App\Services;
 /** Checks extraction structure only. Never creates or approves an answer key. */
 class ExtractionQuality
 {
+    public function __construct(private ExactMathAnswerService $maths) {}
+
     public function accepts(array $content): bool
     {
         if (!empty($content['diagrams'])) return false;
@@ -23,6 +25,20 @@ class ExtractionQuality
             return substr_count($data[1], ',') === substr_count($data[2], ',');
         }
         if (preg_match('/\(\s*([a-z])\s*\).*\(\s*\1\s*\)/is', $text)) return false;
+        // These complete question formats have deterministic source-maths rules.
+        // Keep the full prompt checks here, since the answer solver also accepts some incomplete prompts.
+        if (!preg_match('/\d\s+\d/', $text) && (
+            ($prompt === '' && preg_match('/^(?:Convert |What do we call |What is the name of |How do we call |How many sides does |(?:Calculate|What is) the sum of the interior angles |The sum of the interior angles of a polygon is )/i', $text))
+            ||
+            (preg_match('/^Make [a-z] the subject of the formula\.$/iD', $prompt)
+                && preg_match('/^[a-z0-9 ()+\-\x{2212}\x{2013}=]+$/iuD', $text)
+                && substr_count($text, '=') === 1)
+            || (preg_match('/^Percentage Increase & Decrease$/iD', $prompt)
+                && preg_match('/^The price of [a-z ]+ (?:rises|falls) from Rs \d+ to Rs \d+\. Find the percentage (?:increase|decrease)[.?]?$/iD', $text))
+            || ($prompt === 'Rewrite the following statements using (i) the symbols ∝ and (ii) as an equation with constant k.'
+                && preg_match('/^([a-z]) (?:varies directly as|is directly proportional to) ([a-z])\.$/iD', $text, $variables)
+                && $variables[1] !== $variables[2])
+        )) return !empty($this->maths->suggest($content)['supported']);
         if (preg_match('/\b(?:find|calculate|determine|express|rewrite|how many|how long|what is|what are|work out)\b/i', $full)
             && preg_match('/[a-z]{3,}\s+[a-z]{2,}/i', $text)
             && preg_match('/[.?!]$/D', $text) && preg_match('/\d|\b[xyz]\b/i', $text)
@@ -53,7 +69,7 @@ class ExtractionQuality
             case 'power':
                 $base = $node['base'] ?? [];
                 $exponent = $node['exponent'] ?? [];
-                if (($base['type'] ?? '') !== 'variable' || ($exponent['type'] ?? '') !== 'number'
+                if (!in_array($base['type'] ?? '', ['variable', 'number'], true) || ($exponent['type'] ?? '') !== 'number'
                     || !in_array($exponent['value'] ?? '', ['2','3'], true)) return null;
                 $letter = $this->flatten($base);
                 return $letter === null ? null : $letter.($exponent['value'] === '2' ? '²' : '³');

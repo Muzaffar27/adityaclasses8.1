@@ -21,6 +21,7 @@ Route::domain('www.adityaclasses.mu')->get('/{any?}', function () {
 })->where('any', '.*');
 
 Route::get('/admin/clear-cache', function () {
+    abort_unless(PHP_SAPI === 'cli' && defined('ADITYA_RELEASE_CONSOLE'), 404);
     Artisan::call('config:clear');
     Artisan::call('route:clear');
     Artisan::call('cache:clear');
@@ -28,6 +29,7 @@ Route::get('/admin/clear-cache', function () {
 });
 
 Route::get('/admin/migrate', function () {
+    abort_unless(PHP_SAPI === 'cli' && defined('ADITYA_RELEASE_CONSOLE'), 404);
     try {
         // This is the same as running "php artisan migrate" in terminal
         Artisan::call('migrate', ['--force' => true]);
@@ -40,6 +42,7 @@ Route::get('/admin/migrate', function () {
 });
 
 Route::get('/admin/check-db', function () {
+    abort_unless(PHP_SAPI === 'cli' && defined('ADITYA_RELEASE_CONSOLE'), 404);
     $tables = DB::select('SHOW TABLES');
     return response()->json($tables);
 });

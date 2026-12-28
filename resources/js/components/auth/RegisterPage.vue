@@ -26,6 +26,15 @@
                 </div>
 
                 <div class="field">
+                    <label for="register-grade">Grade</label>
+                    <select id="register-grade" v-model="form.grade_id" required class="input-field">
+                        <option value="" disabled>Select your grade</option>
+                        <option v-for="grade in grades" :key="grade.id" :value="grade.id">{{ grade.name }}</option>
+                    </select>
+                    <p v-if="gradeError" class="error-text">Grades unavailable. <button type="button" @click="loadGrades">Try again</button></p>
+                    <p v-if="errors.grade_id" class="error-text">{{ errors.grade_id }}</p>
+                </div>
+                <div class="field">
                     <label>Email</label>
                     <input v-model="form.email" type="email" placeholder="you@email.com" class="input-field" />
                     <p v-if="errors.email" class="error-text">{{ errors.email }}</p>
@@ -74,7 +83,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
+import api from '../../api'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
@@ -82,10 +92,20 @@ import { EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 const router = useRouter()
 const auth = useAuthStore()
 const logoUrl = '/menu_logo.png';
+const grades = ref([])
+const gradeError = ref(false)
+async function loadGrades() {
+    try {
+        grades.value = (await api.get('/student-grades')).data
+        gradeError.value = !grades.value.length
+    } catch { gradeError.value = true }
+}
+onMounted(loadGrades)
 
 const form = reactive({
     first_name: '',
     last_name: '',
+    grade_id: '',
     email: '',
     password: '',
     passwordConfirmation: '',
@@ -110,6 +130,7 @@ async function submit() {
         await auth.register({
             first_name: form.first_name,
             last_name: form.last_name,
+            grade_id: form.grade_id,
             email: form.email,
             password: form.password,
             password_confirmation: form.passwordConfirmation,
