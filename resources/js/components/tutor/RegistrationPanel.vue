@@ -1,7 +1,7 @@
 <template>
     <section class="registration-panel" aria-labelledby="registrations-heading">
         <header class="panel-heading">
-            <div><p class="eyebrow">2027 INTAKE</p><h1 id="registrations-heading">Registrations</h1><p>Review admissions and manage face-to-face class capacity.</p></div>
+            <div><p class="eyebrow">2027 INTAKE</p><h1 id="registrations-heading">Registrations</h1></div>
             <div v-if="activeView === 'registrations'" class="header-actions"><button type="button" class="secondary" title="Export registrations matching the current filters" :disabled="exporting || loading || searchPending" @click="exportCsv">{{ exporting ? 'Exporting…' : 'Export CSV' }}</button><button type="button" class="secondary" :disabled="loading" @click="loadList">Refresh list</button></div>
         </header>
 

@@ -107,6 +107,45 @@ class RegistrationManagementTest extends TestCase
         $this->assertDatabaseCount('registration_capacities', 0);
     }
 
+    public function test_shared_sub_limit_updates_both_grades_and_blocks_staff_overbooking(): void
+    {
+        Sanctum::actingAs($this->tutor);
+        $url = '/api/admin/registrations/capacities';
+        $subject = 'Mathematics (Sub)';
+        foreach (['Grade 12', 'Grade 13'] as $grade) {
+            $registration = $this->registration(['grade' => $grade, 'subjects' => [$subject],
+                'timetable' => [['subject' => $subject, 'attendance_mode' => $grade === 'Grade 12' ? 'face_to_face' : 'online']]]);
+        }
+        $set = ['subject' => $subject, 'grade' => 'Grade 13', 'capacity' => 1];
+        $rows = collect($this->putJson($url, $set)->assertOk()->json('classes'))->where('subject', $subject);
+        $this->assertSame([1, 1], $rows->pluck('capacity')->all());
+        $this->assertSame(['Grade 12' => 1, 'Grade 13' => 0], $rows->first()['shared_counts']);
+        $this->putJson('/api/admin/registrations/'.$registration->id, $this->changes($registration, [
+            'attendance_changes' => [['subject' => $subject, 'mode' => 'face_to_face']],
+        ]))->assertJsonValidationErrors('attendance_modes.mathematics-sub');
+        $this->assertSame('Online', $registration->fresh()->subjectAttendance()[$subject]);
+        $this->putJson($url, array_replace($set, ['grade' => 'Grade 12', 'capacity' => null]))->assertOk();
+        $this->assertDatabaseMissing('registration_capacities', ['subject' => $subject]);
+    }
+
+    public function test_main_maths_has_one_limit_for_three_compulsory_lessons(): void
+    {
+        Sanctum::actingAs($this->tutor);
+        $url = '/api/admin/registrations/capacities';
+        $key = ['grade' => 'Grade 13', 'subject' => 'Mathematics (Main)'];
+        $this->registration(['grade' => 'Grade 13', 'subjects' => [$key['subject']],
+            'timetable' => [['subject' => $key['subject'], 'attendance_mode' => 'face_to_face']]]);
+        $this->putJson($url, $key + ['batch' => 'statistics', 'capacity' => 9])->assertUnprocessable();
+        $this->putJson($url, $key + ['batch' => 'standard', 'capacity' => 25])->assertOk();
+        $row = collect($this->getJson($url)->assertOk()->json('classes'))
+            ->where('grade', 'Grade 13')->where('subject', $key['subject'])->sole();
+        $this->assertSame(1, $row['face_to_face']);
+        $this->assertCount(3, $row['meetings']);
+        $this->assertSame(25, $row['capacity']);
+        $this->putJson($url, $key + ['capacity' => null])->assertOk();
+        $this->assertDatabaseMissing('registration_capacities', $key);
+    }
+
     public function test_batch_capacities_and_registration_filters_are_independent(): void
     {
         $base = ['subjects' => ['Mathematics'], 'timetable' => [

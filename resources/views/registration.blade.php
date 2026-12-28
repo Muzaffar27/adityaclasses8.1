@@ -23,10 +23,10 @@
   <meta name="twitter:description" content="Register for Grades 7–13. Choose your subjects and view class schedules at Aditya Classes.">
   <meta name="twitter:image" content="{{ asset('registration-poc/registration-share-2027-20261109.jpg') }}">
   <link rel="icon" href="{{ asset('logo.png') }}">
-  <link rel="stylesheet" href="{{ asset('registration-poc/styles.css') }}?v=attendance-mode-20261123">
+  <link rel="stylesheet" href="{{ asset('registration-poc/styles.css') }}?v=seats-20261228">
   <link rel="stylesheet" href="{{ asset('css/select-controls.css') }}?v=1">
   <script type="application/json" id="registration-catalogue">@json(config('registration.catalogue'))</script>
-  <script src="{{ asset('registration-poc/app.js') }}?v=student-phone-20261218" defer></script>
+  <script src="{{ asset('registration-poc/app.js') }}?v=seats-20261228" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -72,6 +72,7 @@
             <div class="step-heading"><h3 id="classes-title" tabindex="-1">Their next chapter</h3><span>STEP 02 / 04</span></div><p class="step-copy">Choose what they’d like a little extra support with.</p>
             <div class="schedule-heading"><div><span class="section-kicker">YOUR 2027 TIMETABLE</span><h4 id="selected-grade-title"></h4></div><span class="schedule-location">Quartier Militaire</span></div>
             <p class="schedule-help">Choose your subjects and one batch where offered. All times shown are local.</p>
+            <p id="seat-status" class="schedule-help" role="status"></p>
             <fieldset class="class-picker" id="course-picker"><legend class="sr-only">Available subjects</legend></fieldset>
             <small class="error" id="subjects-error" role="alert"></small>
             <section class="selection-summary" id="selection-summary" aria-labelledby="selection-title" hidden>
@@ -79,7 +80,7 @@
               <div id="selected-timetable"></div>
               <div class="fee-summary" aria-live="polite"><span>Monthly tuition<strong id="monthly-total">Rs 0</strong></span><small id="fee-breakdown"></small></div>
             </section>
-            <p class="schedule-footnote">Class places are subject to confirmation.</p>
+            <p class="schedule-footnote">Face-to-face seats are reserved when your registration is saved.</p>
           </section>
           <section class="form-step" data-step="2" aria-labelledby="contact-title" hidden>
             <div class="step-heading"><h3 id="contact-title" tabindex="-1">Keep in touch</h3><span>STEP 03 / 04</span></div><p class="step-copy">Where should we send the next steps?</p>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CourseRegistration;
+use App\Services\RegistrationCapacity;
 use App\Services\RegistrationAcknowledgementService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -14,6 +15,8 @@ use Illuminate\Validation\Rule;
 
 class RegistrationManagementController extends Controller
 {
+    public function __construct(private RegistrationCapacity $capacity) {}
+
     private function deletionQuery(array $scope): Builder
     {
         $query = CourseRegistration::query();
@@ -352,51 +355,7 @@ class RegistrationManagementController extends Controller
     public function capacityOverview(Request $request)
     {
         $this->authorizeStaff($request);
-        abort_unless(Schema::hasTable('registration_capacities') && Schema::hasTable('registration_batch_capacities'), 503, 'Capacity setup is pending.');
-        $capacities = DB::table('registration_capacities')->get()->groupBy('grade');
-        $batchCapacities = DB::table('registration_batch_capacities')->get()->groupBy('grade');
-        $classes = [];
-        foreach (config('registration.catalogue') as $grade => $entry) {
-            $limits = ($capacities[$grade] ?? collect())->keyBy('subject');
-            $batchLimits = ($batchCapacities[$grade] ?? collect())->groupBy('subject');
-            foreach ($entry['courses'] as $course) {
-                $subject = $course['name'];
-                $combinedLimit = isset($limits[$subject]) ? (int) $limits[$subject]->capacity : null;
-                $multiple = count($course['options']) > 1;
-                $options = $course['options'];
-                if ($multiple) $options[] = ['id' => 'unassigned', 'label' => 'Batch unspecified', 'meetings' => []];
-                $subjectLimits = ($batchLimits[$subject] ?? collect())->keyBy('batch');
-                foreach ($options as $option) {
-                    $batch = $option['id'];
-                    $classes[$grade][$subject][$batch] = [
-                        'grade' => $grade, 'subject' => $subject,
-                        'batch' => $batch, 'batch_label' => $option['label'], 'meetings' => $option['meetings'],
-                        'capacity' => $multiple
-                            ? (isset($subjectLimits[$batch]) ? (int) $subjectLimits[$batch]->capacity : null)
-                            : $combinedLimit,
-                        'legacy_capacity' => $multiple && $batch !== 'unassigned' ? $combinedLimit : null,
-                        'face_to_face' => 0, 'online' => 0, 'unknown' => 0,
-                    ];
-                }
-            }
-        }
-        foreach (CourseRegistration::select('id', 'details')->lazyById(250) as $registration) {
-            $grade = $registration->details['grade'] ?? '';
-            foreach ($registration->subjectAttendance() as $subject => $mode) {
-                $batch = $registration->subjectBatch($subject);
-                if (! isset($classes[$grade][$subject][$batch])) continue;
-                $key = match ($mode) {
-                    'Face-to-face' => 'face_to_face',
-                    'Online' => 'online',
-                    default => 'unknown',
-                };
-                $classes[$grade][$subject][$batch][$key]++;
-            }
-        }
-        $rows = collect($classes)->flatMap(fn ($subjects) => collect($subjects)->flatMap(fn ($batches) => array_values($batches)))
-            ->filter(fn ($item) => $item['batch'] !== 'unassigned' || $item['face_to_face'] + $item['online'] + $item['unknown'] > 0)
-            ->values();
-        return response()->json(['classes' => $rows])
+        return response()->json(['classes' => $this->capacity->overview()])
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -422,11 +381,16 @@ class RegistrationManagementController extends Controller
             $table = 'registration_batch_capacities';
             $key['batch'] = $batch;
         }
-        if ($data['capacity'] === null) {
-            DB::table($table)->where($key)->delete();
-        } else {
-            DB::table($table)->upsert([$key + ['capacity' => $data['capacity']]], array_keys($key), ['capacity']);
-        }
+        DB::transaction(function () use ($table, $key, $data) {
+            foreach ($this->capacity->limitGrades($key['grade'], $key['subject']) as $grade) {
+                $key['grade'] = $grade;
+                if ($data['capacity'] === null) {
+                    DB::table($table)->where($key)->delete();
+                } else {
+                    DB::table($table)->upsert([$key + ['capacity' => $data['capacity']]], array_keys($key), ['capacity']);
+                }
+            }
+        }, 3);
         return $this->capacityOverview($request);
     }
 
@@ -463,14 +427,26 @@ class RegistrationManagementController extends Controller
             'payment_verified_by' => $verified ? ($wasVerified ? $registration->payment_verified_by : $request->user()->id) : null,
             'workflow_version' => DB::raw('workflow_version + 1'), 'updated_at' => now(),
         ];
+        $added = [];
         if (! empty($data['attendance_changes'])) {
+            $current = $registration->subjectAttendance();
             $details = $registration->details;
             foreach ($data['attendance_changes'] as $attendance) {
+                if ($attendance['mode'] === 'face_to_face' && $current[$attendance['subject']] !== 'Face-to-face') {
+                    $added[] = $attendance['subject'];
+                }
                 $details['staff_attendance_modes'][$attendance['subject']] = $attendance['mode'];
             }
             $changes['details'] = json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         }
-        if (! CourseRegistration::whereKey($id)->where('workflow_version', $data['version'])->update($changes)) {
+        $updated = DB::transaction(function () use ($added, $registration, $id, $data, $changes) {
+            if ($added) {
+                $this->capacity->lockLimits();
+                $this->capacity->checkSeats($registration, $added);
+            }
+            return CourseRegistration::whereKey($id)->where('workflow_version', $data['version'])->update($changes);
+        }, 3);
+        if (! $updated) {
             return response()->json(['message' => 'Another tutor updated this registration. Your edits are still here. Reload the saved details before saving again.'], 409)
                 ->header('Cache-Control', 'private, no-store');
         }

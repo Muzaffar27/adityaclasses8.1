@@ -7,11 +7,20 @@ use App\Services\RegistrationAcknowledgementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
+use App\Services\RegistrationCapacity;
 use Illuminate\Validation\Rule;
 
 class CourseRegistrationController extends Controller
 {
-    public function store(Request $request, RegistrationAcknowledgementService $mail): JsonResponse
+    public function availability(Request $request, RegistrationCapacity $capacity): JsonResponse
+    {
+        $data = $request->validate(['grade' => ['required', 'string', Rule::in(array_keys(config('registration.catalogue')))]]);
+        return response()->json(['remaining' => $capacity->availability($data['grade'])])
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function store(Request $request, RegistrationAcknowledgementService $mail, RegistrationCapacity $capacity): JsonResponse
     {
         $catalogue = config('registration.catalogue');
         $grade = $request->input('grade');
@@ -67,10 +76,19 @@ class CourseRegistrationController extends Controller
         $data['monthly_fee_per_subject'] = $catalogue[$grade]['fee'];
         $data['monthly_total'] = count($data['subjects']) * $catalogue[$grade]['fee'];
         $hash = hash('sha256', json_encode($data, JSON_UNESCAPED_UNICODE));
-        $registration = CourseRegistration::firstOrCreate(['submission_id' => $submission], [
-            'reference' => 'AC-2027-'.strtoupper((string) Str::ulid()),
-            'payload_hash' => $hash, 'details' => $data,
-        ]);
+        $registration = DB::transaction(function () use ($submission, $hash, $data, $capacity) {
+            $candidate = new CourseRegistration(['details' => $data]);
+            $physical = array_keys($candidate->subjectAttendance(), 'Face-to-face', true);
+            if ($physical) $capacity->lockLimits();
+            $existing = CourseRegistration::where('submission_id', $submission)->first();
+            if ($existing) return $existing;
+
+            $capacity->checkSeats($candidate, $physical);
+            return CourseRegistration::firstOrCreate(['submission_id' => $submission], [
+                'reference' => 'AC-2027-'.strtoupper((string) Str::ulid()),
+                'payload_hash' => $hash, 'details' => $data,
+            ]);
+        }, 3);
 
         if (! hash_equals($registration->payload_hash, $hash)) {
             return response()->json(['message' => 'This submission was already used. Start another registration to submit different details.'], 409);

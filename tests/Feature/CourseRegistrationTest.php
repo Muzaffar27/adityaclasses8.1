@@ -24,6 +24,8 @@ class CourseRegistrationTest extends TestCase
         (require database_path('migrations/2014_10_12_000000_create_users_table.php'))->up();
         (require database_path('migrations/2026_11_04_000001_create_course_registrations_table.php'))->up();
         (require database_path('migrations/2026_11_04_000002_add_staff_workflow_to_course_registrations.php'))->up();
+        (require database_path('migrations/2026_12_25_000001_create_registration_capacities.php'))->up();
+        (require database_path('migrations/2026_12_26_000001_create_registration_batch_capacities.php'))->up();
         Mail::fake();
     }
 
@@ -43,6 +45,42 @@ class CourseRegistrationTest extends TestCase
             'guardian' => 'Test Guardian', 'phone' => '5000 0000', 'email' => 'guardian@example.test',
             'message' => 'Registration test', 'consent' => true, 'updates' => false,
         ];
+    }
+
+    public function test_immediate_reservation_retry_full_batch_and_online_fallback(): void
+    {
+        DB::table('registration_batch_capacities')->insert([
+            'grade' => 'Grade 8', 'subject' => 'Mathematics', 'batch' => 'batch-2', 'capacity' => 1,
+        ]);
+        $payload = $this->payload();
+        $this->postJson('/registration', $payload)->assertCreated();
+        $this->postJson('/registration', $payload)->assertOk();
+        $this->postJson('/registration/availability', ['grade' => 'Grade 8'])->assertOk()
+            ->assertJsonPath('remaining.mathematics.batch-2', 0)
+            ->assertJsonPath('remaining.mathematics.batch-1', null);
+        $next = $this->payload();
+        $this->postJson('/registration', $next)->assertJsonValidationErrors('attendance_modes.mathematics');
+        $this->assertSame(1, CourseRegistration::count());
+        $next['attendance_modes']['mathematics'] = 'online';
+        $this->postJson('/registration', $next)->assertCreated();
+        $this->postJson('/registration', array_replace($this->payload(), ['batches' => ['mathematics' => 'batch-1']]))->assertCreated();
+    }
+
+    public function test_main_reserves_one_place_and_sub_shares_seats_across_grades(): void
+    {
+        DB::table('registration_capacities')->insert(['grade' => 'Grade 13', 'subject' => 'Mathematics (Main)', 'capacity' => 1]);
+        DB::table('registration_capacities')->insert(['grade' => 'Grade 12', 'subject' => 'Mathematics (Sub)', 'capacity' => 1]);
+        $payload = array_replace($this->payload(), ['grade' => 'Grade 13', 'batches' => [],
+            'subjects' => ['Mathematics (Main)', 'Mathematics (Sub)'],
+            'attendance_modes' => ['mathematics-main' => 'face_to_face', 'mathematics-sub' => 'face_to_face']]);
+        $this->postJson('/registration/availability', ['grade' => 'Grade 13'])->assertJsonPath('remaining.mathematics-main.standard', 1);
+        $this->postJson('/registration', $payload)->assertCreated();
+        $this->postJson('/registration/availability', ['grade' => 'Grade 13'])->assertJsonPath('remaining.mathematics-main.standard', 0);
+        $payload['submission_id'] = (string) Str::uuid();
+        $this->postJson('/registration', $payload)->assertJsonValidationErrors('attendance_modes.mathematics-main');
+        $payload['grade'] = 'Grade 12';
+        $this->postJson('/registration', $payload)->assertJsonValidationErrors('attendance_modes.mathematics-sub');
+        $this->assertSame(1, CourseRegistration::count());
     }
 
     public function test_public_page_shows_real_payment_details_without_account_preview(): void

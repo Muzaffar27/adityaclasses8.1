@@ -1,7 +1,7 @@
 ﻿<template>
     <section class="capacity-overview" aria-label="Class capacity overview">
         <div class="overview-toolbar">
-            <div><h2>Class capacity</h2><p>Capacity is based on all registered face-to-face students.</p></div>
+            <h2>Class capacity</h2>
             <button class="quiet-button" type="button" :disabled="loading" @click="load">Refresh</button>
         </div>
         <p v-if="loading" role="status" class="notice">Loading class capacities…</p>
@@ -12,7 +12,6 @@
                 <div v-if="!attendance || attendance === 'online'" class="stat online"><strong>{{ totals.online }}</strong><span>Online</span></div>
                 <div v-if="!attendance || attendance === 'unknown'" class="stat unspecified"><strong>{{ totals.unknown }}</strong><span>Unspecified</span></div>
             </div>
-            <p class="count-note">Subject registrations · a student taking multiple subjects counts once in each class.</p>
             <div class="overview-controls" role="group" aria-label="Filter class registrations">
                 <div class="grade-picker">
                     <div class="grade-picker-heading"><h3>Grades</h3><span>{{ gradeCountLabel }}</span></div>
@@ -27,55 +26,59 @@
                     <label>Attendance<select v-model="attendance" aria-label="Filter by attendance"><option value="">All modes</option><option value="face_to_face">Face-to-face</option><option value="online">Online</option><option value="unknown">Not specified</option></select></label>
                 </div>
             </div>
-            <section v-for="group in displayedGroups" :key="group.grade" class="grade-group">
-                <header class="grade-heading"><h3>{{ group.grade }}</h3><small><template v-if="group.classes.length > 1">{{ group.classes.length }} classes &middot; </template>{{ group.count }} {{ groupLabel }}</small></header>
+            <section v-for="group in groups" :key="group.grade" class="grade-group">
+                <header class="grade-heading"><h3>{{ group.grade }}</h3><small><template v-if="group.courses.length > 1">{{ group.courses.length }} subjects &middot; </template>{{ group.count }} {{ groupLabel }}</small></header>
                 <div class="class-grid">
-                    <article v-for="item in group.classes" :key="item.subject + ':' + item.batch" class="class-card" :class="'class-card--' + (showCapacity ? tone(item) : attendance)">
-                        <div class="class-title">
-                            <div>
-                                <h3>{{ item.subject }}</h3>
-                                <strong v-if="item.batch_label" class="batch-label">{{ item.batch_label }}</strong>
-                                <p v-for="(meeting, index) in item.meetings" :key="index" class="batch-timetable">{{ meeting.day }} · {{ meeting.time }}</p>
-                            </div>
-                            <button v-if="showCapacity && item.batch !== 'unassigned'" type="button" class="capacity-button" :aria-label="item.capacity === null ? 'Set max capacity' : 'Edit max capacity'" @click="edit(item)">{{ item.capacity === null ? 'Set limit' : 'Edit limit' }}</button>
-                        </div>
-                        <p v-if="showCapacity && item.legacy_capacity !== null && item.capacity === null" class="legacy-limit">Previous combined limit: {{ item.legacy_capacity }} seats across all batches.</p>
-                        <template v-if="showCapacity">
-                        <div class="occupancy">
-                            <div class="seat-info"><span>Face-to-face registrations</span><strong>{{ item.face_to_face }}<template v-if="item.batch !== 'unassigned'"> / {{ item.capacity ?? '—' }}</template></strong></div>
-                            <strong v-if="item.batch !== 'unassigned'" class="seat-availability" :class="tone(item)">{{ availability(item) }}</strong>
-                            <strong v-else class="seat-availability amber">Batch needs review</strong>
-                        </div>
-                        <div v-if="item.batch !== 'unassigned'" class="capacity-track" :class="tone(item)" :aria-label="item.capacity === null ? 'Capacity not set' : item.face_to_face + ' of ' + item.capacity + ' seats'">
-                            <div :style="{ width: percentage(item) + '%' }"></div>
-                        </div>
-                        </template>
-                        <div v-else class="occupancy filtered-occupancy">
-                            <div class="seat-info"><span>{{ attendance === 'online' ? 'Online registrations' : 'Attendance unspecified' }}</span><strong>{{ item[attendance] }}</strong></div>
-                            <strong v-if="attendance === 'online'" class="seat-availability blue">Unlimited</strong>
-                        </div>
-                        <div class="class-bottom" :class="{'filtered-bottom': attendance}">
-                            <div v-if="!attendance" class="class-breakdown">
-                                <div><strong>{{ item.face_to_face + item.online + item.unknown }}</strong><span>Total registered</span></div>
-                                <div><strong class="blue">{{ item.online }}</strong><span>Online</span></div>
-                                <div v-if="item.unknown"><strong>{{ item.unknown }}</strong><span>Unspecified</span></div>
-                            </div>
-                            <button type="button" class="view-button" aria-label="View registrations" @click="$emit('view', {...item, attendance})">View <span aria-hidden="true">→</span></button>
+                    <article v-for="course in group.courses" :key="course.name" class="subject-card" :class="{wide: course.rows.length > 1}" :style="{'--accent': subjectColor(course.name)}">
+                        <header class="subject-header">
+                            <h3>{{ course.name }}</h3>
+                            <small v-if="showCapacity && course.previous != null">Previous limit &middot; {{ course.previous }} combined</small>
+                        </header>
+                        <div class="batch-grid">
+                            <section v-for="item in course.rows" :key="item.batch" class="class-card">
+                                <div class="schedule">
+                                    <strong v-if="item.batch_label" class="batch-tag">{{ item.batch_label }}</strong>
+                                    <div class="meeting-list">
+                                        <div v-for="meeting in item.meetings" :key="meeting.day + meeting.time" class="meeting">
+                                            <span>{{ meeting.day }}</span>
+                                            <span>{{ meeting.time }}</span>
+                                            <small v-if="item.meetings.length > 1">{{ meeting.note?.split('\u00b7')[0].trim() }}</small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div v-if="showCapacity" class="seats">
+                                    <div class="seat-line">
+                                        <strong>{{ occupied(item) }}<template v-if="item.capacity != null"> / {{ item.capacity }}</template></strong>
+                                        <span v-if="item.batch === 'unassigned'" class="amber">Needs review</span>
+                                        <span v-else-if="item.capacity != null" class="seat-availability" :class="tone(item)">{{ availability(item) }}</span>
+                                        <span v-else>Face-to-face</span>
+                                    </div>
+                                    <div v-if="item.capacity != null" class="capacity-track" :class="tone(item)" :aria-label="occupied(item) + ' of ' + item.capacity + ' seats'">
+                                        <div :style="{width: percentage(item) + '%'}"></div>
+                                    </div>
+                                    <small v-if="item.shared_counts" class="shared-note">{{ sharedBreakdown(item) }}</small>
+                                    <span v-if="item.unknown" class="unresolved">{{ item.unknown }} unspecified</span>
+                                </div>
+                                <div v-else class="seats"><strong>{{ item[attendance] }}</strong> {{ groupLabel }}</div>
+                                <div class="row-actions">
+                                    <button v-if="showCapacity && item.batch !== 'unassigned'" type="button" class="capacity-button" @click="edit(item)">{{ item.capacity === null ? 'Set limit' : 'Edit limit' }}</button>
+                                    <button type="button" class="view-button" aria-label="View registrations" @click="$emit('view', {...item, attendance})">View <span aria-hidden="true">&rarr;</span></button>
+                                </div>
+                            </section>
                         </div>
                     </article>
                 </div>
             </section>
-            <p v-if="!grade && !subject && groups.length" class="grade-hint">Select a grade to view its subjects and capacities.</p>
             <p v-if="!groups.length" class="notice">No classes match these filters.</p>
         </template>
         <dialog ref="editor" class="capacity-dialog" aria-labelledby="capacity-title" @cancel.prevent="closeEditor">
             <form v-if="editing" class="capacity-edit" @submit.prevent="save(Number(limit))">
                 <header class="editor-heading">
-                    <div><h3 id="capacity-title">Maximum capacity</h3><p>{{ editing.grade }} &middot; {{ editing.subject }}<template v-if="editing.batch_label"> &middot; {{ editing.batch_label }}</template></p><p v-for="(meeting, index) in editing.meetings" :key="index">{{ meeting.day }} · {{ meeting.time }}</p></div>
+                    <div><h3 id="capacity-title">Maximum capacity</h3><p>{{ editing.shared_counts ? 'Grades 12 & 13' : editing.grade }} &middot; {{ editing.subject }}<template v-if="editing.batch_label"> &middot; {{ editing.batch_label }}</template></p><p v-for="(meeting, index) in editing.meetings" :key="index">{{ meeting.day }} · {{ meeting.time }}</p></div>
                     <button type="button" class="close-button" aria-label="Close capacity editor" :disabled="saving" @click="closeEditor">&times;</button>
                 </header>
                 <div class="editor-metrics">
-                    <div class="registered-metric"><span>Registered</span><strong>{{ editing.face_to_face }}</strong><small>Face-to-face</small></div>
+                    <div class="registered-metric"><span>Registered</span><strong>{{ occupied(editing) }}</strong><small>Face-to-face</small></div>
                     <label>Maximum seats<input ref="limitInput" v-model.number="limit" type="number" min="0" max="100000" step="1" placeholder="Enter limit" inputmode="numeric" required :disabled="saving"></label>
                 </div>
                 <div v-if="preview" class="limit-preview" :class="tone(preview)" aria-live="polite">
@@ -99,7 +102,7 @@ import api from '../../api';
 
 defineEmits(['view']);
 const props = defineProps({active: {type: Boolean, default: true}});
-const classes = ref([]), grade = ref(''), subject = ref(''), attendance = ref('');
+const classes = ref([]), grade = ref(''), subject = ref(''), attendance = ref('face_to_face');
 const loading = ref(false), error = ref(''), editing = ref(null), limit = ref('');
 const editor = ref(null), limitInput = ref(null);
 const saving = ref(false), saveError = ref('');
@@ -129,31 +132,66 @@ const gradeTiles = computed(() => {
 const totals = computed(() => visible.value.reduce((sum, item) => ({
     face_to_face: sum.face_to_face + item.face_to_face, online: sum.online + item.online, unknown: sum.unknown + item.unknown,
 }), {face_to_face: 0, online: 0, unknown: 0}));
+const subjectColors = {
+    Mathematics: '#83bcff', English: '#c4a7ff', French: '#ff9ec4', Accounts: '#69dfbc',
+    Economics: '#ffcd76', Business: '#ffa582', Physics: '#79e3fa', Chemistry: '#d6e988',
+    Science: '#9be59a', BEE: '#edabff',
+};
+function subjectColor(name) {
+    const family = Object.keys(subjectColors).find(key => name.includes(key));
+    return subjectColors[family] ?? '#cbd5e1';
+}
+function groupCourses(items) {
+    const courses = new Map();
+    for (const item of items) {
+        if (!courses.has(item.subject)) courses.set(item.subject, {name: item.subject, rows: []});
+        const course = courses.get(item.subject);
+        course.rows.push(item);
+        if (item.capacity === null && item.legacy_capacity != null) course.previous = item.legacy_capacity;
+    }
+    return [...courses.values()].sort((a, b) => Number(b.rows.length > 1) - Number(a.rows.length > 1));
+}
 const groups = computed(() => grades.value.map(name => {
     const items = visible.value.filter(item => item.grade === name);
-    return {grade: name, classes: items, count: items.reduce((sum, item) => sum + item[attendance.value || 'face_to_face'], 0)};
-}).filter(group => group.classes.length));
-const displayedGroups = computed(() => grade.value || subject.value ? groups.value : []);
+    return {grade: name, courses: groupCourses(items), count: items.reduce((sum, item) => sum + item[attendance.value || 'face_to_face'], 0)};
+}).filter(group => group.courses.length));
+// Prefer an open class close to filling. With no limits, use the busiest grade.
+function initialGrade() {
+    const ranked = classes.value.filter(item => item.capacity > 0 && occupied(item) > 0)
+        .sort((a, b) => percentage(b) - percentage(a));
+    return ranked.find(item => occupied(item) < item.capacity)?.grade
+        ?? ranked[0]?.grade
+        ?? gradeTiles.value.slice(1).sort((a, b) => b.count - a.count)[0]?.value
+        ?? '';
+}
 
+function occupied(item) {
+    return item.shared_counts ? Object.values(item.shared_counts).reduce((sum, n) => sum + n, 0) : item.face_to_face;
+}
+function sharedBreakdown(item) {
+    return Object.entries(item.shared_counts).map(([grade, count]) => grade + ' (' + count + ')').join(' \u00b7 ');
+}
 function percentage(item) {
     if (item.capacity === null) return 0;
-    return item.capacity === 0 ? 100 : Math.min(100, item.face_to_face / item.capacity * 100);
+    return item.capacity === 0 ? 100 : Math.min(100, occupied(item) / item.capacity * 100);
 }
 function tone(item) {
     if (item.capacity === null) return 'neutral';
-    if (item.face_to_face >= item.capacity) return 'full';
+    if (occupied(item) >= item.capacity) return 'full';
     return percentage(item) >= 80 ? 'amber' : 'green';
 }
 function availability(item) {
     if (item.capacity === null) return 'Capacity not set';
-    const remaining = item.capacity - item.face_to_face;
-    return remaining < 0 ? Math.abs(remaining) + ' over capacity' : remaining === 0 ? 'Full' : remaining + ' seats available';
+    const remaining = item.capacity - occupied(item);
+    return remaining < 0 ? Math.abs(remaining) + ' over capacity' : remaining === 0 ? 'Full' : remaining + ' left';
 }
 async function load() {
     loading.value = true; error.value = '';
     try {
         const {data} = await api.get('/admin/registrations/capacities');
+        const firstLoad = !classes.value.length;
         classes.value = data.classes;
+        if (firstLoad) grade.value = initialGrade();
     } catch (err) {
         error.value = err.response?.data?.message || 'Could not load class capacities.';
     } finally { loading.value = false; }
@@ -194,7 +232,6 @@ watch(() => props.active, active => { if (active) load(); }, {immediate: true});
 .capacity-overview { color:#e2e8f0; }
 .overview-toolbar { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:18px; }
 .overview-toolbar h2 { color:#f8fafc; font-size:19px; font-weight:650; margin:0 0 5px; }
-.overview-toolbar p,.count-note { color:#94a3b8; font-size:12px; line-height:1.5; }
 .overview-controls { padding:14px; margin-bottom:20px; background:#141f31; border:1px solid #334155; border-radius:12px; }
 .overview-filters { display:grid; grid-template-columns:repeat(2,minmax(0,240px)); gap:12px; padding-top:13px; border-top:1px solid #2f3c50; margin-top:13px; }
 label { display:block; color:#cbd5e1; font-size:12px; }
@@ -209,7 +246,7 @@ select,input { display:block; width:100%; min-width:0; min-height:42px; padding:
 .face-to-face { --stat-tint:rgba(67,170,149,.13); --stat-accent:#9ad7c5; }
 .online { --stat-tint:rgba(91,151,215,.14); --stat-accent:#a8caee; }
 .unspecified { --stat-tint:rgba(185,148,83,.12); --stat-accent:#e6c88d; }
-.count-note { margin:8px 0 16px; }
+.overview-stats { margin-bottom:12px; }
 .grade-picker-heading,.grade-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
 .grade-picker-heading h3,.grade-heading h3 { color:#f8fafc; font-size:15px; font-weight:650; margin:0; }
 .grade-picker-heading span,.grade-heading small { color:#aab8cc; font-size:12px; text-align:right; }
@@ -222,24 +259,51 @@ select,input { display:block; width:100%; min-width:0; min-height:42px; padding:
 .grade-tile:hover,.grade-tile:focus-visible { border-color:var(--tile-border); }
 .grade-tile.active { border-color:var(--tile-border); background:linear-gradient(140deg,var(--tile-tint),var(--tile-tint)),#233147; box-shadow:inset 0 0 0 1px var(--tile-border); color:#f1f5f9; }
 .grade-tile.active strong { background:var(--tile-tint); color:#f8fafc; }
-.grade-hint { padding:13px 0; color:#94a3b8; font-size:13px; text-align:center; }
 .grade-group { margin-bottom:20px; }
-.class-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:10px; }
-.class-card { --card-tint:rgba(132,149,185,.08); --card-border:#3a4b62; background:linear-gradient(145deg,var(--card-tint),transparent 65%),#192538; border:1px solid var(--card-border); border-radius:11px; padding:13px; min-width:0; }
-.class-card--green { --card-tint:rgba(67,170,149,.09); --card-border:#365b58; }
-.class-card--amber,.class-card--unknown { --card-tint:rgba(185,148,83,.09); --card-border:#65563e; }
-.class-card--full { --card-tint:rgba(194,100,126,.09); --card-border:#694856; }
-.class-card--online { --card-tint:rgba(91,151,215,.10); --card-border:#3c5575; }
-.class-title,.occupancy,.class-bottom { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.class-card h3 { color:#f8fafc; font-size:15px; font-weight:650; line-height:1.4; margin:0; }
-.batch-label { display:block; color:#c7d2fe; font-size:13px; margin-top:2px; }
-.batch-timetable,.legacy-limit { color:#aab8cc; font-size:12px; line-height:1.4; margin-top:3px; }
-.legacy-limit { color:#fcd34d; }
-.capacity-button { box-sizing:border-box; flex-shrink:0; color:#c7d2fe; font-size:12px; border:1px solid #52548a; background:#28294a; padding:7px 9px; border-radius:7px; min-height:42px; }
-.occupancy { margin-top:8px; align-items:flex-end; }
-.filtered-occupancy { margin:12px 0; }
-.filtered-bottom { justify-content:flex-end; }
-.seat-availability { font-size:12px; text-align:right; }
+.class-grid { container-type:inline-size; display:grid; gap:14px; font-variant-numeric:tabular-nums; }
+.subject-card { display:grid; grid-template-columns:19% minmax(0,1fr); background:#152135; border:1px solid #34445b; border-radius:14px; overflow:hidden; }
+.subject-header { background:color-mix(in srgb,var(--accent) 8%,transparent); display:flex; flex-direction:column; justify-content:center; gap:6px; padding:16px 18px; }
+.subject-header h3 { display:flex; align-items:center; gap:10px; color:var(--accent); font-size:16px; font-weight:650; line-height:1.35; margin:0; }
+.subject-header h3::before { content:''; width:4px; height:21px; flex:none; border-radius:4px; background:currentColor; }
+.subject-header small { font-size:12px; color:#fcd34d; }
+.class-card { display:grid; grid-template-columns:minmax(295px,1.5fr) minmax(165px,1fr) auto; align-items:center; gap:24px; padding:17px 20px; font-size:13px; color:#bac9dd; }
+.class-card + .class-card { border-top:1px solid #35435a; }
+.schedule { display:flex; align-items:center; gap:18px; }
+.batch-tag { flex:none; padding:6px 10px; border:1px solid color-mix(in srgb,var(--accent) 32%,transparent); background:color-mix(in srgb,var(--accent) 9%,transparent); border-radius:8px; color:var(--accent); font-size:13px; line-height:1.4; }
+.meeting-list { display:grid; flex:1; gap:10px; }
+.meeting { display:grid; grid-template-columns:86px auto; align-items:baseline; gap:3px 12px; line-height:1.45; }
+.meeting span:first-child { color:#f1f5f9; font-size:14px; font-weight:600; }
+.meeting span:nth-child(2) { white-space:nowrap; }
+.meeting small { grid-column:1/-1; font-size:12px; color:var(--accent); }
+.seat-line,.row-actions { display:flex; align-items:center; gap:10px; }
+.seat-line { justify-content:space-between; flex-wrap:wrap; }
+.seats strong { color:#f8fafc; font-size:18px; }
+.shared-note,.unresolved { display:block; color:var(--accent); font-size:12px; margin-top:6px; }
+.unresolved { color:#fcd68c; }
+.row-actions { justify-content:flex-end; }
+.row-actions button { min-height:44px; font-size:13px; justify-content:center; white-space:nowrap; }
+.capacity-button { border:1px solid #536781; border-radius:8px; color:var(--accent); font-weight:600; background:#202f46; padding:9px 14px; }
+.row-actions button:hover,.row-actions button:focus-visible { border-color:var(--accent); background:#334761; }
+.class-card .capacity-track { height:6px; margin:7px 0 2px; }
+@container (max-width:990px) {
+    .subject-card { grid-template-columns:minmax(0,1fr); }
+    .subject-header { padding:14px 16px; }
+}
+@container (max-width:760px) {
+    .class-card { grid-template-columns:minmax(0,1fr) auto; gap:16px 24px; padding:16px; }
+    .schedule { grid-column:1/-1; }
+    .meeting { grid-template-columns:100px auto 1fr; }
+    .meeting small { grid-column:auto; text-align:right; }
+}
+@container (max-width:490px) {
+    .class-card { grid-template-columns:minmax(0,1fr); gap:16px; }
+    .schedule { justify-content:space-between; }
+    .batch-tag + .meeting-list .meeting { grid-template-columns:1fr; text-align:right; }
+    .meeting { grid-template-columns:1fr auto; }
+    .meeting small { grid-column:1/-1; text-align:left; }
+    .row-actions button { flex:1; }
+    .class-card + .class-card { border-top:4px solid #0e192b; }
+}
 .capacity-track { height:8px; margin:7px 0 10px; border-radius:99px; background:#344258; overflow:hidden; }
 .capacity-track > div { height:100%; border-radius:99px; background:var(--ring-color,#94a3b8); transition:width .2s ease; }
 .green { --ring-color:#4ade80; color:#86efac; }
@@ -247,12 +311,6 @@ select,input { display:block; width:100%; min-width:0; min-height:42px; padding:
 .full { --ring-color:#fb7185; color:#fda4af; }
 .blue { color:#93c5fd; }
 .neutral { color:#cbd5e1; }
-.seat-info { min-width:0; display:grid; gap:2px; }
-.seat-info span,.class-breakdown span { color:#aab8cc; font-size:11px; line-height:1.35; }
-.seat-info strong { color:#f8fafc; font-size:19px; font-weight:700; }
-.class-breakdown { display:flex; flex-wrap:wrap; gap:10px; min-width:0; }
-.class-breakdown span { display:block; line-height:1.4; }
-.class-breakdown strong { display:block; font-size:16px; font-weight:650; line-height:1.2; }
 .view-button,.quiet-button,.solid-button { border:1px solid #475569; background:#202d43; color:#dbeafe; border-radius:8px; font-size:12px; padding:9px 12px; min-height:42px; }
 .view-button { box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-shrink:0; white-space:nowrap; }
 .solid-button { background:#4f46e5; border-color:#818cf8; color:white; }

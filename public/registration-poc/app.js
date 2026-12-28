@@ -42,6 +42,52 @@ function details() {
     courses, total: courses.length * (selectedGrade()?.fee || 0) };
 }
 
+let remaining = {};
+let seatRequest = 0;
+async function refreshSeats() {
+  const grade = form.elements.grade.value;
+  const request = ++seatRequest;
+  remaining = {};
+  renderSelection();
+  const status = document.querySelector('#seat-status');
+  status.textContent = 'Checking face-to-face seats...';
+  try {
+    const response = await fetch('/registration/availability', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: {'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content},
+      body: JSON.stringify({grade}), signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (request !== seatRequest || grade !== renderedGrade || currentStep !== 1) return;
+    remaining = data.remaining;
+    status.textContent = '';
+    renderSelection();
+  } catch {
+    if (request === seatRequest) status.textContent = 'Seat counts unavailable. We will check again when you submit.';
+  }
+}
+
+function seatLabel(node, count) {
+  node.textContent = count == null ? '' : count === 0 ? 'Fully booked' : count + (count === 1 ? ' seat left' : ' seats left');
+  node.className = 'seat-count ' + (count === 0 ? 'full' : count <= 5 ? 'low' : '');
+}
+
+function updateSeats(id, attendance, picker) {
+  const counts = remaining[id] || {};
+  const face = attendance.querySelector('[value="face_to_face"]');
+  const allFull = selectedGrade().courses[id].options.every(option => counts[option.id] === 0);
+  if (allFull) face.checked = false;
+  face.disabled = allFull;
+  for (const batch of picker?.querySelectorAll('input') || []) {
+    batch.disabled = face.checked && counts[batch.value] === 0;
+    if (batch.disabled) batch.checked = false;
+    seatLabel(batch.parentElement.querySelector('.seat-count'), attendance.querySelector('[value="online"]').checked ? null : counts[batch.value]);
+  }
+  const selected = picker?.querySelector('input:checked')?.value || 'standard';
+  seatLabel(attendance.querySelector('.seat-count'), allFull ? 0 : counts[selected] === 0 ? null : counts[selected]);
+}
+
 function renderCoursePicker() {
   const gradeName = form.elements.grade.value;
   if (renderedGrade === gradeName) return;
@@ -51,6 +97,7 @@ function renderCoursePicker() {
       [...form.querySelectorAll('[data-batch-course]:checked')].map(input => [input.dataset.batchCourse, input.value])),
       attendance: Object.fromEntries([...form.querySelectorAll('[data-attendance-course]:checked')].map(input => [input.dataset.attendanceCourse, input.value]))});
   }
+  remaining = {};
   renderedGrade = gradeName;
   const grade = selectedGrade();
   const picker = document.querySelector('#course-picker');
@@ -84,6 +131,7 @@ function renderCoursePicker() {
       radio.dataset.attendanceCourse = id;
       radio.setAttribute('aria-describedby', 'attendance-' + id + '-error');
       choice.append(radio, element('span', text));
+      if (value === 'face_to_face') choice.lastChild.append(element('small', '', 'seat-count'));
       modes.append(choice);
     }
     const attendanceError = element('small', '', 'error');
@@ -104,6 +152,7 @@ function renderCoursePicker() {
         const content = element('span');
         const meeting = option.meetings[0];
         content.append(element('strong', `${option.label} · ${meeting.day}`), element('span', meeting.time), element('small', `Starts ${meeting.start}`));
+        content.append(element('small', '', 'seat-count'));
         choice.append(radio, content);
         options.append(choice);
       }
@@ -138,6 +187,7 @@ function renderSelection() {
     const picker = form.querySelector(`[data-batch-picker="${checkbox.dataset.course}"]`);
     if (picker) { picker.hidden = !checkbox.checked; picker.disabled = !checkbox.checked; }
     const attendance = form.querySelector(`[data-attendance-picker="${checkbox.dataset.course}"]`);
+    updateSeats(checkbox.dataset.course, attendance, picker);
     attendance.hidden = !checkbox.checked; attendance.disabled = !checkbox.checked;
   }
   const courses = selectedCourses();
@@ -186,6 +236,7 @@ function renderPayment() {
 function showStep(index, focus = true) {
   currentStep = index;
   renderCoursePicker();
+  if (index === 1) refreshSeats();
   steps.forEach((step, i) => { step.hidden = i !== index; });
   indicators.forEach((item, i) => {
     item.classList.toggle('complete', i < index);
@@ -263,6 +314,11 @@ form.addEventListener('submit', async event => {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (response.status === 422 && Object.keys(result.errors || {}).some(key => key.startsWith('attendance_modes.'))) {
+        showStep(1);
+        document.querySelector('#subjects-error').textContent = Object.values(result.errors).flat().join(' ');
+        return;
+      }
       if (response.status === 422) throw new Error(Object.values(result.errors || {}).flat().join(' ') || 'Please check your details and try again.');
       if (response.status === 419) throw new Error('Your session expired. Refresh this page before registering again.');
       if (response.status === 429) throw new Error('Too many attempts. Please wait a minute, then try again.');
@@ -296,7 +352,7 @@ form.addEventListener('submit', async event => {
     form.inert = false;
     form.removeAttribute('aria-busy');
     next.disabled = false;
-    next.firstChild.textContent = 'Submit registration ';
+    if (currentStep === 3) next.firstChild.textContent = 'Submit registration ';
     if (error.textContent) error.focus();
   }
 });
