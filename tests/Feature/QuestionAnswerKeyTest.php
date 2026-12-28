@@ -77,6 +77,30 @@ class QuestionAnswerKeyTest extends TestCase
 
     protected function tearDown(): void { $this->closeLearningDatabase(); parent::tearDown(); }
 
+    public function test_recovery_import_checks_ownership_hash_history_and_preserves_tutor_review(): void
+    {
+        $service = app(QuestionAnswerKeyService::class);
+        $hash = $service->contentHash($service->currentQuestion($this->question)['content']);
+        $row = ['id' => $this->question, 'status' => 'pending_review', 'hash' => $hash, 'answer' => '5/4', 'work' => '3/4 + 2/4 = 5/4'];
+        $path = 'question-bank-worker/review.json';
+        $cmd = 'assessments:import-recovery-answers';
+        $args = ['manifest' => 'review.json', '--reviewer' => $this->tutor->id];
+        Storage::disk('local')->put($path, json_encode([$row, $row]));
+        $this->artisan($cmd, $args + ['--apply' => true])->assertFailed();
+        Storage::disk('local')->put($path, json_encode([$row, ['id' => hash('sha256', 'A:1')] + $row,
+            ['id' => hash('sha256', 'A:2'), 'status' => 'hold'] + $row]));
+        $this->artisan($cmd, array_replace($args, ['--reviewer' => $this->student->id, '--apply' => true]))->assertFailed();
+        $this->artisan($cmd, $args)->assertSuccessful();
+        self::assertSame(0, QuestionAnswerKey::count());
+        $this->artisan($cmd, $args + ['--apply' => true])->assertSuccessful();
+        $this->artisan($cmd, $args + ['--apply' => true])->assertSuccessful();
+        $draft = QuestionAnswerKey::sole();
+        self::assertSame($this->question, $draft->question_id);
+        self::assertSame('1.00', $draft->answer['marks']);
+        self::assertNull($service->applyOneMarkPlan($this->tutor, $this->question, $hash, $draft->id));
+        self::assertSame('draft', $draft->fresh()->status);
+    }
+
     public function test_geometry_drafts_need_tutor_review_and_conflicting_equations_skip_ai(): void
     {
         $maths = app(ExactMathAnswerService::class);
