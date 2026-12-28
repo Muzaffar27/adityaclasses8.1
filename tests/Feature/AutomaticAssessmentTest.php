@@ -76,6 +76,7 @@ class AutomaticAssessmentTest extends TestCase
             'equivalent fractions and decimals' => [['\(\frac12\)', '\(0.5\)', '\(\dfrac{2}{4}\)', '.5', '1/3'], '12.00'],
             'advanced expression needs review' => [['\(\sin\left(30\degree\right)\)'], null],
             'all numeric answers incorrect' => [['1/3'], '0.00'],
+            'confirmed blank answers receive zero marks' => [['1/2', '', ''], '5.00'],
             'unevaluated arithmetic in the final answer' => [['1/2', '\(\frac14+\frac14\)'], '8.00'],
         ];
     }
@@ -219,7 +220,7 @@ class AutomaticAssessmentTest extends TestCase
             'number' => $q['number'], 'answer' => $responses[$i % count($responses)], 'working' => '',
         ], $paper['questions'], array_keys($paper['questions']));
         $this->putJson("$url/answers", ['revision' => 0, 'answers' => $answers])->assertOk()->assertJsonPath('revision', 1);
-        $submitted = $this->postJson("$url/submit", ['revision' => 1])->assertOk();
+        $submitted = $this->postJson("$url/submit", ['revision' => 1, 'confirm_incomplete' => true])->assertOk();
         if ($score === null) {
             $submitted->assertJsonPath('status', 'awaiting_review')->assertJsonMissingPath('attempt.score');
             $this->assertNull(TestPaper::sole()->attempt->marked_at);

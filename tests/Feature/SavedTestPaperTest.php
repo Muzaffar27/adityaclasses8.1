@@ -623,6 +623,9 @@ class SavedTestPaperTest extends TestCase
             ->assertJsonPath('errors.answers.0', 'Final answers missing for questions 3, 8, 12.');
         $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('status', 'started')->assertJsonPath('responses.revision', 1);
         $this->assertNull(TestPaperAttempt::sole()->submitted_at);
+        $this->postJson("/api/test-papers/$id/submit", ['revision' => 1, 'confirm_incomplete' => true])
+            ->assertOk()->assertJsonPath('status', 'awaiting_review');
+        $this->assertNotNull(TestPaperAttempt::sole()->submitted_at);
     }
 
     public function test_handwriting_is_preserved_but_submission_requires_final_answers(): void

@@ -157,8 +157,8 @@ class TestPaperController extends Controller
 
     public function submit(Request $request, string $paper, \App\Services\TestPaperResponseService $responses, SavedTestPaperService $service)
     {
-        $input = $request->validate(['revision' => 'required|integer|min:0']);
-        $record = $responses->submit($request->user(), $paper, $input['revision']);
+        $input = $request->validate(['revision' => 'required|integer|min:0', 'confirm_incomplete' => 'sometimes|boolean']);
+        $record = $responses->submit($request->user(), $paper, $input['revision'], (bool) ($input['confirm_incomplete'] ?? false));
         return response()->json($service->payload($record, $request->user()), 200, self::PRIVATE_HEADERS);
     }
 

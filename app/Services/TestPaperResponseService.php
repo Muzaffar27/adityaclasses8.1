@@ -65,10 +65,10 @@ class TestPaperResponseService
         }, 3);
     }
 
-    public function submit(User $actor, string $id, int $revision): TestPaper
+    public function submit(User $actor, string $id, int $revision, bool $confirmIncomplete = false): TestPaper
     {
         $this->authorize($actor, $id);
-        return DB::transaction(function () use ($actor, $id, $revision) {
+        return DB::transaction(function () use ($actor, $id, $revision, $confirmIncomplete) {
             $paper = TestPaper::with(['batch', 'attempt'])->whereKey($id)->lockForUpdate()->firstOrFail();
             if ($paper->status === 'awaiting_review') return $this->markPending($paper, $actor);
             if (in_array($paper->status, ['submitted', 'marked'], true)) return $paper;
@@ -83,7 +83,7 @@ class TestPaperResponseService
                     $missing[] = $index + 1;
                 }
             }
-            if ($missing) {
+            if ($missing && !$confirmIncomplete) {
                 throw ValidationException::withMessages([
                     'answers' => 'Final answers missing for questions '.implode(', ', $missing).'.',
                 ]);
@@ -142,7 +142,10 @@ class TestPaperResponseService
                 $lateKeys[$question->position] = $approved->id;
             }
 
-            $correct = $this->maths->compareFinalAnswer((string) $answers->get($question->id), $key);
+            $response = (string) $answers->get($question->id);
+            $correct = $this->maths->completeFinalAnswer($response)
+                ? $this->maths->compareFinalAnswer($response, $key)
+                : false;
             if ($correct === null) return null;
             $marks = (int) round((float) $key['marks'] * 100);
             $total += $marks;

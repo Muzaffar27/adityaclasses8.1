@@ -8,7 +8,10 @@
                 :final-answer-open="opened && field === 'answer'"
                 @update:model-value="updateWorkspace" @pen="selectPen" @block-selected="activateWorkingAtCursor" @limit="limitReached = $event">
                 <template #tools>
-                    <button type="button" class="keyboard-toggle" :aria-pressed="typingMode" :aria-expanded="opened && field === 'working'" @click="toggleKeyboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M7 15h10" stroke-linecap="round"/></svg><span>Keyboard</span></button>
+                    <button type="button" class="keyboard-toggle" aria-label="Keyboard" :aria-pressed="typingMode" :aria-expanded="opened && field === 'working'" @click="toggleKeyboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M7 15h10" stroke-linecap="round"/></svg><span>{{ $slots['paper-actions'] ? 'Keys' : 'Keyboard' }}</span></button>
+                </template>
+                <template v-if="$slots['paper-actions']" #paper-actions>
+                    <slot name="paper-actions" />
                 </template>
                 <template #working>
                     <div v-if="!handwritingAvailable && !readOnly" class="pad-working" :class="{ 'typing-working': opened && field === 'working' }">
@@ -21,6 +24,7 @@
             </HandwritingPad>
             <div v-if="!readOnly && !handwritingAvailable" class="standalone-tools">
                 <button type="button" :aria-expanded="opened" @click="toggleKeyboard">Keyboard</button>
+                <slot name="paper-actions" />
             </div>
             <div ref="answerBody" class="response-body" :class="{ 'selected-field': opened && field === 'answer' }">
                 <div class="response-label">Final answer <button v-if="!readOnly" type="button" class="question-return" @click="viewQuestion">View question</button></div>
@@ -192,7 +196,7 @@ async function focusAnswer() {
     await openKeyboard('answer');
     if (hasSlots.value) activeInput()?.navigate('moveToNextPlaceholder');
 }
-defineExpose({ focusAnswer });
+defineExpose({ focusAnswer, closeKeyboard });
 function closeKeyboard() {
     backspaceRepeat.stop();
     opened.value = false;
