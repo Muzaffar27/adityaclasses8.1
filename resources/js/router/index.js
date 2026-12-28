@@ -156,13 +156,13 @@ router.beforeEach(async (to) => {
     if (to.meta.requiresAuth && !auth.isLoggedIn) {
         return { name: "login" };
     }
-    if (to.meta.requiresStaff && !auth.isTutor && !auth.isAdmin) return { name: 'dashboard' };
+    if (to.meta.requiresStaff && !auth.isTutor && !auth.isAdmin) return { name: 'home' };
     const tool = {
         registrations: 'registrations', questionReview: 'questionReview', 'request-access': 'access',
         studentManagement: 'students', createPackage: 'packageList',
         lessonList: 'lessons', lessonCreate: 'lessons', lessonManagement: 'lessons',
     }[to.name];
-    if (tool && !auth.canUseTool(tool)) return { name: auth.isTutor ? 'tutorSpace' : 'dashboard' };
+    if (tool && !auth.canUseTool(tool)) return { name: auth.isTutor ? 'tutorSpace' : 'home' };
 
     if (auth.requiresNameConfirmation && to.name !== 'profile') {
         return { name: 'profile' };
@@ -178,11 +178,7 @@ router.beforeEach(async (to) => {
     }
 
     if (to.meta.guestOnly && auth.isLoggedIn) {
-        return { name: auth.isStudent ? "dashboard" : "home" };
-    }
-
-    if (to.path === "/" && auth.isStudent) {
-        return { name: "dashboard", replace: true };
+        return { name: "home" };
     }
 });
 

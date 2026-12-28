@@ -135,7 +135,7 @@ async function submit() {
             password: form.password,
             password_confirmation: form.passwordConfirmation,
         })
-        router.replace({ name: 'dashboard' })
+        router.replace({ name: 'home' })
     } catch (err) {
         if (err.response?.data?.errors) {
             for (const [field, messages] of Object.entries(err.response.data.errors)) {

@@ -17,6 +17,9 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/pwa-icons/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
 
+    @isset($initialGrades)
+        <script>window.__ADITYA_INITIAL_GRADES = {{ Illuminate\Support\Js::from($initialGrades) }};</script>
+    @endisset
     @vite(['resources/js/app.js'])
     <link rel="stylesheet" href="{{ asset('css/select-controls.css') }}?v=1">
 </head>

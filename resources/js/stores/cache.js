@@ -4,9 +4,9 @@ import api from "../api";
 export const useCacheStore = defineStore("cache", {
     state: () => ({
         subjects: [],
-        grades: [],
+        grades: Array.isArray(window.__ADITYA_INITIAL_GRADES) ? window.__ADITYA_INITIAL_GRADES : [],
         subjectsLoaded: false,
-        gradesLoaded: false,
+        gradesLoaded: Array.isArray(window.__ADITYA_INITIAL_GRADES),
         loading: false,
         // pendingReq: 0,
         // _interval: 0,
@@ -20,17 +20,11 @@ export const useCacheStore = defineStore("cache", {
             this.loading = true;
 
             try {
-                // Run both requests in parallel for speed
-                const [subRes, gradeRes] = await Promise.all([
-                    api.get("/subjects"),
-                    api.get("/grades"),
-                ]);
-
-                this.subjects = subRes.data;
-                this.grades = gradeRes.data;
-
-                this.subjectsLoaded = true;
-                this.gradesLoaded = true;
+                // A slow or failed subjects request must not hold up the grades.
+                const results = await Promise.allSettled([this.fetchSubjects(), this.fetchGrades()]);
+                for (const result of results) {
+                    if (result.status === 'rejected') console.error('Cache fetch failed', result.reason);
+                }
             } catch (error) {
                 console.error("Cache fetch failed", error);
             } finally {
@@ -44,6 +38,13 @@ export const useCacheStore = defineStore("cache", {
             const { data } = await api.get("/subjects");
             this.subjects = data;
             this.subjectsLoaded = true;
+        },
+
+        async fetchGrades() {
+            if (this.gradesLoaded) return;
+            const { data } = await api.get("/grades");
+            this.grades = data;
+            this.gradesLoaded = true;
         },
 
         // async fetchPendingRequest() {

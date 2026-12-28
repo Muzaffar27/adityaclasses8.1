@@ -15,7 +15,11 @@ class GradeController extends Controller
 
     public function get(Request $request)
     {
-        $subjectId = $request->query('subject_id');
+        return $this->availableGrades($request->query('subject_id'));
+    }
+
+    public function availableGrades($subjectId = null)
+    {
 
         return Grade::query()
             ->when($subjectId, function ($q) use ($subjectId) {
