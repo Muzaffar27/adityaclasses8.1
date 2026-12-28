@@ -262,6 +262,108 @@
       "Sales $#, opening inventory $#, purchases $#, closing inventory $# and expenses $#. Calculate cost of sales in dollars.",
       "Sales $#, opening inventory $#, purchases $#, closing inventory $# and expenses $#. Calculate gross profit in dollars.",
       "Sales $#, opening inventory $#, purchases $#, closing inventory $# and expenses $#. Calculate profit for the year in dollars."
+    ],
+    "light": [
+      "A ray makes an angle of # degrees with a plane mirror surface. Find the angle of reflection measured from the normal in degrees.",
+      "An object is # cm in front of a plane mirror. Find the distance between the object and its image in cm."
+    ],
+    "math_revision": [
+      "Mixed revision. A price of Rs # increases by #%. Find the new price in rupees.",
+      "Mixed revision. Solve #x + # = #."
+    ],
+    "additional_revision": [
+      "Mixed revision. Find the gradient of y = #x² at x = #.",
+      "Mixed revision. Find the coefficient of x in (# + #x)^#."
+    ],
+    "matrix": [
+      "Matrix A has first row (#, #). Matrix B has first column (#, #). Find the top left entry of AB.",
+      "The rows of a matrix are (#, #) and (#, #). Find its determinant."
+    ],
+    "similarity": [
+      "Similar triangles have corresponding bases # cm and # cm. The smaller area is # cm². Find the larger area in cm².",
+      "A model uses a scale of # to #. A side measures # cm on the model. Find its actual length in cm."
+    ],
+    "quadratic_formula": [
+      "Use the quadratic formula to find the larger root of x² − #x + # = #."
+    ],
+    "probability": [
+      "A bag holds # red and # green counters. One is selected at random. Find the probability of red.",
+      "A fair spinner has # equal sectors and # are blue. It is spun twice independently. Find the probability of blue both times."
+    ],
+    "locus": [
+      "A point stays # cm from a fixed point. Find the diameter of its locus in cm.",
+      "A point is equidistant from (#, #) and (#, #). Find its x-coordinate."
+    ],
+    "statistics": [
+      "Find the mean of #, # and #.",
+      "The mean of # observations is #. Find their sum."
+    ],
+    "vectors": [
+      "Given u = (#, #) and v = (#, #), find the first component of #u − v.",
+      "A vector starts at (#, #) and ends at (#, #). Find its horizontal component."
+    ],
+    "circle_angles": [
+      "An arc subtends # degrees at the centre. Find the angle in degrees it subtends at a point on the opposite arc.",
+      "One angle of a cyclic quadrilateral is # degrees. Find its opposite angle in degrees."
+    ],
+    "transforms": [
+      "Reflect (#, #) in the y-axis. Find the new x-coordinate.",
+      "Translate (#, #) by the vector (#, −#). Find the new x-coordinate."
+    ],
+    "solids": [
+      "A cuboid measures # cm by # cm by # cm. Find its volume in cm³.",
+      "A cube has edge length # cm. Find its total surface area in cm²."
+    ],
+    "polygons": [
+      "A convex polygon has # sides. Find its interior angle sum in degrees.",
+      "The interior angles of a convex polygon total # degrees. How many sides has it?"
+    ],
+    "integration": [
+      "Evaluate the integral of #x from # to #.",
+      "The derivative of f is #x and f(#) = #. Find f(#)."
+    ],
+    "geometric": [
+      "A geometric progression begins #, #. Find the third term."
+    ],
+    "permutation": [
+      "From # people choose a captain and a different deputy. How many assignments are possible?"
+    ],
+    "combination": [
+      "How many unordered pairs can be chosen from # distinct objects?"
+    ],
+    "counting": [
+      "From # people choose a captain and a different deputy. How many assignments are possible?",
+      "How many unordered pairs can be chosen from # distinct objects?"
+    ],
+    "complex": [
+      "Find the real part of (# + #i)(# + i)."
+    ],
+    "differential": [
+      "Given dy/dx = #x and y = # at x = #, find y at x = #."
+    ],
+    "iteration": [
+      "Start at #. Each iteration doubles the previous value and adds #. Find the value after two iterations."
+    ],
+    "normal_score": [
+      "A normal distribution has mean # and standard deviation #. Find the z-score of #."
+    ],
+    "binomial_mean": [
+      "A binomial variable has # trials and success probability #. Calculate its mean."
+    ],
+    "waiting_time": [
+      "Independent trials have success probability #/#. Find the expected number of trials up to and including the first success."
+    ],
+    "discrete": [
+      "A random variable takes # and # with probabilities #/# and #/# respectively. Find its expectation."
+    ],
+    "continuous": [
+      "X is uniform on the interval from # to #. Find its expected value."
+    ],
+    "sampling": [
+      "A random sample of # independent values comes from a population of standard deviation #. Find the standard error of the sample mean."
+    ],
+    "test_statistic": [
+      "Test a population mean of # using sample mean #, known standard deviation # and sample size #. Find the one-sample z statistic."
     ]
   },
   "facts": {
@@ -360,6 +462,70 @@
       "Why does evaporation cool the remaining liquid?": "Higher-energy particles escape",
       "How do particles in a liquid move?": "Slide past one another",
       "What causes pressure of a gas in a sealed container?": "Particle collisions with the container walls"
+    },
+    "reproduction": {
+      "Which process involves fusion of gametes?": "Sexual reproduction",
+      "Which process usually produces genetically identical offspring from one parent?": "Asexual reproduction",
+      "What is the male gamete in humans?": "Sperm cell",
+      "What is the female gamete in humans?": "Egg cell",
+      "Where are sperm cells produced?": "Testes",
+      "Which organs produce egg cells in humans?": "Ovaries",
+      "Which tube carries sperm from the epididymis towards the urethra?": "Sperm duct",
+      "Where does fertilisation normally occur in humans?": "Oviduct",
+      "What is formed immediately after two gametes fuse?": "Zygote",
+      "Where does a human embryo normally implant?": "Uterine lining",
+      "What is the release of an egg from an ovary called?": "Ovulation",
+      "Which structure connects the uterus to the vagina?": "Cervix",
+      "Which part of a sperm cell helps it swim?": "Tail",
+      "Which structure holds the testes outside the abdominal cavity?": "Scrotum",
+      "Which type of reproduction generally produces more genetic variation?": "Sexual reproduction",
+      "Which organism commonly reproduces by budding?": "Yeast",
+      "Which is a form of asexual reproduction in plants?": "Vegetative propagation",
+      "Which part of a gamete contains its chromosomes?": "Nucleus",
+      "How many chromosomes are normally in a human sperm cell?": "23",
+      "How many chromosomes are normally in a human zygote?": "46",
+      "What name is given to a reproductive sex cell?": "Gamete",
+      "Which process joins the nuclei of male and female gametes?": "Fertilisation",
+      "Which organ supports a developing human foetus?": "Uterus",
+      "Which tube carries an egg towards the uterus?": "Oviduct",
+      "Which organ produces testosterone in the male reproductive system?": "Testis",
+      "Which organ releases oestrogen during the menstrual cycle?": "Ovary",
+      "What is the shedding of the uterine lining called?": "Menstruation",
+      "What is the main function of a sperm cell?": "Deliver paternal genetic material",
+      "Which cell normally contains more cytoplasm?": "Human egg cell",
+      "Which process produces gametes in humans?": "Meiosis"
+    },
+    "chemistry_language": {
+      "What is the chemical symbol for sodium?": "Na",
+      "What is the chemical symbol for potassium?": "K",
+      "What is the chemical symbol for calcium?": "Ca",
+      "What is the chemical symbol for magnesium?": "Mg",
+      "What is the chemical symbol for iron?": "Fe",
+      "What is the chemical symbol for copper?": "Cu",
+      "What is the chemical symbol for silver?": "Ag",
+      "What is the chemical symbol for chlorine?": "Cl",
+      "What is the chemical symbol for sulfur?": "S",
+      "What is the chemical symbol for nitrogen?": "N",
+      "What is the usual valency of hydrogen in simple compounds?": "1",
+      "What is the usual valency of oxygen in simple compounds?": "2",
+      "What is the usual valency of sodium in ionic compounds?": "1",
+      "What is the usual valency of magnesium in ionic compounds?": "2",
+      "What is the usual valency of aluminium in ionic compounds?": "3",
+      "What is the usual valency of carbon in methane?": "4",
+      "What is the valency of chlorine in sodium chloride?": "1",
+      "What is the formula of magnesium chloride?": "MgCl₂",
+      "What is the formula of calcium oxide?": "CaO",
+      "What is the formula of aluminium oxide?": "Al₂O₃",
+      "What is the formula of water?": "H₂O",
+      "What is the formula of elemental hydrogen gas?": "H₂",
+      "What is the formula of elemental oxygen gas under ordinary conditions?": "O₂",
+      "What is the formula of elemental nitrogen gas?": "N₂",
+      "What is the formula of elemental chlorine gas?": "Cl₂",
+      "What is the formula of elemental fluorine gas?": "F₂",
+      "What is the formula of elemental bromine molecules?": "Br₂",
+      "What is the formula of elemental iodine molecules?": "I₂",
+      "How many atoms make up one diatomic molecule?": "2",
+      "Which element exists as individual atoms in its usual gaseous state?": "Helium"
     }
   }
 }

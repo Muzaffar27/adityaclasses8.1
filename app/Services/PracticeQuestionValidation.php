@@ -37,8 +37,8 @@ class PracticeQuestionValidation
             // Keep new prompt templates in review until their calculation has been checked.
             $this->patterns ??= json_decode(file_get_contents(__DIR__.'/practice-validation-patterns.json'), true, 512, JSON_THROW_ON_ERROR);
             $stem = preg_split('/ Enter the (?:correct option number|number of the correct option)/', $text)[0];
-            if (in_array($rule, ['chemistry_air', 'chemistry_states', 'circulation'], true)) {
-                $choices = $this->choices($text);
+            if (in_array($rule, ['chemistry_air', 'chemistry_states', 'chemistry_language', 'circulation', 'reproduction'], true)) {
+                $choices = $this->choices($text, $rule === 'reproduction');
                 $correct = rtrim(trim($working[0]), '.');
                 $fact = $this->patterns['facts'][$rule][$stem] ?? null;
                 if ($fact === null) return ['status' => 'review_required', 'reason' => 'New science question requires factual review.'];
@@ -92,9 +92,14 @@ class PracticeQuestionValidation
         return true;
     }
 
-    private function choices(string $text): array
+    private function choices(string $text, bool $legacy = false): array
     {
-        preg_match_all('/(?:^|\s|\|)(\d+)\)\s*([^|]+?)(?=\s*\||$)/u', $text, $matches);
+        if ($legacy) {
+            $options = explode(' Enter the correct option number. ', $text, 2)[1] ?? '';
+            preg_match_all('/(?:^|\s)(\d+)\.\s+(.+?)(?=\s+\d+\.\s+|$)/u', $options, $matches);
+        } else {
+            preg_match_all('/(?:^|\s|\|)(\d+)\)\s*([^|]+?)(?=\s*\||$)/u', $text, $matches);
+        }
         $choices = array_map(fn ($value) => rtrim(trim($value), '.'), $matches[2]);
         if (count($choices) < 2 || count(array_unique($choices)) !== count($choices)
             || array_map('intval', $matches[1]) !== range(1, count($choices))) {
@@ -163,6 +168,33 @@ class PracticeQuestionValidation
             'surds' => $has('/Rationalise/') ? $a / $b : ($has('/ \+ /') ? $a + $c : sqrt($a / $b)),
             'trial_balance' => $has('/Find capital/') ? $a + $b + $c - $d : ($has('/debit column/') ? $a + $b + $c : $a + $b),
             'trigonometry' => $has('/Find sin A|Find tan A/') ? $b / $a : ($has('/hypotenuse/') ? $a * sin(deg2rad($b)) : $a * tan(deg2rad($b))),
+            'light' => $has('/plane mirror surface/') ? 90 - $a : 2 * $a,
+            'math_revision' => $has('/price/') ? $a * (1 + $b / 100) : ($c - $b) / $a,
+            'additional_revision' => $has('/gradient/') ? 2 * $a * $b : $c * $b * $a ** ($c - 1),
+            'matrix' => $has('/determinant/') ? $a * $d - $b * $c : $a * $c + $b * $d,
+            'similarity' => $has('/model/') ? $c * $b / $a : $c * ($b / $a) ** 2,
+            'quadratic_formula' => ($a + sqrt($a ** 2 - 4 * ($b - $c))) / 2,
+            'probability' => $has('/spinner/') ? ($b / $a) ** 2 : $a / ($a + $b),
+            'locus' => $has('/equidistant/') ? ($a !== $c && $b === $d ? ($a + $c) / 2 : null) : 2 * $a,
+            'statistics' => $has('/observations/') ? $a * $b : ($a + $b + $c) / 3,
+            'vectors' => $has('/^Given/') ? $e * $a - $c : $c - $a,
+            'circle_angles' => $has('/opposite arc/') ? $a / 2 : 180 - $a,
+            'transforms' => $has('/^Reflect/') ? -$a : $a + $c,
+            'solids' => $has('/cuboid/') ? $a * $b * $c : 6 * $a ** 2,
+            'polygons' => $has('/total \d+/') ? $a / 180 + 2 : ($a - 2) * 180,
+            'integration' => $has('/^Evaluate/') ? $a * ($c ** 2 - $b ** 2) / 2 : $a * ($d ** 2 - $b ** 2) / 2 + $c,
+            'geometric' => $b ** 2 / $a,
+            'permutation', 'combination', 'counting' => $a * ($a - 1) / ($has('/unordered/') ? 2 : 1),
+            'complex' => $a * $c - $b,
+            'differential' => $a * ($d ** 2 - $c ** 2) / 2 + $b,
+            'iteration' => 2 * (2 * $a + $b) + $b,
+            'normal_score' => ($c - $a) / $b,
+            'binomial_mean' => $a * $b,
+            'waiting_time' => $b / $a,
+            'discrete' => $a * $c / $d + $b * $e / $f,
+            'continuous' => ($a + $b) / 2,
+            'sampling' => $b / sqrt($a),
+            'test_statistic' => ($b - $a) / ($c / sqrt($d)),
             default => null,
         };
     }
