@@ -143,9 +143,16 @@ class TestPaperResponseService
             }
 
             $response = (string) $answers->get($question->id);
-            $correct = $this->maths->completeFinalAnswer($response)
-                ? $this->maths->compareFinalAnswer($response, $key)
-                : false;
+            $practiceRule = $question->marking_snapshot['practice_rule'] ?? null;
+            if ($practiceRule !== null) {
+                $correct = str_starts_with($practiceRule, 'factor_')
+                    ? ($this->maths->practiceTermMatches($response, $key['final_answer']) ?? false)
+                    : ($this->maths->numericResponse($response) && $this->maths->matchesFinalAnswer($response, $key));
+            } else {
+                $correct = $this->maths->completeFinalAnswer($response)
+                    ? $this->maths->compareFinalAnswer($response, $key)
+                    : false;
+            }
             if ($correct === null) return null;
             $marks = (int) round((float) $key['marks'] * 100);
             $total += $marks;

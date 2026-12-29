@@ -82,18 +82,38 @@ class SavedTestPaperService
         [$lessons, $sources, $reviews] = $this->lockCourseForGeneration($batch->grade_id, $batch->subject_id);
         // The automatic reconciler also acquires these locks before its first consistent read.
         $this->courseAccess($batch->student_id, $batch->grade_id, $batch->subject_id);
-        $selected = $this->readiness->preview($batch->grade_id, $batch->subject_id, $batch->topics, $excludedIds);
+        $selected = $this->readiness->preview($batch->grade_id, $batch->subject_id, $batch->topics, $excludedIds, includePracticeSnapshots: true);
         if (!$selected['ready']) {
             throw ValidationException::withMessages(['topics' => ['No paper saved: '.json_encode(array_diff_key($selected, ['questions' => true]), JSON_UNESCAPED_UNICODE)]]);
         }
-        $keys = $this->answerKeys->approvedFor(array_column($selected['questions'], null, 'id'));
-        $markingReady = count($keys) === count($selected['questions']);
+        $practiceSnapshots = $selected['practice_snapshots'];
+        $keys = $this->answerKeys->approvedFor(array_diff_key(array_column($selected['questions'], null, 'id'), $practiceSnapshots));
+        $practiceRows = $practiceSnapshots ? DB::table('practice_variations')->whereIn('id', array_keys($practiceSnapshots))
+            ->orderBy('id')->lockForUpdate()->get()->keyBy('id') : collect();
+        $markingReady = count($keys) + count($practiceSnapshots) === count($selected['questions']);
         $paper = TestPaper::create(['id' => (string) Str::uuid(), 'batch_id' => $batch->id,
             'version' => $previous ? $previous->version + 1 : 1, 'creation_key' => $creationKey,
             'previous_paper_id' => $previous?->id, 'created_by' => $actor->id, 'blueprint' => $selected['blueprint'],
             'status' => 'generated', 'grade_name' => $selected['grade'], 'subject_name' => $selected['subject'], 'marking_ready' => $markingReady]);
         $usedSources = [];
         foreach ($selected['questions'] as $position => $question) {
+            if (isset($practiceSnapshots[$question['id']])) {
+                $item = $practiceSnapshots[$question['id']];
+                $row = $practiceRows->get($question['id']);
+                $lesson = $lessons->get($item['lesson']);
+                abort_unless($row && $row->status === 'approved' && json_decode($row->snapshot, true, 512, JSON_THROW_ON_ERROR) === $item
+                    && $lesson && $lesson->is_active && $lesson->topic === $question['topic']
+                    && $row->pool === TopicPractice::pool($batch->grade_id, $batch->subject_id, $question['topic']),
+                    409, 'A published practice question changed. Retry generation.');
+                $answer = ['final_answer' => (string) $item['answer'], 'accepted_answers' => [], 'working' => $item['working'],
+                    'marks' => '1.00', 'marking_method' => 'exact_numeric', 'answer_form' => $item['form'], 'unit' => null];
+                TestPaperQuestion::create(['paper_id' => $paper->id, 'position' => $position + 1,
+                    'source_question_id' => $question['id'], 'topic' => $question['topic'], 'content' => $question['content'],
+                    'provenance' => ['kind' => 'published_practice', 'pool' => $row->pool, 'parent' => $row->parent,
+                        'key_version' => $row->key_version, 'lesson_id' => $lesson->id, 'reviewer' => $row->reviewer], 'marks' => '1.00',
+                    'marking_snapshot' => ['practice_rule' => $item['rule'], 'question_content_hash' => $this->answerKeys->contentHash($question['content']), 'answer' => $answer]]);
+                continue;
+            }
             $review = $reviews->get($question['id']);
             abort_unless($review && $review->status === 'approved', 409, 'A selected approval changed. Retry generation.');
             $originSnapshots = [];
@@ -125,7 +145,7 @@ class SavedTestPaperService
             abort_unless(is_file($file) && is_readable($file) && hash_equals($source->source_sha256, hash_file('sha256', $file)),
                 409, 'A PDF changed during generation. Retry generation.');
         }
-        $total = $markingReady ? array_sum(array_map(fn ($k) => (int) round((float) $k->answer['marks'] * 100), $keys)) / 100 : null;
+        $total = $markingReady ? array_sum(array_map(fn ($k) => (int) round((float) $k->answer['marks'] * 100), $keys)) / 100 + count($practiceSnapshots) : null;
         TestPaperAttempt::create(['id' => (string) Str::uuid(), 'paper_id' => $paper->id, 'total_marks' => $total]);
         $this->event($paper, $actor, null, 'generated', $previous ? 'Replacement version' : null);
         $this->transition($paper, $actor, 'available');

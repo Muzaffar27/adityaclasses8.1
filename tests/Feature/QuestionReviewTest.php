@@ -610,21 +610,46 @@ class QuestionReviewTest extends TestCase
         $this->assertSame([$replacement], array_column(app(QuestionReviewService::class)->approvedQuestions($this->lesson->grade_id, $this->lesson->subject_id), 'id'));
     }
 
-    public function test_an_approved_question_with_answer_history_cannot_be_flagged(): void
+    public function test_an_approved_question_with_approved_answer_history_cannot_be_flagged(): void
     {
         (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
         $this->queue();
         $this->decision(true)->assertOk();
         $review = QuestionReview::findOrFail($this->fingerprint);
         $keys = app(\App\Services\QuestionAnswerKeyService::class);
-        $keys->draft(auth()->user(), $review->id, hash('sha256', 'existing-answer'), $keys->contentHash($review->content), [
+        $key = $keys->draft(auth()->user(), $review->id, hash('sha256', 'existing-answer'), $keys->contentHash($review->content), [
             'final_answer' => '2', 'accepted_answers' => [], 'working' => ['The value is 2.'], 'marks' => '1.00',
             'marking_method' => 'exact_numeric', 'answer_form' => 'equivalent_numeric', 'unit' => null, 'rubric' => [],
         ]);
+        $keys->approve(auth()->user(), $key->id, $keys->contentHash($review->content));
         $this->postJson('/api/admin/question-reviews/' . $review->id . '/flag', ['revision' => $review->revision])->assertStatus(409);
         $this->assertSame('approved', $review->fresh()->status);
         $this->assertSame(0, QuestionCorrection::count());
         $this->assertSame(1, \App\Models\QuestionAnswerKey::where('question_id', $review->id)->count());
+    }
+
+    public function test_correcting_an_approved_question_preserves_unapproved_answer_drafts(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->queue();
+        $this->decision(true)->assertOk();
+        $review = QuestionReview::findOrFail($this->fingerprint);
+        $keys = app(\App\Services\QuestionAnswerKeyService::class);
+        $hash = $keys->contentHash($review->content);
+        $draft = $keys->draft(auth()->user(), $review->id, hash('sha256', 'draft-before-correction'), $hash, [
+            'final_answer' => '2', 'accepted_answers' => [], 'working' => ['The value is 2.'], 'marks' => '1.00',
+            'marking_method' => 'exact_numeric', 'answer_form' => 'equivalent_numeric', 'unit' => null, 'rubric' => [],
+        ]);
+        $revision = $this->postJson('/api/admin/question-reviews/' . $review->id . '/flag', [
+            'revision' => $review->revision, 'reason' => 'Missing superscript verified against source',
+        ])->assertOk()->json('revision');
+        $replacement = $this->putJson('/api/admin/question-corrections/' . $review->id, [
+            'revision' => $revision, 'content' => ['text' => 'Evaluate 2².'], 'approve' => true,
+        ])->assertOk()->assertJsonPath('status', 'approved')->json('id');
+        $this->assertSame('draft', $draft->fresh()->status);
+        $this->assertSame($draft->answer, $draft->fresh()->answer);
+        $this->assertSame([$replacement], array_column(app(QuestionReviewService::class)->approvedQuestions($this->lesson->grade_id, $this->lesson->subject_id), 'id'));
+        $this->postJson('/api/admin/question-answer-keys/' . $draft->id . '/approve', ['question_content_hash' => $hash])->assertConflict();
     }
 
     public function test_save_and_approve_reuses_an_unchanged_saved_draft(): void

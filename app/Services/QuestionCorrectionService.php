@@ -146,9 +146,9 @@ class QuestionCorrectionService
             $canCorrect = in_array($review->status, ['pending', 'review_again'], true);
             if ($review->status === 'approved') {
                 $canCorrect = Schema::hasTable('question_answer_keys')
-                    && !QuestionAnswerKey::where('question_id', $id)->exists();
+                    && !QuestionAnswerKey::where('question_id', $id)->whereNotNull('approved_at')->exists();
             }
-            abort_unless($review->revision === $revision && $canCorrect && isset($current[$id]), 409, 'This question changed or has answer history. Reload before flagging.');
+            abort_unless($review->revision === $revision && $canCorrect && isset($current[$id]), 409, 'This question changed or has an approved answer history. Reload before flagging.');
             $question = $current[$id];
             $sources = LessonQuestionSource::whereIn('id', array_column($question['origins'], 'source_id'))->orderBy('id')->lockForUpdate()->get();
             $fresh = app(QuestionReviewService::class)->currentQuestions($sources->pluck('id')->all());

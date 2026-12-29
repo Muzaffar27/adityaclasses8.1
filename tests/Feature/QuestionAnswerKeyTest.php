@@ -258,6 +258,87 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson($url.'/'.$pool.'/start')->assertForbidden();
     }
 
+    public function test_official_paper_uses_verified_practice_to_fill_starter_shortages_and_marks_from_saved_keys(): void
+    {
+        foreach (['2026_12_16_000001_create_topic_practice.php', '2026_11_12_000004_create_test_paper_responses.php',
+            '2026_12_12_000001_add_marking_results_to_test_paper_attempts.php'] as $file) (require database_path('migrations/'.$file))->up();
+        $topics = ['18. Coordinates Geometry', 'Percentage', 'Rates'];
+        foreach ($topics as $topic) {
+            Lesson::create(['grade_id' => $this->input['grade_id'], 'subject_id' => $this->input['subject_id'],
+                'topic' => $topic, 'title' => $topic, 'is_active' => true]);
+        }
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $readiness = app(TestPaperReadinessService::class);
+        $counts = $readiness->approvedCountsByTopic($this->input['grade_id'], $this->input['subject_id'], []);
+        foreach ($topics as $topic) $this->assertSame(30, $counts[$topic]);
+        $preview = $readiness->preview($this->input['grade_id'], $this->input['subject_id'], ['A', $topics[0], $topics[1]]);
+        $this->assertTrue($preview['ready']);
+        $this->assertSame(10, $preview['practice_count']);
+        $this->assertArrayNotHasKey('practice_snapshots', $preview);
+        $lesson = Lesson::where('topic', $topics[2])->sole();
+        $path = 'lesson-pdfs/unanswered-rates.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.4 unanswered rates');
+        $lesson->update(['question_pdf_path' => $path]);
+        $source = LessonQuestionSource::where('lesson_id', $lesson->id)->sole();
+        $sourceId = hash('sha256', 'unanswered-rates');
+        $content = ['text' => 'An approved question awaiting its answer key.'];
+        $bank = json_decode(Storage::disk('local')->get('structured/bank.json'), true);
+        $sha = hash('sha256', '%PDF-1.4 unanswered rates');
+        $bank['questions'][$sourceId] = $content + ['id' => $sourceId, 'active' => true, 'grade_id' => $lesson->grade_id,
+            'subject_id' => $lesson->subject_id, 'origins' => [['source_key' => $lesson->grade_id.':'.$lesson->subject_id.':'.$lesson->id.':question',
+                'source_sha256' => $sha, 'page' => 1, 'label' => '1']]];
+        Storage::disk('local')->put('structured/bank.json', json_encode($bank));
+        $source->update(['status' => 'processed', 'source_sha256' => $sha, 'question_ids' => [$sourceId]]);
+        QuestionReview::create(['id' => $sourceId, 'grade_id' => $lesson->grade_id, 'subject_id' => $lesson->subject_id,
+            'status' => 'approved', 'content' => $content, 'origins' => []]);
+        $id = $this->postJson('/api/admin/test-papers', array_replace($this->input, ['topics' => $topics]))
+            ->assertOk()->assertJsonPath('marking_ready', true)->json('id');
+        $paper = TestPaper::findOrFail($id);
+        $this->assertCount(15, $paper->questions);
+        $this->assertSame(15, $paper->questions->pluck('source_question_id')->unique()->count());
+        $this->assertTrue($paper->questions->every(fn ($q) => $q->provenance['kind'] === 'published_practice'));
+        $this->assertSame('15.00', $paper->attempt->total_marks);
+        $next = $readiness->preview($this->input['grade_id'], $this->input['subject_id'], $topics, $paper->questions->pluck('source_question_id')->all());
+        $this->assertTrue($next['ready']);
+        $this->assertEmpty(array_intersect(array_column($next['questions'], 'id'), $paper->questions->pluck('source_question_id')->all()));
+        Sanctum::actingAs($this->student);
+        $url = '/api/test-papers/'.$id;
+        $this->postJson($url.'/start')->assertOk()->assertJsonCount(15, 'questions')->assertJsonMissingPath('questions.0.marking_snapshot');
+        $answers = $paper->questions->map(fn ($q) => ['number' => $q->position, 'answer' => $q->marking_snapshot['answer']['final_answer'], 'working' => ''])->all();
+        $this->putJson($url.'/answers', ['revision' => 0, 'answers' => $answers])->assertOk();
+        $this->postJson($url.'/submit', ['revision' => 1])->assertOk()->assertJsonPath('status', 'marked');
+        $this->assertSame('15.00', $paper->fresh()->attempt->score);
+    }
+
+    public function test_completed_topics_trigger_one_automatic_paper_using_published_practice(): void
+    {
+        foreach (['2026_12_16_000001_create_topic_practice.php', '2026_11_12_000003_create_automatic_assessment_tracking.php',
+            '2026_10_02_000001_add_student_learning_days.php'] as $file) (require database_path('migrations/'.$file))->up();
+        $topics = ['18. Coordinates Geometry', 'Percentage', 'Rates'];
+        $lessons = [];
+        foreach ($topics as $topic) {
+            $lessons[] = Lesson::create(['grade_id' => $this->input['grade_id'], 'subject_id' => $this->input['subject_id'],
+                'topic' => $topic, 'title' => $topic, 'vimeo_url' => 'https://player.vimeo.com/video/123', 'is_active' => true]);
+        }
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $service = app(\App\Services\AutomaticAssessmentService::class);
+        $enrolment = $service->enrol($this->tutor, $this->student, $this->input['grade_id'], $this->input['subject_id']);
+        Sanctum::actingAs($this->student);
+        foreach ($lessons as $index => $lesson) {
+            $this->travel(2)->seconds();
+            $this->putJson('/api/lesson-progress/'.$lesson->id.'/completion', ['video_url' => $lesson->vimeo_url])->assertOk();
+            $result = $service->reconcile($enrolment->id);
+            $this->assertSame($index === 2 ? 'issued' : 'waiting_topics', $result['status']);
+        }
+        $paper = TestPaper::sole();
+        $this->assertSame($topics, $paper->batch->topics);
+        $this->assertCount(15, $paper->questions);
+        $this->assertTrue($paper->marking_ready);
+        $this->assertTrue($paper->questions->every(fn ($q) => $q->provenance['kind'] === 'published_practice'));
+        $service->reconcile($enrolment->id);
+        $this->assertDatabaseCount('test_papers', 1);
+    }
+
     public function test_topic_one_publication_and_student_biology_practice(): void
     {
         (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
