@@ -1,103 +1,103 @@
 {
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_AMS-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_AMS-Regular.woff2": {
     "file": "assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_AMS-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_AMS-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Caligraphic-Bold.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Caligraphic-Bold.woff2": {
     "file": "assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Caligraphic-Bold.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Caligraphic-Bold.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Caligraphic-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Caligraphic-Regular.woff2": {
     "file": "assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Caligraphic-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Caligraphic-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Fraktur-Bold.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Fraktur-Bold.woff2": {
     "file": "assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Fraktur-Bold.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Fraktur-Bold.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Fraktur-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Fraktur-Regular.woff2": {
     "file": "assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Fraktur-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Fraktur-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-Bold.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Main-Bold.woff2": {
     "file": "assets/KaTeX_Main-Bold-Cx986IdX.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-Bold.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Main-Bold.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-BoldItalic.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Main-BoldItalic.woff2": {
     "file": "assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-BoldItalic.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Main-BoldItalic.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-Italic.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Main-Italic.woff2": {
     "file": "assets/KaTeX_Main-Italic-NWA7e6Wa.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-Italic.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Main-Italic.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Main-Regular.woff2": {
     "file": "assets/KaTeX_Main-Regular-B22Nviop.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Main-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Main-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Math-BoldItalic.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Math-BoldItalic.woff2": {
     "file": "assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Math-BoldItalic.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Math-BoldItalic.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Math-Italic.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Math-Italic.woff2": {
     "file": "assets/KaTeX_Math-Italic-t53AETM-.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Math-Italic.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Math-Italic.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_SansSerif-Bold.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_SansSerif-Bold.woff2": {
     "file": "assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_SansSerif-Bold.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_SansSerif-Bold.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_SansSerif-Italic.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_SansSerif-Italic.woff2": {
     "file": "assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_SansSerif-Italic.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_SansSerif-Italic.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_SansSerif-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_SansSerif-Regular.woff2": {
     "file": "assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_SansSerif-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_SansSerif-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Script-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Script-Regular.woff2": {
     "file": "assets/KaTeX_Script-Regular-D3wIWfF6.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Script-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Script-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size1-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Size1-Regular.woff2": {
     "file": "assets/KaTeX_Size1-Regular-mCD8mA8B.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size1-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Size1-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size2-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Size2-Regular.woff2": {
     "file": "assets/KaTeX_Size2-Regular-Dy4dx90m.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size2-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Size2-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size3-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Size3-Regular.woff2": {
     "file": "assets/KaTeX_Size3-Regular-gV2CO0n9.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size3-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Size3-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size4-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Size4-Regular.woff2": {
     "file": "assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Size4-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Size4-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Typewriter-Regular.woff2": {
+  "../../../node_modules/mathlive/fonts/KaTeX_Typewriter-Regular.woff2": {
     "file": "assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/mathlive/fonts/KaTeX_Typewriter-Regular.woff2"
+    "src": "../../../node_modules/mathlive/fonts/KaTeX_Typewriter-Regular.woff2"
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/pdfjs-dist/build/pdf.mjs": {
+  "../../../node_modules/pdfjs-dist/build/pdf.mjs": {
     "file": "assets/pdf-CHhNo-mi.js",
     "name": "pdf",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/pdfjs-dist/build/pdf.mjs",
+    "src": "../../../node_modules/pdfjs-dist/build/pdf.mjs",
     "isDynamicEntry": true
   },
-  "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/pdfjs-dist/build/pdf.worker.min.mjs": {
+  "../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs": {
     "file": "assets/pdf.worker.min-Cpi8b8z3.mjs",
-    "src": "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
+    "src": "../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs"
   },
-  "_ChevronLeftIcon-XDwKC_3-.js": {
-    "file": "assets/ChevronLeftIcon-XDwKC_3-.js",
+  "_ChevronLeftIcon-lsL6Cna9.js": {
+    "file": "assets/ChevronLeftIcon-lsL6Cna9.js",
     "name": "ChevronLeftIcon",
     "imports": [
       "resources/js/app.js"
     ]
   },
-  "_ClipboardDocumentListIcon-D3Z7Cqpy.js": {
-    "file": "assets/ClipboardDocumentListIcon-D3Z7Cqpy.js",
+  "_ClipboardDocumentListIcon-BrwSWiYA.js": {
+    "file": "assets/ClipboardDocumentListIcon-BrwSWiYA.js",
     "name": "ClipboardDocumentListIcon",
     "imports": [
       "resources/js/app.js"
@@ -107,12 +107,12 @@
     "file": "assets/DashboardPerformance-D0eqLcPP.css",
     "src": "_DashboardPerformance-!~{00n}~.js"
   },
-  "_DashboardPerformance-BCxOQTEn.js": {
-    "file": "assets/DashboardPerformance-BCxOQTEn.js",
+  "_DashboardPerformance-DxA_OI0Q.js": {
+    "file": "assets/DashboardPerformance-DxA_OI0Q.js",
     "name": "DashboardPerformance",
     "imports": [
       "resources/js/app.js",
-      "_ChevronLeftIcon-XDwKC_3-.js"
+      "_ChevronLeftIcon-lsL6Cna9.js"
     ],
     "dynamicImports": [
       "resources/js/components/DashboardPerformanceChart.vue"
@@ -125,8 +125,8 @@
     "file": "assets/MathExpressionEditor-JqREho5O.css",
     "src": "_MathExpressionEditor-!~{00D}~.js"
   },
-  "_MathExpressionEditor-BUdciZB9.js": {
-    "file": "assets/MathExpressionEditor-BUdciZB9.js",
+  "_MathExpressionEditor-BhoPy4I0.js": {
+    "file": "assets/MathExpressionEditor-BhoPy4I0.js",
     "name": "MathExpressionEditor",
     "imports": [
       "resources/js/app.js"
@@ -139,13 +139,13 @@
     "file": "assets/MathsAnswerEditor-Cv3yJ5jT.css",
     "src": "_MathsAnswerEditor-!~{00g}~.js"
   },
-  "_MathsAnswerEditor-CIfZOsvt.js": {
-    "file": "assets/MathsAnswerEditor-CIfZOsvt.js",
+  "_MathsAnswerEditor-DPL3LVEZ.js": {
+    "file": "assets/MathsAnswerEditor-DPL3LVEZ.js",
     "name": "MathsAnswerEditor",
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_ChevronLeftIcon-XDwKC_3-.js"
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_ChevronLeftIcon-lsL6Cna9.js"
     ],
     "css": [
       "assets/MathsAnswerEditor-Cv3yJ5jT.css"
@@ -177,14 +177,14 @@
     "file": "assets/QuestionReviewPanel-BudA7rpW.css",
     "src": "_QuestionReviewPanel-!~{00p}~.js"
   },
-  "_QuestionReviewPanel-Cdst55HJ.js": {
-    "file": "assets/QuestionReviewPanel-Cdst55HJ.js",
+  "_QuestionReviewPanel-CvjuBLye.js": {
+    "file": "assets/QuestionReviewPanel-CvjuBLye.js",
     "name": "QuestionReviewPanel",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_questionReviewSaves-BSWb1Uv8.js",
-      "_StructuredQuestion-DxXThYXL.js"
+      "_questionReviewSaves-BVqFiR6U.js",
+      "_StructuredQuestion-DZ3nyI1H.js"
     ],
     "dynamicImports": [
       "resources/js/components/tutor/PracticeReview.vue",
@@ -203,8 +203,8 @@
     "file": "assets/StructuredQuestion-B8BkWgt4.css",
     "src": "_StructuredQuestion-!~{00h}~.js"
   },
-  "_StructuredQuestion-DxXThYXL.js": {
-    "file": "assets/StructuredQuestion-DxXThYXL.js",
+  "_StructuredQuestion-DZ3nyI1H.js": {
+    "file": "assets/StructuredQuestion-DZ3nyI1H.js",
     "name": "StructuredQuestion",
     "imports": [
       "resources/js/app.js"
@@ -217,12 +217,12 @@
     "file": "assets/StudentHelp-CujpJl78.css",
     "src": "_StudentHelp-!~{00i}~.js"
   },
-  "_StudentHelp-BRWX4-LO.js": {
-    "file": "assets/StudentHelp-BRWX4-LO.js",
+  "_StudentHelp-B5IPUbls.js": {
+    "file": "assets/StudentHelp-B5IPUbls.js",
     "name": "StudentHelp",
     "imports": [
       "resources/js/app.js",
-      "_classroomRealtime-B2F6ihIs.js"
+      "_classroomRealtime-DPkBthcn.js"
     ],
     "dynamicImports": [
       "resources/js/components/common/ExplanationRoom.vue"
@@ -235,20 +235,20 @@
     "file": "assets/TutorSpace-BmwlU35L.css",
     "src": "_TutorSpace-!~{00c}~.js"
   },
-  "_TutorSpace-KF_4Dr5m.js": {
-    "file": "assets/TutorSpace-KF_4Dr5m.js",
+  "_TutorSpace-D11Y-RZQ.js": {
+    "file": "assets/TutorSpace-D11Y-RZQ.js",
     "name": "TutorSpace",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_questionReviewSaves-BSWb1Uv8.js",
+      "_questionReviewSaves-BVqFiR6U.js",
       "resources/js/components/PackageBuilder.vue",
       "_packagePricing-CK1aSmC_.js",
       "resources/js/components/StudentManagement.vue",
-      "_ClipboardDocumentListIcon-D3Z7Cqpy.js"
+      "_ClipboardDocumentListIcon-BrwSWiYA.js"
     ],
     "dynamicImports": [
-      "_QuestionReviewPanel-Cdst55HJ.js",
+      "_QuestionReviewPanel-CvjuBLye.js",
       "resources/js/components/tutor/GenerationPanel.vue",
       "resources/js/components/tutor/TestPaperManagement.vue",
       "resources/js/components/tutor/LiveClass.vue",
@@ -259,8 +259,8 @@
       "assets/TutorSpace-BmwlU35L.css"
     ]
   },
-  "_classroomRealtime-B2F6ihIs.js": {
-    "file": "assets/classroomRealtime-B2F6ihIs.js",
+  "_classroomRealtime-DPkBthcn.js": {
+    "file": "assets/classroomRealtime-DPkBthcn.js",
     "name": "classroomRealtime",
     "imports": [
       "resources/js/app.js"
@@ -270,21 +270,21 @@
     "file": "assets/packagePricing-CK1aSmC_.js",
     "name": "packagePricing"
   },
-  "_questionReviewSaves-BSWb1Uv8.js": {
-    "file": "assets/questionReviewSaves-BSWb1Uv8.js",
+  "_questionReviewSaves-BVqFiR6U.js": {
+    "file": "assets/questionReviewSaves-BVqFiR6U.js",
     "name": "questionReviewSaves",
     "imports": [
       "resources/js/app.js"
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-BbxRUs6L.js",
+    "file": "assets/app-BfJo-62y.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "isDynamicEntry": true,
     "dynamicImports": [
-      "../../Users/muzaf/OneDrive/Desktop/_adityaclasses.mu/adityaclasses/node_modules/pdfjs-dist/build/pdf.mjs",
+      "../../../node_modules/pdfjs-dist/build/pdf.mjs",
       "resources/js/components/TestPapersPage.vue",
       "resources/js/components/TopicPracticePage.vue",
       "resources/js/components/TestPaperDemo.vue",
@@ -295,7 +295,7 @@
       "resources/js/components/Profile.vue",
       "resources/js/components/PackagePage.vue",
       "resources/js/components/PackageBuilder.vue",
-      "_TutorSpace-KF_4Dr5m.js",
+      "_TutorSpace-D11Y-RZQ.js",
       "resources/js/components/tutor/RegistrationPage.vue",
       "resources/js/components/tutor/QuestionReviewPage.vue",
       "resources/js/components/StudentAccessPage.vue"
@@ -308,21 +308,21 @@
     ]
   },
   "resources/js/components/Dashboard.vue": {
-    "file": "assets/Dashboard-QazC53Dy.js",
+    "file": "assets/Dashboard-0o3BLKLJ.js",
     "name": "Dashboard",
     "src": "resources/js/components/Dashboard.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_DashboardPerformance-BCxOQTEn.js",
-      "_ChevronLeftIcon-XDwKC_3-.js"
+      "_DashboardPerformance-DxA_OI0Q.js",
+      "_ChevronLeftIcon-lsL6Cna9.js"
     ],
     "css": [
       "assets/Dashboard-BHLzuKlJ.css"
     ]
   },
   "resources/js/components/DashboardPerformanceChart.vue": {
-    "file": "assets/DashboardPerformanceChart-D-C6Y7n1.js",
+    "file": "assets/DashboardPerformanceChart-4owEp84M.js",
     "name": "DashboardPerformanceChart",
     "src": "resources/js/components/DashboardPerformanceChart.vue",
     "isDynamicEntry": true,
@@ -331,7 +331,7 @@
     ]
   },
   "resources/js/components/MyCourse.vue": {
-    "file": "assets/MyCourse-BDXVQ2Vk.js",
+    "file": "assets/MyCourse-Dknq9Qww.js",
     "name": "MyCourse",
     "src": "resources/js/components/MyCourse.vue",
     "isDynamicEntry": true,
@@ -343,7 +343,7 @@
     ]
   },
   "resources/js/components/PackageBuilder.vue": {
-    "file": "assets/PackageBuilder-CymxiHdM.js",
+    "file": "assets/PackageBuilder-CywyuJiD.js",
     "name": "PackageBuilder",
     "src": "resources/js/components/PackageBuilder.vue",
     "isDynamicEntry": true,
@@ -356,7 +356,7 @@
     ]
   },
   "resources/js/components/PackagePage.vue": {
-    "file": "assets/PackagePage-7cAzViXf.js",
+    "file": "assets/PackagePage-CKOUkI53.js",
     "name": "PackagePage",
     "src": "resources/js/components/PackagePage.vue",
     "isDynamicEntry": true,
@@ -369,7 +369,7 @@
     ]
   },
   "resources/js/components/Profile.vue": {
-    "file": "assets/Profile-ZdA3QWwM.js",
+    "file": "assets/Profile-B-Bs3AUZ.js",
     "name": "Profile",
     "src": "resources/js/components/Profile.vue",
     "isDynamicEntry": true,
@@ -381,7 +381,7 @@
     ]
   },
   "resources/js/components/StudentAccessPage.vue": {
-    "file": "assets/StudentAccessPage-DQq4Vw2T.js",
+    "file": "assets/StudentAccessPage-B6Wnc9WN.js",
     "name": "StudentAccessPage",
     "src": "resources/js/components/StudentAccessPage.vue",
     "isDynamicEntry": true,
@@ -393,7 +393,7 @@
     ]
   },
   "resources/js/components/StudentManagement.vue": {
-    "file": "assets/StudentManagement-DDSeR8uF.js",
+    "file": "assets/StudentManagement-Cn1bhobB.js",
     "name": "StudentManagement",
     "src": "resources/js/components/StudentManagement.vue",
     "isDynamicEntry": true,
@@ -405,73 +405,73 @@
     ]
   },
   "resources/js/components/TestPaperDemo.vue": {
-    "file": "assets/TestPaperDemo-INSiyjgC.js",
+    "file": "assets/TestPaperDemo-CXMeT4bO.js",
     "name": "TestPaperDemo",
     "src": "resources/js/components/TestPaperDemo.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_MathsAnswerEditor-CIfZOsvt.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_ChevronLeftIcon-XDwKC_3-.js"
+      "_MathsAnswerEditor-DPL3LVEZ.js",
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_ChevronLeftIcon-lsL6Cna9.js"
     ],
     "css": [
       "assets/TestPaperDemo-BVYyeCJp.css"
     ]
   },
   "resources/js/components/TestPapersPage.vue": {
-    "file": "assets/TestPapersPage-DFjdedgu.js",
+    "file": "assets/TestPapersPage-CA3RM0_B.js",
     "name": "TestPapersPage",
     "src": "resources/js/components/TestPapersPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_MathsAnswerEditor-CIfZOsvt.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_StudentHelp-BRWX4-LO.js",
-      "_ClipboardDocumentListIcon-D3Z7Cqpy.js",
-      "_ChevronLeftIcon-XDwKC_3-.js",
-      "_classroomRealtime-B2F6ihIs.js"
+      "_MathsAnswerEditor-DPL3LVEZ.js",
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_StudentHelp-B5IPUbls.js",
+      "_ClipboardDocumentListIcon-BrwSWiYA.js",
+      "_ChevronLeftIcon-lsL6Cna9.js",
+      "_classroomRealtime-DPkBthcn.js"
     ],
     "css": [
       "assets/TestPapersPage-GHMWBmBG.css"
     ]
   },
   "resources/js/components/TopicPracticePage.vue": {
-    "file": "assets/TopicPracticePage-2wb5APFJ.js",
+    "file": "assets/TopicPracticePage-BWPukp6q.js",
     "name": "TopicPracticePage",
     "src": "resources/js/components/TopicPracticePage.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StudentHelp-BRWX4-LO.js",
-      "_MathsAnswerEditor-CIfZOsvt.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_classroomRealtime-B2F6ihIs.js",
-      "_ChevronLeftIcon-XDwKC_3-.js"
+      "_StudentHelp-B5IPUbls.js",
+      "_MathsAnswerEditor-DPL3LVEZ.js",
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_classroomRealtime-DPkBthcn.js",
+      "_ChevronLeftIcon-lsL6Cna9.js"
     ],
     "css": [
       "assets/TopicPracticePage-PLk6yD2g.css"
     ]
   },
   "resources/js/components/common/ExplanationRoom.vue": {
-    "file": "assets/ExplanationRoom-BX0qkD8S.js",
+    "file": "assets/ExplanationRoom-_bUXcQvd.js",
     "name": "ExplanationRoom",
     "src": "resources/js/components/common/ExplanationRoom.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_MathsAnswerEditor-CIfZOsvt.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_classroomRealtime-B2F6ihIs.js",
-      "_ChevronLeftIcon-XDwKC_3-.js"
+      "_MathsAnswerEditor-DPL3LVEZ.js",
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_classroomRealtime-DPkBthcn.js",
+      "_ChevronLeftIcon-lsL6Cna9.js"
     ],
     "css": [
       "assets/ExplanationRoom-dakEDHvk.css"
     ]
   },
   "resources/js/components/tutor/AdminAccess.vue": {
-    "file": "assets/AdminAccess-BCo4TLId.js",
+    "file": "assets/AdminAccess-CnkNDae_.js",
     "name": "AdminAccess",
     "src": "resources/js/components/tutor/AdminAccess.vue",
     "isDynamicEntry": true,
@@ -483,29 +483,29 @@
     ]
   },
   "resources/js/components/tutor/GenerationPanel.vue": {
-    "file": "assets/GenerationPanel-EVhxsr2V.js",
+    "file": "assets/GenerationPanel-DsIQ4_gP.js",
     "name": "GenerationPanel",
     "src": "resources/js/components/tutor/GenerationPanel.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DxXThYXL.js"
+      "_StructuredQuestion-DZ3nyI1H.js"
     ],
     "css": [
       "assets/GenerationPanel-VpaAGfp1.css"
     ]
   },
   "resources/js/components/tutor/LessonQuestionEditor.vue": {
-    "file": "assets/LessonQuestionEditor-B_s6gghH.js",
+    "file": "assets/LessonQuestionEditor-sWoxb5ZG.js",
     "name": "LessonQuestionEditor",
     "src": "resources/js/components/tutor/LessonQuestionEditor.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_MathExpressionEditor-BUdciZB9.js",
-      "_QuestionReviewPanel-Cdst55HJ.js",
-      "_questionReviewSaves-BSWb1Uv8.js"
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_MathExpressionEditor-BhoPy4I0.js",
+      "_QuestionReviewPanel-CvjuBLye.js",
+      "_questionReviewSaves-BVqFiR6U.js"
     ],
     "dynamicImports": [
       "resources/js/app.js",
@@ -516,19 +516,19 @@
     ]
   },
   "resources/js/components/tutor/LiveClass.vue": {
-    "file": "assets/LiveClass-BAsodEGj.js",
+    "file": "assets/LiveClass-XrFVtT6Q.js",
     "name": "LiveClass",
     "src": "resources/js/components/tutor/LiveClass.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_classroomRealtime-B2F6ihIs.js",
-      "_TutorSpace-KF_4Dr5m.js",
-      "_questionReviewSaves-BSWb1Uv8.js",
+      "_classroomRealtime-DPkBthcn.js",
+      "_TutorSpace-D11Y-RZQ.js",
+      "_questionReviewSaves-BVqFiR6U.js",
       "resources/js/components/PackageBuilder.vue",
       "_packagePricing-CK1aSmC_.js",
       "resources/js/components/StudentManagement.vue",
-      "_ClipboardDocumentListIcon-D3Z7Cqpy.js"
+      "_ClipboardDocumentListIcon-BrwSWiYA.js"
     ],
     "dynamicImports": [
       "resources/js/components/common/ExplanationRoom.vue"
@@ -538,15 +538,15 @@
     ]
   },
   "resources/js/components/tutor/PdfQuestionReview.vue": {
-    "file": "assets/PdfQuestionReview-Denu90Ez.js",
+    "file": "assets/PdfQuestionReview-C2noDhp3.js",
     "name": "PdfQuestionReview",
     "src": "resources/js/components/tutor/PdfQuestionReview.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_questionReviewSaves-BSWb1Uv8.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_QuestionReviewPanel-Cdst55HJ.js"
+      "_questionReviewSaves-BVqFiR6U.js",
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_QuestionReviewPanel-CvjuBLye.js"
     ],
     "dynamicImports": [
       "resources/js/components/tutor/QuestionDiagrams.vue",
@@ -557,44 +557,44 @@
     ]
   },
   "resources/js/components/tutor/PracticeReview.vue": {
-    "file": "assets/PracticeReview-Dim8WAOp.js",
+    "file": "assets/PracticeReview-Ba0JgW_v.js",
     "name": "PracticeReview",
     "src": "resources/js/components/tutor/PracticeReview.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DxXThYXL.js"
+      "_StructuredQuestion-DZ3nyI1H.js"
     ],
     "css": [
       "assets/PracticeReview-hvkmR0ka.css"
     ]
   },
   "resources/js/components/tutor/QuestionAnswerKeyEditor.vue": {
-    "file": "assets/QuestionAnswerKeyEditor-CQUlhrY0.js",
+    "file": "assets/QuestionAnswerKeyEditor-D0Kb8S4U.js",
     "name": "QuestionAnswerKeyEditor",
     "src": "resources/js/components/tutor/QuestionAnswerKeyEditor.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_QuestionReviewPanel-Cdst55HJ.js",
-      "_questionReviewSaves-BSWb1Uv8.js"
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_QuestionReviewPanel-CvjuBLye.js",
+      "_questionReviewSaves-BVqFiR6U.js"
     ],
     "css": [
       "assets/QuestionAnswerKeyEditor-e-ffTGLO.css"
     ]
   },
   "resources/js/components/tutor/QuestionCorrectionPanel.vue": {
-    "file": "assets/QuestionCorrectionPanel-Czcu44lA.js",
+    "file": "assets/QuestionCorrectionPanel-BJYJaU9G.js",
     "name": "QuestionCorrectionPanel",
     "src": "resources/js/components/tutor/QuestionCorrectionPanel.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_StructuredQuestion-DxXThYXL.js",
-      "_QuestionReviewPanel-Cdst55HJ.js",
-      "_MathExpressionEditor-BUdciZB9.js",
-      "_questionReviewSaves-BSWb1Uv8.js"
+      "_StructuredQuestion-DZ3nyI1H.js",
+      "_QuestionReviewPanel-CvjuBLye.js",
+      "_MathExpressionEditor-BhoPy4I0.js",
+      "_questionReviewSaves-BVqFiR6U.js"
     ],
     "dynamicImports": [
       "resources/js/app.js",
@@ -605,7 +605,7 @@
     ]
   },
   "resources/js/components/tutor/QuestionDiagrams.vue": {
-    "file": "assets/QuestionDiagrams-aAz_Qsl3.js",
+    "file": "assets/QuestionDiagrams-CccukXu-.js",
     "name": "QuestionDiagrams",
     "src": "resources/js/components/tutor/QuestionDiagrams.vue",
     "isDynamicEntry": true,
@@ -617,19 +617,19 @@
     ]
   },
   "resources/js/components/tutor/QuestionReviewPage.vue": {
-    "file": "assets/QuestionReviewPage-srzl4Qrg.js",
+    "file": "assets/QuestionReviewPage-Bd_VVO2v.js",
     "name": "QuestionReviewPage",
     "src": "resources/js/components/tutor/QuestionReviewPage.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_QuestionReviewPanel-Cdst55HJ.js",
-      "_questionReviewSaves-BSWb1Uv8.js",
-      "_StructuredQuestion-DxXThYXL.js"
+      "_QuestionReviewPanel-CvjuBLye.js",
+      "_questionReviewSaves-BVqFiR6U.js",
+      "_StructuredQuestion-DZ3nyI1H.js"
     ]
   },
   "resources/js/components/tutor/RegistrationPage.vue": {
-    "file": "assets/RegistrationPage-Dd3J6fVY.js",
+    "file": "assets/RegistrationPage-IO_QRw2Y.js",
     "name": "RegistrationPage",
     "src": "resources/js/components/tutor/RegistrationPage.vue",
     "isDynamicEntry": true,
@@ -639,7 +639,7 @@
     ]
   },
   "resources/js/components/tutor/RegistrationPanel.vue": {
-    "file": "assets/RegistrationPanel-Bf_3ktNa.js",
+    "file": "assets/RegistrationPanel-D2VY6Wv_.js",
     "name": "RegistrationPanel",
     "src": "resources/js/components/tutor/RegistrationPanel.vue",
     "isDynamicEntry": true,
@@ -651,18 +651,18 @@
     ]
   },
   "resources/js/components/tutor/TestPaperManagement.vue": {
-    "file": "assets/TestPaperManagement-DJ37Ccay.js",
+    "file": "assets/TestPaperManagement-8Rt4JupJ.js",
     "name": "TestPaperManagement",
     "src": "resources/js/components/tutor/TestPaperManagement.vue",
     "isDynamicEntry": true,
     "imports": [
       "resources/js/app.js",
-      "_DashboardPerformance-BCxOQTEn.js",
-      "_ClipboardDocumentListIcon-D3Z7Cqpy.js",
-      "_ChevronLeftIcon-XDwKC_3-.js"
+      "_DashboardPerformance-DxA_OI0Q.js",
+      "_ClipboardDocumentListIcon-BrwSWiYA.js",
+      "_ChevronLeftIcon-lsL6Cna9.js"
     ],
     "css": [
-      "assets/TestPaperManagement-6QN0tsRY.css"
+      "assets/TestPaperManagement-fFp-G_fG.css"
     ]
   }
 }
