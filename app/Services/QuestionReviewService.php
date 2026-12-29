@@ -6,6 +6,7 @@ use App\Models\Lesson;
 use App\Models\LessonQuestionSource;
 use App\Models\QuestionReview;
 use App\Models\QuestionCorrection;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -85,13 +86,14 @@ class QuestionReviewService
         return $valid;
     }
 
-    public function currentExtractionIssues(?array $validatedSources = null, ?array $sourceIds = null): array
+    public function currentExtractionIssues(?array $validatedSources = null, ?array $sourceIds = null, bool $includeResolved = false): array
     {
         $path = Storage::disk('local')->path('structured/bank.json');
         if (!is_file($path)) return [];
         $bank = json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
         $issues = [];
-        foreach ($validatedSources ?? $this->currentSources($sourceIds) as $key => $entry) {
+        $sourceEntries = $validatedSources ?? $this->currentSources($sourceIds);
+        foreach ($sourceEntries as $key => $entry) {
             $source = $entry['source']; $lesson = $entry['lesson'];
             $record = $bank['sources'][$key] ?? null;
             if (!$record || !in_array($record['status'] ?? '', ['processed', 'processed_with_issues'], true)
@@ -113,7 +115,84 @@ class QuestionReviewService
                 }
             }
         }
-        return $issues;
+        if ($includeResolved) return $issues;
+        $resolved = $this->activeExtractionResolutions(array_column($sourceEntries, 'source'))->keyBy('issue_id');
+        return array_values(array_filter($issues, fn ($issue) => $resolved->get($issue['id'])?->issue_hash !== $this->extractionIssueHash($issue)));
+    }
+
+    private function extractionIssueHash(array $issue): string
+    {
+        return hash('sha256', json_encode($issue, JSON_THROW_ON_ERROR));
+    }
+
+    private function activeExtractionResolutions(array $sources): \Illuminate\Support\Collection
+    {
+        if (!$sources || !Schema::hasTable('question_extraction_resolutions')) return collect();
+        $sources = collect($sources)->keyBy('id');
+        $resolutions = DB::table('question_extraction_resolutions')->whereIn('source_id', $sources->keys())
+            ->orderByDesc('id')->get()->unique('issue_id')->filter(function ($resolution) use ($sources) {
+                $source = $sources->get($resolution->source_id);
+                return $source && (int) $source->revision === (int) $resolution->source_revision
+                    && $source->source_sha256 === $resolution->source_sha256;
+            });
+        $approved = QuestionReview::whereIn('id', $resolutions->pluck('question_id')->filter()->unique())
+            ->where('status', 'approved')->pluck('id')->flip();
+        return $resolutions->filter(fn ($resolution) => $resolution->question_id === null || $approved->has($resolution->question_id));
+    }
+
+    public function unresolvedExtractionCounts(array $sources): array
+    {
+        $resolved = $this->activeExtractionResolutions($sources);
+        if ($resolved->isNotEmpty()) {
+            $raw = collect($this->currentExtractionIssues($this->currentSources($resolved->pluck('source_id')->unique()->all(), false), includeResolved: true))->keyBy('id');
+            $resolved = $resolved->filter(fn ($row) => $raw->has($row->issue_id)
+                && $row->issue_hash === $this->extractionIssueHash($raw->get($row->issue_id)));
+        }
+        $resolved = $resolved->groupBy('source_id');
+        $counts = [];
+        foreach ($sources as $source) {
+            $rows = $resolved->get($source->id, collect());
+            $counts[$source->id] = [
+                'rejected_count' => max(0, $source->rejected_count - $rows->where('kind', 'rejected')->count()),
+                'skipped_count' => max(0, $source->skipped_count - $rows->where('kind', 'skipped')->count()),
+            ];
+        }
+        return $counts;
+    }
+
+    public function resolveExtractionIssue(string $id, int $revision, User $actor, string $reason, ?string $recoveredQuestionId = null): void
+    {
+        abort_unless(in_array($actor->role, ['tutor', 'admin'], true), 403);
+        abort_unless(Schema::hasTable('question_extraction_resolutions'), 503, 'Extraction resolution setup is pending.');
+        abort_if(trim($reason) === '' || mb_strlen($reason) > 1000, 422, 'Enter the verified reason for resolving this report.');
+        $issue = collect($this->currentExtractionIssues(includeResolved: true))->firstWhere('id', $id);
+        abort_unless($issue, 409, 'This extraction issue changed. Refresh the queue.');
+        DB::transaction(function () use ($id, $revision, $actor, $reason, $recoveredQuestionId, $issue) {
+            $origin = $issue['origins'][0];
+            $source = LessonQuestionSource::whereKey($origin['source_id'])->lockForUpdate()->firstOrFail();
+            $fresh = collect($this->currentExtractionIssues(sourceIds: [$source->id], includeResolved: true))->firstWhere('id', $id);
+            abort_unless($source->revision === $revision && $fresh && $this->extractionIssueHash($fresh) === $this->extractionIssueHash($issue),
+                409, 'This PDF or report changed. Refresh the queue.');
+            if ($recoveredQuestionId !== null) {
+                $question = QuestionReview::whereKey($recoveredQuestionId)->lockForUpdate()->firstOrFail();
+                $current = $this->currentQuestions([$source->id], questionIds: [$recoveredQuestionId]);
+                abort_unless($question->status === 'approved' && collect($current[$recoveredQuestionId]['origins'] ?? [])->contains(
+                    fn ($candidate) => $candidate['source_id'] === $source->id && $candidate['page'] === $origin['page']),
+                    409, 'The recovered question must be approved on this PDF page.');
+            }
+            $existing = $this->activeExtractionResolutions([$source])->firstWhere('issue_id', $id);
+            if ($existing && $existing->issue_hash === $this->extractionIssueHash($fresh)) {
+                abort_unless($existing->question_id === $recoveredQuestionId && $existing->reason === $reason, 409, 'This issue already has a verified resolution.');
+                return;
+            }
+            DB::table('question_extraction_resolutions')->insert([
+                'issue_id' => $id, 'source_id' => $source->id, 'source_revision' => $revision,
+                'issue_hash' => $this->extractionIssueHash($fresh),
+                'source_sha256' => $source->source_sha256, 'kind' => $issue['status'],
+                'disposition' => $recoveredQuestionId === null ? 'non_question' : 'recovered', 'question_id' => $recoveredQuestionId,
+                'reviewer_id' => $actor->id, 'reason' => $reason, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }, 3);
     }
 
     public function retryExtractionIssue(string $id, int $revision): array
@@ -354,7 +433,7 @@ class QuestionReviewService
         $snapshot = hash('sha256', json_encode([$sample, $source->id, $source->revision, $source->source_sha256,
             $questions->map(fn ($q) => [$q['id'], $q['revision'], $q['status'], $q['content']])->all()], JSON_THROW_ON_ERROR));
         return ['source' => ['id' => $source->id, 'lesson_id' => $source->lesson_id, 'lesson_title' => $entry['lesson']->title,
-            'slot' => $source->slot, 'topic' => $source->topic, 'rejected_count' => $source->rejected_count, 'skipped_count' => $source->skipped_count],
+            'slot' => $source->slot, 'topic' => $source->topic, ...$this->unresolvedExtractionCounts([$source])[$source->id]],
             'snapshot' => $snapshot, 'questions' => $questions, 'sample' => $sample];
     }
 

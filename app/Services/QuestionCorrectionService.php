@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Lesson;
 use App\Models\LessonQuestionSource;
+use App\Models\QuestionAnswerKey;
 use App\Models\QuestionCorrection;
 use App\Models\QuestionReview;
 use Illuminate\Support\Facades\DB;
@@ -142,7 +143,12 @@ class QuestionCorrectionService
         return DB::transaction(function () use ($id, $revision, $reviewer, $reason, $current) {
             $review = QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
             if ($review->status === 'needs_correction' && QuestionCorrection::find($id)) return $review;
-            abort_unless($review->revision === $revision && in_array($review->status, ['pending', 'review_again'], true) && isset($current[$id]), 409, 'This question changed. Reload before flagging.');
+            $canCorrect = in_array($review->status, ['pending', 'review_again'], true);
+            if ($review->status === 'approved') {
+                $canCorrect = Schema::hasTable('question_answer_keys')
+                    && !QuestionAnswerKey::where('question_id', $id)->exists();
+            }
+            abort_unless($review->revision === $revision && $canCorrect && isset($current[$id]), 409, 'This question changed or has answer history. Reload before flagging.');
             $question = $current[$id];
             $sources = LessonQuestionSource::whereIn('id', array_column($question['origins'], 'source_id'))->orderBy('id')->lockForUpdate()->get();
             $fresh = app(QuestionReviewService::class)->currentQuestions($sources->pluck('id')->all());

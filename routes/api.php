@@ -220,6 +220,7 @@ Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function
     Route::post('/admin/question-reviews/pdfs/{source}/approve', [\App\Http\Controllers\QuestionReviewController::class, 'approvePdf'])->whereNumber('source')->middleware('tool:questionReview');
     Route::post('/admin/question-reviews/issues/{id}/retry', [\App\Http\Controllers\QuestionReviewController::class, 'retryIssue'])->middleware('tool:questionReview');
     Route::post('/admin/question-reviews/issues/{id}/draft', [\App\Http\Controllers\QuestionReviewController::class, 'draftIssue'])->middleware('tool:questionReview');
+    Route::post('/admin/question-reviews/issues/{id}/resolve', [\App\Http\Controllers\QuestionReviewController::class, 'resolveIssue'])->middleware('tool:questionReview');
     Route::get('/admin/question-reviews/{id}/diagrams/{index}', [\App\Http\Controllers\QuestionReviewController::class, 'diagram'])->middleware('tool:questionReview,answerReview');
     Route::put('/admin/question-reviews/{id}', [\App\Http\Controllers\QuestionReviewController::class, 'decide'])->middleware('tool:questionReview');
     Route::delete('/admin/lessons/{lesson}/pdf/{type}', [LessonController::class, 'removePdf'])->middleware('tool:lessons');
