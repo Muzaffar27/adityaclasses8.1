@@ -12,6 +12,11 @@ class BoundedPolynomial
 
     public static function normalize(string $text): string
     {
+        $text = preg_replace_callback('/[\x{1D434}-\x{1D44D}\x{1D44E}-\x{1D467}\x{210E}]/u', function ($match) {
+            $codepoint = mb_ord($match[0]);
+            if ($codepoint === 0x210E) return 'h';
+            return $codepoint < 0x1D44E ? chr(65 + $codepoint - 0x1D434) : chr(97 + $codepoint - 0x1D44E);
+        }, $text);
         return preg_replace('/\s+/u', '', strtr($text, ['−' => '-', '–' => '-', '×' => '*', '²' => '^2', '³' => '^3']));
     }
 

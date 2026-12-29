@@ -81,8 +81,12 @@ class TestPaperReadinessService
         $snapshot = $this->snapshot();
         $excluded = array_fill_keys($excludedIds, true);
         $pool = array_filter($snapshot['approved'], fn ($q) => (int) $q['grade_id'] === $grade && (int) $q['subject_id'] === $subject && !isset($excluded[$q['id']]));
-        $keyed = array_intersect_key(array_column($pool, null, 'id'), $this->answerKeys->approvedFor(array_column($pool, null, 'id')));
-        $selected = $this->selector->select($keyed, $grade, $subject, $topics);
+        $byId = array_column($pool, null, 'id');
+        $keys = $this->answerKeys->approvedFor($byId);
+        $keyed = array_intersect_key($byId, $keys);
+        $automatic = array_intersect_key($keyed, array_filter($keys, fn ($key) => in_array($key->answer['marking_method'] ?? null, ['exact_numeric', 'exact_symbolic'], true)));
+        // Prefer starters that support automatic marking, then verified practice from the same topics.
+        $selected = $this->selector->select($automatic, $grade, $subject, $topics);
         $practiceItems = [];
         if (!$selected['ready']) {
             $practicePool = [];
@@ -94,7 +98,12 @@ class TestPaperReadinessService
                         'content' => $item['content'], 'origins' => [['topic' => $group['topic'], 'lesson_id' => $item['lesson']]], 'practice' => true];
                 }
             }
-            if ($practicePool) $selected = $this->selector->select(array_merge($keyed, $practicePool), $grade, $subject, $topics);
+            if ($practicePool) $selected = $this->selector->select(array_merge($automatic, $practicePool), $grade, $subject, $topics);
+            // Preserve keyed tutor-reviewed papers when the automatically markable pool is insufficient.
+            if (!$selected['ready']) {
+                $selected = $this->selector->select($keyed, $grade, $subject, $topics);
+                if (!$selected['ready'] && $practicePool) $selected = $this->selector->select(array_merge($keyed, $practicePool), $grade, $subject, $topics);
+            }
             // Retain the existing late-answer workflow where a fully keyed paper cannot yet be built.
             if (!$selected['ready']) {
                 $selected = $this->selector->select($pool, $grade, $subject, $topics);

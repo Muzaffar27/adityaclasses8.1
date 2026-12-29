@@ -77,6 +77,30 @@ class QuestionAnswerKeyTest extends TestCase
 
     protected function tearDown(): void { $this->closeLearningDatabase(); parent::tearDown(); }
 
+    public function test_recovery_import_checks_ownership_hash_history_and_preserves_tutor_review(): void
+    {
+        $service = app(QuestionAnswerKeyService::class);
+        $hash = $service->contentHash($service->currentQuestion($this->question)['content']);
+        $row = ['id' => $this->question, 'status' => 'pending_review', 'hash' => $hash, 'answer' => '5/4', 'work' => '3/4 + 2/4 = 5/4'];
+        $path = 'question-bank-worker/review.json';
+        $cmd = 'assessments:import-recovery-answers';
+        $args = ['manifest' => 'review.json', '--reviewer' => $this->tutor->id];
+        Storage::disk('local')->put($path, json_encode([$row, $row]));
+        $this->artisan($cmd, $args + ['--apply' => true])->assertFailed();
+        Storage::disk('local')->put($path, json_encode([$row, ['id' => hash('sha256', 'A:1')] + $row,
+            ['id' => hash('sha256', 'A:2'), 'status' => 'hold'] + $row]));
+        $this->artisan($cmd, array_replace($args, ['--reviewer' => $this->student->id, '--apply' => true]))->assertFailed();
+        $this->artisan($cmd, $args)->assertSuccessful();
+        self::assertSame(0, QuestionAnswerKey::count());
+        $this->artisan($cmd, $args + ['--apply' => true])->assertSuccessful();
+        $this->artisan($cmd, $args + ['--apply' => true])->assertSuccessful();
+        $draft = QuestionAnswerKey::sole();
+        self::assertSame($this->question, $draft->question_id);
+        self::assertSame('1.00', $draft->answer['marks']);
+        self::assertNull($service->applyOneMarkPlan($this->tutor, $this->question, $hash, $draft->id));
+        self::assertSame('draft', $draft->fresh()->status);
+    }
+
     public function test_geometry_drafts_need_tutor_review_and_conflicting_equations_skip_ai(): void
     {
         $maths = app(ExactMathAnswerService::class);
@@ -172,6 +196,63 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame('1.00', $approved->answer['marks']);
         $this->assertSame('40000', QuestionAnswerKey::findOrFail($incorrect['id'])->answer['final_answer']);
         $this->assertSame('draft', QuestionAnswerKey::findOrFail($incorrect['id'])->status);
+    }
+
+    public function test_verified_numeric_upgrade_preserves_reviewed_history_and_requires_agreement(): void
+    {
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $question = &$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions'] = 'Convert each of the following';
+        $question['text'] = '7.5 m to cm';
+        $disk->put('structured/bank.json', json_encode($bank));
+        $answer = array_replace($this->answer(), ['final_answer' => '750 cm', 'accepted_answers' => [], 'working' => ['7.5 times 100 = 750 cm.'],
+            'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'marks' => '1.00',
+            'rubric' => [['description' => 'Correct conversion.', 'marks' => '1.00']]]);
+        $original = $this->draft($answer);
+        $this->approve($original);
+        $service = app(QuestionAnswerKeyService::class);
+        $content = $service->currentQuestion($this->question)['content'];
+        $this->assertNull($service->verifiedAutomaticUpgrade($content, array_replace($answer, ['final_answer' => '500 cm'])));
+        $this->assertNull($service->verifiedAutomaticUpgrade($content, array_replace($answer, ['accepted_answers' => ['500 cm']])));
+        $this->artisan('assessments:upgrade-verified-automatic-keys')->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 1);
+        $this->artisan('assessments:upgrade-verified-automatic-keys', ['--apply' => true, '--reviewer' => $this->tutor->id])->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 2);
+        $latest = $service->approvedFor([$this->question => ['content' => $content]])[$this->question];
+        $this->assertSame('exact_numeric', $latest->answer['marking_method']);
+        $this->assertSame('750', $latest->answer['final_answer']);
+        $this->assertTrue($latest->answer['unit_optional']);
+        $this->assertSame('tutor_review', QuestionAnswerKey::findOrFail($original['id'])->answer['marking_method']);
+        $this->assertNull($service->upgradeApprovedAutomatic($this->tutor, $this->question, $original['question_content_hash'], $original['id']));
+        $this->artisan('assessments:upgrade-verified-automatic-keys', ['--apply' => true, '--reviewer' => $this->tutor->id])->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 2);
+    }
+
+    public function test_verified_symbolic_upgrade_is_source_bound_and_automatically_markable(): void
+    {
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $question = &$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions'] = 'Solve the simultaneous equations:';
+        $question['text'] = "3x-4y=5\n2x+5y=11";
+        $disk->put('structured/bank.json', json_encode($bank));
+        $answer = array_replace($this->answer(), ['final_answer' => 'x=3, y=1', 'accepted_answers' => ['y=1,x=3'],
+            'working' => ['Eliminate y and substitute back.'], 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review',
+            'marks' => '1.00', 'rubric' => [['description' => 'Correct values.', 'marks' => '1.00']]]);
+        $old = $this->draft($answer);
+        $this->approve($old);
+        $service = app(QuestionAnswerKeyService::class);
+        $content = $service->currentQuestion($this->question)['content'];
+        $this->assertNull($service->verifiedAutomaticUpgrade($content, array_replace($answer, ['final_answer'=>'x=1,y=3'])));
+        $new = $service->upgradeApprovedAutomatic($this->tutor, $this->question, $old['question_content_hash'], $old['id']);
+        $this->assertSame('exact_symbolic', $new->answer['marking_method']);
+        $this->assertSame('variable_values', $new->answer['answer_form']);
+        $this->assertTrue(app(ExactMathAnswerService::class)->compareFinalAnswer('y=1,x=3', $new->answer));
+        $this->assertSame('tutor_review', QuestionAnswerKey::findOrFail($old['id'])->answer['marking_method']);
+        $this->assertSame($new->id, $service->approvedFor([$this->question=>['content'=>$content]])[$this->question]->id);
     }
 
     public function test_answer_approval_publishes_verified_practice_once(): void
@@ -291,6 +372,14 @@ class QuestionAnswerKeyTest extends TestCase
         $source->update(['status' => 'processed', 'source_sha256' => $sha, 'question_ids' => [$sourceId]]);
         QuestionReview::create(['id' => $sourceId, 'grade_id' => $lesson->grade_id, 'subject_id' => $lesson->subject_id,
             'status' => 'approved', 'content' => $content, 'origins' => []]);
+        $keys = app(QuestionAnswerKeyService::class);
+        $hash = $keys->contentHash($content);
+        $reviewed = $keys->draft($this->tutor, $sourceId, (string) Str::uuid(), $hash, [
+            'final_answer' => 'A written explanation', 'accepted_answers' => [], 'working' => ['Explain the result.'],
+            'marks' => '1.00', 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review',
+            'unit' => null, 'rubric' => [['description' => 'Correct explanation.', 'marks' => '1.00']],
+        ]);
+        $keys->approve($this->tutor, $reviewed->id, $hash);
         $id = $this->postJson('/api/admin/test-papers', array_replace($this->input, ['topics' => $topics]))
             ->assertOk()->assertJsonPath('marking_ready', true)->json('id');
         $paper = TestPaper::findOrFail($id);
