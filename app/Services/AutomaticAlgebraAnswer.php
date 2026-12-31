@@ -7,7 +7,7 @@ use DomainException;
 /** Bounded comparisons, with the required answer form checked as well as equivalence. */
 class AutomaticAlgebraAnswer
 {
-    public const FORMS = ['variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values'];
+    public const FORMS = ['variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values', 'derivative_expression', 'rounded_angle_values', 'sine_parameters', 'cosine_parameters', 'grouped_statistics'];
 
     public function __construct(private ExactMathAnswerService $maths) {}
 
@@ -42,6 +42,10 @@ class AutomaticAlgebraAnswer
             return array_replace($suggestion['answer'], ['marking_method' => 'exact_symbolic', 'answer_form' => $form, 'unit_optional' => $suggestion['answer']['unit_optional'] ?? true, 'rubric' => []]);
         }
         if (!empty($suggestion['answer']['unit'])) return null;
+        if ($form === 'derivative_expression') return (new DerivativeAnswerRules())->compare($answer, $answer) === true ? $suggestion['answer'] : null;
+        if ($form === 'rounded_angle_values') return $this->roundedAngles($answer, $answer) === true ? $suggestion['answer'] : null;
+        if (in_array($form, ['sine_parameters', 'cosine_parameters'], true)) return $this->curveParameters($answer, $answer, $form) === true ? $suggestion['answer'] : null;
+        if ($form === 'grouped_statistics') return $this->groupedStatistics($answer, $answer) === true ? $suggestion['answer'] : null;
         if ($form === 'logarithmic_values') return (new LogarithmicAnswerRules($this->maths))->compare($answer, $answer) === true ? $suggestion['answer'] : null;
         if (in_array($form, ['double_entry', 'ledger_entry'], true)) return (new AccountingAnswerRules())->compare($answer, $answer, $form) === true ? $suggestion['answer'] : null;
         if ($form === 'multiple_choice') return VerifiedChoiceAnswerRules::compare($answer, $answer) === true ? $suggestion['answer'] : null;
@@ -55,6 +59,10 @@ class AutomaticAlgebraAnswer
     public function compare(string $response, array $key): ?bool
     {
         $form = $key['answer_form'] ?? '';
+        if ($form === 'derivative_expression') return (new DerivativeAnswerRules())->compare($response, $key['final_answer'] ?? '');
+        if ($form === 'rounded_angle_values') return $this->roundedAngles($response, $key['final_answer'] ?? '');
+        if (in_array($form, ['sine_parameters', 'cosine_parameters'], true)) return $this->curveParameters($response, $key['final_answer'] ?? '', $form);
+        if ($form === 'grouped_statistics') return $this->groupedStatistics($response, $key['final_answer'] ?? '');
         if ($form === 'logarithmic_values') return (new LogarithmicAnswerRules($this->maths))->compare($response, $key['final_answer'] ?? '');
         if (in_array($form, ['double_entry', 'ledger_entry'], true)) return (new AccountingAnswerRules())->compare($response, $key['final_answer'] ?? '', $form);
         if ($form === 'pi_multiple') {
@@ -153,6 +161,65 @@ class AutomaticAlgebraAnswer
         }
         unset($list);
         return $values;
+    }
+
+    private function roundedAngles(string $response, string $expected): ?bool
+    {
+        $target = $this->assignments($expected, null, false, true);
+        if ($target === null || array_keys($target) !== ['x']) return null;
+        $response = str_replace(['≈', '\\approx', '−', '\\left', '\\right', '\\quad', '\\qquad', '\\,', '\\text{or}', '\\text{and}'], ['=', '=', '-', '', '', ' ', ' ', ' ', ' or ', ' and '], $response);
+        $actual = $this->assignments($response, $target, false, true);
+        if ($actual === null || array_keys($actual) !== ['x']) return null;
+        if (count($actual['x']) !== count($target['x'])) return false;
+        $targetValues = array_map(fn ($value) => $value[0]/$value[1], $target['x']);
+        $actualValues = array_map(fn ($value) => $value[0]/$value[1], $actual['x']);
+        sort($targetValues); sort($actualValues);
+        foreach ($targetValues as $i => $value) if ($actualValues[$i] <= 0 || $actualValues[$i] >= 360 || abs($actualValues[$i]-$value) > 0.050001) return false;
+        return true;
+    }
+
+    private function groupedStatistics(string $response, string $expected): ?bool
+    {
+        $pattern = '/^\(a\)\s*(.+?)\s*[,;]?\s*\(b\)\s*(.+)$/sD';
+        if (!preg_match($pattern, trim($expected), $target) || !preg_match($pattern, trim($response), $actual)) return null;
+        if (!preg_match('/^(.+?)\s+(marks|lengths|minutes|cm)$/D', trim($target[2]), $mean)) return null;
+        $unit = $mean[2];
+        $class = fn ($value) => $this->inequality(trim(preg_replace('/\s*'.preg_quote($unit, '/').'$/D', '', $value)));
+        $expectedClass = $class($target[1]); $actualClass = $class($actual[1]);
+        if ($expectedClass === null || $actualClass === null) return null;
+        if ($actualClass !== $expectedClass) return false;
+        return $this->maths->matchesFinalAnswer(trim($actual[2]), ['final_answer' => $mean[1], 'accepted_answers' => [], 'marking_method' => 'exact_numeric',
+            'answer_form' => 'approximate_numeric', 'unit' => $unit, 'unit_optional' => true]);
+    }
+
+    private function curveParameters(string $response, string $expected, string $form): ?bool
+    {
+        $response = str_replace('−', '-', trim($response));
+        $alternative = null;
+        if (preg_match('/^(.+?)\s*\(([^()]+) is equivalent\)\.?$/D', $response, $parts)) {
+            $response = $parts[1]; $alternative = $this->assignments($parts[2], null);
+            if ($alternative === null) return null;
+        }
+        $target = $this->assignments($expected, null);
+        $actual = $this->assignments(rtrim($response, '.'), null);
+        foreach ([$target, $actual] as $values) {
+            if ($values === null || array_keys($values) !== ['a', 'b', 'c'] || array_filter($values, fn ($v) => count($v) !== 1)) return null;
+        }
+        $normalise = function (array $values) use ($form) {
+            if ($values['b'][0][0] < 0) {
+                $values['b'][0][0] *= -1;
+                if ($form === 'sine_parameters') $values['a'][0][0] *= -1;
+            }
+            ksort($values);
+            return $values;
+        };
+        $normalTarget = $normalise($target);
+        if ($normalise($actual) !== $normalTarget) return false;
+        if ($alternative !== null) {
+            if (array_diff(array_keys($alternative), ['a', 'b', 'c']) || array_filter($alternative, fn ($v) => count($v) !== 1)) return false;
+            return $normalise(array_replace($actual, $alternative)) === $normalTarget;
+        }
+        return true;
     }
 
     private function inequality(string $text): ?array

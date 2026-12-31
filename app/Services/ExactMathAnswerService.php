@@ -20,6 +20,7 @@ class ExactMathAnswerService
         if (!empty($content['diagrams']) && ($draft = $this->geometryDraft($content))) return $draft;
         if ($choice = (new VerifiedChoiceAnswerRules())->suggest($content)) return $choice;
         if ($accounting = (new AccountingAnswerRules())->suggest($content)) return $accounting;
+        if ($derivative = (new DerivativeAnswerRules())->suggest($content)) return $derivative;
         if ($logarithmic = (new LogarithmicAnswerRules($this))->suggest($content)) return $logarithmic;
         if ($structured = (new StructuredNumericAnswerRules($this))->suggest($content)) return $structured;
         if ($exactForm = (new ExactFormAnswerRules($this))->suggest($content)) return $exactForm;

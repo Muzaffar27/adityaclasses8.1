@@ -150,6 +150,33 @@ class SourceMathAnswerRulesTest extends TestCase
         self::assertFalse($maths->compareFinalAnswer('(−3, 7)', $key));
     }
 
+    public function test_verified_trigonometric_and_grouped_statistics_forms(): void
+    {
+        $maths = new ExactMathAnswerService();
+        $algebra = new \App\Services\AutomaticAlgebraAnswer($maths);
+        $content = ['instructions' => 'Solve the equation for all angles x in the interval 0° < x < 360°.', 'text' => 'Answer the attached question.',
+            'diagrams' => [['sha256' => '7911702c1659b9232ae9343c29f6d6537131aebf8139a8c563f41333da5353b3']]];
+        $key = $algebra->verifiedKey($content, $maths->suggest($content));
+        self::assertSame('rounded_angle_values', $key['answer_form']);
+        self::assertTrue($maths->compareFinalAnswer('x=287.46° or 72.54°', $key));
+        self::assertFalse($maths->compareFinalAnswer('x=72.5°', $key));
+        self::assertFalse($maths->compareFinalAnswer('x=72.5° or 287.8°', $key));
+        $content = ['instructions' => '', 'text' => 'The diagram shows y=a sin(bx)+c where a, b and c are integers. Find a, b and c.',
+            'diagrams' => [['sha256' => '56471d9d1e7d10c5b8e9025693f7723640369c644f5aeeda9a6ccafc91da11fb']]];
+        $key = $algebra->verifiedKey($content, $maths->suggest($content));
+        self::assertSame('sine_parameters', $key['answer_form']);
+        self::assertTrue($maths->compareFinalAnswer('a=-2, b=-3, c=-4', $key));
+        self::assertFalse($maths->compareFinalAnswer('a=-2, b=3, c=-4', $key));
+        self::assertFalse($maths->compareFinalAnswer('a=2, b=3, c=-4 (a=-2 is equivalent).', $key));
+        $content = ['instructions' => '', 'text' => 'Use the attached table to answer the question.',
+            'diagrams' => [['sha256' => 'd0be2e8c1f43943e84022ceba4c1a00137374d19af70cfe06bd08062afaacd75']]];
+        $key = $algebra->verifiedKey($content, $maths->suggest($content));
+        self::assertSame('grouped_statistics', $key['answer_form']);
+        self::assertTrue($maths->compareFinalAnswer('(a) 30 < m <= 40; (b) 33.5', $key));
+        self::assertFalse($maths->compareFinalAnswer('(a) 30 <= m < 40; (b) 33.5', $key));
+        self::assertFalse($maths->compareFinalAnswer('(a) 30 < m <= 40; (b) 33.6', $key));
+    }
+
     public function test_reviewed_science_choices_follow_the_printed_option_order(): void
     {
         $maths = new ExactMathAnswerService();

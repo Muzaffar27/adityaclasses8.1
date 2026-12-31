@@ -165,6 +165,60 @@ class VerifiedDiagramAnswerRules
         if (!empty($content['math']) || count($content['diagrams'] ?? []) !== 1) return null;
         $diagram = $content['diagrams'][0];
         $hash = $diagram['sha256'] ?? '';
+        if (($content['instructions'] ?? '') === '' && ($content['text'] ?? '') === 'Use the attached table to answer the question.') {
+            $table = match ($hash) {
+                'd0be2e8c1f43943e84022ceba4c1a00137374d19af70cfe06bd08062afaacd75' => [[0,10,20,30,40,50,60], [4,12,14,22,18,10], 'm', 'marks', true],
+                '9da398a8f9ce79ede6f3afd5235f297ea2b7ac76d2d8b3402c31a706d65b6b70' => [[0,20,40,60,80], [5,20,10,5], 'n', 'lengths', true],
+                '83393a3b3ded1a4ef65583154af7b93804bc8e54890edc5c7499e8f6e805f897' => [[0,10,30,60,100,120], [4,20,39,32,6], 't', 'minutes', false],
+                'b68f4fde692e6fd9a4b8f9b5a3a3f290baedff36d273994420901e619008e30b' => [[0,4,8,12,16,20], [4,8,7,4,2], 't', 'minutes', true],
+                default => null,
+            };
+            if ($table !== null) {
+                $result = (new StructuredNumericAnswerRules($this->maths))->groupedSummary(...$table);
+                $result['generator'] = self::VERSION;
+                return $result;
+            }
+        }
+        $curve = match ($hash) {
+            '65fc537db9db9bcd4b8e22c3dc8318a1e6f5cad73c5e73db66868a0c1b897539' => ['The diagram shows y=a cos(bx)+c. Find a, b and c.', 2, -6, 3, 8, 'cosine'],
+            'a556d9a5c336cdcf2223541937dbd217637afe22de6bf0f729d66116e6ce60e0' => ['The diagram shows y=a sin(bx)+c for -360°≤x≤360°. Find a, b and c.', -1, -7, 2, 3, 'sine'],
+            'a04440b17f1ad0cf6a3a5c6e4c458c570d1e83c49f373a92b164e0a3f055d64a' => ['The graph of y=a sin(bx)+c is shown for -180°≤x≤180°, where a, b and c are integers. Find a, b and c.', 2, -8, 4, 1, 'sine'],
+            '56471d9d1e7d10c5b8e9025693f7723640369c644f5aeeda9a6ccafc91da11fb' => ['The diagram shows y=a sin(bx)+c where a, b and c are integers. Find a, b and c.', -2, -6, 3, 1, 'sine'],
+            default => null,
+        };
+        if ($curve !== null && ($content['instructions'] ?? '') === '' && ($content['text'] ?? '') === $curve[0]) {
+            [, $max, $min, $bNumerator, $bDenominator, $function] = $curve;
+            $amplitude = ($max-$min)/2; $midline = ($max+$min)/2;
+            $b = $bDenominator === 1 ? (string) $bNumerator : $bNumerator.'/'.$bDenominator;
+            $answer = 'a='.$amplitude.', b='.$b.', c='.$midline;
+            return ['supported' => true, 'generator' => self::VERSION, 'answer' => [
+                'final_answer' => $answer, 'accepted_answers' => [$answer], 'working' => ['The maximum and minimum give amplitude '.$amplitude.' and midline '.$midline.'. The period of the plotted curve gives b='.$b.'.'],
+                'marks' => null, 'marking_method' => 'exact_symbolic', 'answer_form' => $function.'_parameters', 'unit' => null, 'rubric' => [],
+            ]];
+        }
+        if (($content['instructions'] ?? '') === 'Solve the equation for all angles x in the interval 0° < x < 360°.'
+            && ($content['text'] ?? '') === 'Answer the attached question.') {
+            $equation = match ($hash) {
+                '7911702c1659b9232ae9343c29f6d6537131aebf8139a8c563f41333da5353b3' => ['cos', 3/10],
+                'f27c964513f619cddec496b90aafaf8229bfb11233583f6e362177abf9c0a730' => ['tan', 1.732],
+                '66e748526d7173c1e1305bbef240c8f637ca117c7792aced2777ac46b11bfcf5' => ['sin', 0.866],
+                '2e3c1a834be2c0456e2016eefade8e2af09940a46417b514c6f82fc0faae23d4' => ['tan', -2],
+                'a359f66a42a4bfe26f4312991d8e1ecac8d54f88d97e2cd267cee94d4faa21ab' => ['cos', -0.71],
+                default => null,
+            };
+            if ($equation !== null) {
+                [$function, $value] = $equation;
+                $principal = rad2deg(match ($function) { 'cos' => acos($value), 'sin' => asin($value), 'tan' => atan($value) });
+                $angles = match ($function) { 'cos' => [$principal, 360-$principal], 'sin' => [$principal, 180-$principal], 'tan' => [$principal, $principal+180] };
+                $angles = array_map(fn ($angle) => $angle < 0 ? $angle+360 : $angle, $angles);
+                sort($angles);
+                $answer = implode(' or ', array_map(fn ($angle) => 'x='.number_format($angle, 1, '.', '').'°', $angles));
+                return ['supported' => true, 'generator' => self::VERSION, 'answer' => [
+                    'final_answer' => $answer, 'accepted_answers' => [$answer], 'working' => ['Solve '.$function.' x = '.$value.' using the inverse function and find both solutions in the specified interval.'],
+                    'marks' => null, 'marking_method' => 'exact_symbolic', 'answer_form' => 'rounded_angle_values', 'unit' => null, 'rubric' => [],
+                ]];
+            }
+        }
         if ($hash === '0ef2c9e70fe7da163c752aca532c4fdd66ef4a93df7efd8d26a3990951965b61'
             && ($content['instructions'] ?? '') === '' && ($content['text'] ?? '') === 'Which row correctly describes the characteristics of a vein?') {
             $answer = 'B. Thin wall, wide lumen, low blood pressure.';

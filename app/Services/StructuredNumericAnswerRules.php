@@ -12,6 +12,9 @@ class StructuredNumericAnswerRules
         if (!empty($content['diagrams']) || !empty($content['math'])) return null;
         $text = trim(strtr($content['text'] ?? '', ['−' => '-', '–' => '-']));
         $instruction = trim($content['instructions'] ?? '');
+        if ($instruction === '' && $text === "The heights of 40 children were measured.\nHeight h (cm): 105 < h ≤ 115 | 115 < h ≤ 125 | 125 < h ≤ 135 | 135 < h ≤ 145\nFrequency: 5 | 10 | 20 | 5\n(a) State the modal class.\n(b) Calculate an estimate of the mean height of the children.") {
+            return $this->groupedSummary([105, 115, 125, 135, 145], [5, 10, 20, 5], 'h', 'cm', true);
+        }
         if ($instruction === '' && preg_match('/^1\. Given that -\s*(\d{1,4}) < t ≤ (\d{1,4}), state \(a\) the largest integer value of t\. \(b\) the smallest integer value of t\.$/uD', $text, $bounds)) {
             return $this->result('(a) '.(int) $bounds[2].'; (b) '.(1 - (int) $bounds[1]), 'labelled_numbers', 'The lower endpoint is excluded and the upper endpoint is included.');
         }
@@ -368,6 +371,16 @@ class StructuredNumericAnswerRules
         $numerator = intdiv($numerator, $gcd);
         $denominator = intdiv($denominator, $gcd);
         return $denominator === 1 ? (string) $numerator : $numerator.'/'.$denominator;
+    }
+
+    public function groupedSummary(array $bounds, array $frequencies, string $variable, string $unit, bool $lowerOpen): array
+    {
+        $weightedTwice = 0;
+        foreach ($frequencies as $index => $frequency) $weightedTwice += ($bounds[$index]+$bounds[$index+1])*$frequency;
+        $modal = array_search(max($frequencies), $frequencies, true);
+        $class = $bounds[$modal].($lowerOpen ? ' < ' : ' ≤ ').$variable.($lowerOpen ? ' ≤ ' : ' < ').$bounds[$modal+1];
+        $mean = $this->fraction($weightedTwice, 2*array_sum($frequencies));
+        return $this->result('(a) '.$class.'; (b) '.$mean.' '.$unit, 'grouped_statistics', 'Find the most frequent class, then divide the frequency-weighted midpoint sum by the total frequency.');
     }
 
     private function result(string $answer, string $form, string $working): array
