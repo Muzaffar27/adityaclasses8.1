@@ -109,6 +109,7 @@ class VerifiedDiagramAnswerRules
     ];
 
     private const MEASUREMENTS = [
+        'ec55ce262b6b808dda1bb73c1f7d3209a4729de5c56040650588554c5bdbd387' => ['', 'Answer the attached question.', '3*(8/2)*(8/2)*(8/2)', 'cm³'],
         '5e0da78e60d5064e44cd569afce9e822bd8761f1f43be53f7068d19dd08c95c4' => ['Calculations Using Diameter', 'Find the area of a circle with a diameter of 14 m. Use π = 22/7.', '7*7*22/7', 'm²'],
         'e28d734215a46058eff595c7722095f0fde2235fa6f1a88127bfc73889642f82' => ['Identifying the Correct Base and Height', "A triangle has side lengths of 6 cm, 8 cm, and 10 cm. If the height corresponding to the 10 cm base is\n4.8 cm, calculate its area.", '10*4.8/2', 'cm²'],
         'd6d68074e58b47b97a8b8f814ba1e3cf35f5e6ccb6508153b17cbfbdf44825ab' => ['Finding Missing Sides (Working Backward)', 'The area of a square is 64 cm². What is the length of one of its sides?', '8', 'cm'],
@@ -164,6 +165,14 @@ class VerifiedDiagramAnswerRules
         if (!empty($content['math']) || count($content['diagrams'] ?? []) !== 1) return null;
         $diagram = $content['diagrams'][0];
         $hash = $diagram['sha256'] ?? '';
+        if ($hash === '0ef2c9e70fe7da163c752aca532c4fdd66ef4a93df7efd8d26a3990951965b61'
+            && ($content['instructions'] ?? '') === '' && ($content['text'] ?? '') === 'Which row correctly describes the characteristics of a vein?') {
+            $answer = 'B. Thin wall, wide lumen, low blood pressure.';
+            return ['supported' => true, 'generator' => self::VERSION, 'answer' => [
+                'final_answer' => $answer, 'accepted_answers' => [$answer], 'working' => ['Veins have relatively thin walls and wide lumens, and carry blood at low pressure. Row B lists these features.'],
+                'marks' => null, 'marking_method' => 'exact_symbolic', 'answer_form' => 'multiple_choice', 'unit' => null, 'rubric' => [],
+            ]];
+        }
         if (($content['instructions'] ?? '') === '' && ($content['text'] ?? '') === 'Answer the attached question.') {
             $function = match ($hash) {
                 '8d1b59467b99b0d075a36fcf20cb0c2b05deed15fe1df01d9ec5d09ad85e121f' => ['(a) f^-1(x)=(12-x)/4; (b) x=10/9', 'Solve y=4(3−x) for x; for g(x)=6, solve 5(3x−2)=6x.'],

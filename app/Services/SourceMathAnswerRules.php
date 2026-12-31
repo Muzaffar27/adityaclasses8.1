@@ -91,10 +91,12 @@ class SourceMathAnswerRules
             return $this->simultaneous($text, str_contains($instruction, 'substitution'));
         }
         if (preg_match('/^Solve the (?:following )?inequality[.:]?$/i', $instruction)) return $this->inequality($expression);
-        if ($instruction === 'Simplify and evaluate where possible.' && preg_match('/^\([1-9]\d{0,2}[a-z]\)\^[23]$/D', $expression)) {
-            $terms = $this->polynomial->parse($expression);
-            if (count($terms) !== 1) return null;
-            return $this->symbolic(BoundedPolynomial::format($terms), 'Apply the power to both the coefficient and variable.');
+        if ($instruction === 'Simplify and evaluate where possible.' && preg_match('/^\(([1-9]\d{0,2})([a-z]{1,3})\)\^([23])$/D', $expression, $match)) {
+            $variables = array_count_values(str_split($match[2]));
+            ksort($variables);
+            $answer = (string) ((int) $match[1] ** (int) $match[3]);
+            foreach ($variables as $variable => $count) $answer .= $variable.'^'.($count * (int) $match[3]);
+            return $this->symbolic($answer, 'Apply the power to the coefficient and every variable.');
         }
         if ($instruction === '' && preg_match('/^Write y\s*=\s*(.+?) in the form y\s*=\s*a\(x\s*[−-]\s*h\)²\s*\+\s*k\.$/uD', $text, $match)) {
             return $this->completedSquare($match[1]);
@@ -232,11 +234,20 @@ class SourceMathAnswerRules
         if (count($lines) !== 2) return null;
         $p = $this->difference(BoundedPolynomial::normalize($lines[0]));
         $q = $this->difference(BoundedPolynomial::normalize($lines[1]));
-        if (array_diff(array_keys($p + $q), ['', 'x', 'y'])) return null;
+        if (array_diff(array_keys($p + $q), ['', 'x', 'y'])) {
+            if (!array_diff(array_keys($p), ['', 'x', 'y'])) return $this->quadraticSystem($q, $p);
+            if (!array_diff(array_keys($q), ['', 'x', 'y'])) return $this->quadraticSystem($p, $q);
+            return null;
+        }
         [$a, $b, $c] = [$p['x'] ?? 0, $p['y'] ?? 0, -($p[''] ?? 0)];
         [$d, $e, $f] = [$q['x'] ?? 0, $q['y'] ?? 0, -($q[''] ?? 0)];
         $det = $a * $e - $b * $d;
-        if (!$det) return null; // Degenerate/inconsistent source systems require verification of intent.
+        if (!$det) {
+            if (($a || $b) && $a === $d && $b === $e && $c !== $f) {
+                return $this->symbolic('No solution', 'The same linear expression cannot equal two different constants.');
+            }
+            return null;
+        }
         $x = $this->fraction($c * $e - $b * $f, $det);
         $y = $this->fraction($a * $f - $c * $d, $det);
         $answer = 'x='.$x.', y='.$y;
@@ -246,6 +257,31 @@ class SourceMathAnswerRules
             : ['Eliminate y to obtain ('.$det.')x='.($c * $e - $b * $f).'.',
                 'Eliminate x to obtain ('.$det.')y='.($a * $f - $c * $d).'. Divide and substitute back: '.$answer.'.'];
         return $this->symbolic($answer, $working);
+    }
+
+    private function quadraticSystem(array $quadratic, array $linear): ?array
+    {
+        if (array_diff(array_keys($quadratic), ['', 'x', 'y', 'xx', 'xy', 'yy'])
+            || max(array_map('abs', [...array_values($quadratic), ...array_values($linear), 0])) > 1000) return null;
+        [$a, $b, $c] = [$linear['x'] ?? 0, $linear['y'] ?? 0, -($linear[''] ?? 0)];
+        if (!$b) return null;
+        // Substitute y=(c-ax)/b and clear the denominator b².
+        $xx = $quadratic['xx'] ?? 0; $xy = $quadratic['xy'] ?? 0; $yy = $quadratic['yy'] ?? 0;
+        $x = $quadratic['x'] ?? 0; $y = $quadratic['y'] ?? 0; $constant = $quadratic[''] ?? 0;
+        $A = $xx*$b*$b - $xy*$a*$b + $yy*$a*$a;
+        $B = $xy*$c*$b - 2*$yy*$a*$c + $x*$b*$b - $y*$a*$b;
+        $C = $yy*$c*$c + $y*$c*$b + $constant*$b*$b;
+        if (!$A || max(abs($A), abs($B), abs($C)) > 100000000) return null;
+        $discriminant = $B*$B - 4*$A*$C;
+        if ($discriminant < 0) return null;
+        $root = (int) sqrt($discriminant);
+        if ($root*$root !== $discriminant) return null;
+        $pairs = [];
+        foreach (array_unique([-$B-$root, -$B+$root]) as $numerator) {
+            $denominator = 2*$A;
+            $pairs[] = '('.$this->fraction($numerator, $denominator).', '.$this->fraction($c*$denominator-$a*$numerator, $b*$denominator).')';
+        }
+        return $this->symbolic('(x, y) = '.implode(' or ', $pairs), 'Substitute the linear expression for y into the quadratic, solve the resulting equation and substitute each x into the linear equation.');
     }
 
     private function cubicRoots(array $terms, string $variable): ?array
@@ -355,6 +391,9 @@ class SourceMathAnswerRules
 
     private function elementaryWorksheet(string $text): ?array
     {
+        if (preg_match('/^The shadow of a tree is ([1-9]\d{0,3}) meters long when the angle of elevation of the sun is 45°\. Find the height of the tree\.$/uD', $text, $match)) {
+            return $this->numeric((int) $match[1], 1, 'Height = shadow length × tan 45°, which equals the shadow length.', 'm');
+        }
         if (preg_match('/^Convert ([\d.,]+) (\S+) into (\S+)\.$/iD', $text, $m)) {
             $units = [
                 'km' => ['length', 1000, 1, 'km'], 'kilometres' => ['length', 1000, 1, 'km'],
@@ -613,6 +652,7 @@ class SourceMathAnswerRules
             ['/^A bottle holds ([\d.,]+) L of juice\. How many millilitres is this\?$/D', 1000, 1, 'mL'],
             ['/^A cup contains ([\d.,]+) mL of milk\. Express this volume in litres\.$/D', 1, 1000, 'L'],
             ['/^A pen costs Rs ([\d.,]+)\. How many cents does it cost\?$/D', 100, 1, 'cents'],
+            ['/^Sam has ([\d.,]+) cents in his coin jar\. Write this amount in rupees\.$/D', 1, 100, 'Rs'],
             ['/^A song lasts ([\d.,]+) minutes\. How many seconds long is it\?$/D', 60, 1, 's'],
             ['/^Maya holds her breath for ([\d.,]+) seconds\. Express this time in minutes\.$/D', 1, 60, 'min'],
             ['/^A bus journey takes ([\d.,]+) minutes\. Express this time in hours\.$/D', 1, 60, 'h'],

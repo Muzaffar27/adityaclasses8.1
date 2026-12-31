@@ -12,6 +12,14 @@ class StructuredNumericAnswerRules
         if (!empty($content['diagrams']) || !empty($content['math'])) return null;
         $text = trim(strtr($content['text'] ?? '', ['−' => '-', '–' => '-']));
         $instruction = trim($content['instructions'] ?? '');
+        if ($instruction === '' && preg_match('/^1\. Given that -\s*(\d{1,4}) < t ≤ (\d{1,4}), state \(a\) the largest integer value of t\. \(b\) the smallest integer value of t\.$/uD', $text, $bounds)) {
+            return $this->result('(a) '.(int) $bounds[2].'; (b) '.(1 - (int) $bounds[1]), 'labelled_numbers', 'The lower endpoint is excluded and the upper endpoint is included.');
+        }
+        if ($instruction === '' && preg_match('/^Triangle AQR is similar to triangle ABC, with Q on AB and R on AC\. AQ = (\d{1,3}) cm, QB = (\d{1,3}) cm and AR = (\d{1,3}) cm\.\s*\(i\) Calculate the length of RC\.\s*\(ii\) Given that the area of triangle AQR is (\d{1,4}) cm², calculate the area of triangle ABC\.$/uD', $text, $triangle)) {
+            [$aq, $qb, $ar, $area] = array_map('intval', array_slice($triangle, 1));
+            if (!$aq || !$qb || !$ar || !$area) return null;
+            return $this->result('(i) '.$this->fraction($ar * $qb, $aq).' cm; (ii) '.$this->fraction($area * ($aq + $qb) ** 2, $aq ** 2).' cm²', 'labelled_quantities', 'Use the ratio AB/AQ for lengths and its square for areas.');
+        }
         $volumes = $this->solidMeasurements($instruction, $text);
         if ($volumes !== null) return $volumes;
         $enumerated = $this->enumeratedProbability($instruction, $text);

@@ -628,6 +628,35 @@ class QuestionReviewTest extends TestCase
         $this->assertSame(1, \App\Models\QuestionAnswerKey::where('question_id', $review->id)->count());
     }
 
+    public function test_verified_character_repair_preserves_an_approved_correction_and_its_key(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->queue();
+        $actor = auth()->user();
+        $corrections = app(QuestionCorrectionService::class);
+        $reviews = app(QuestionReviewService::class);
+        $keys = app(\App\Services\QuestionAnswerKeyService::class);
+        $flag = $corrections->flag($this->fingerprint, 1, $actor->id, 'Source transcription');
+        $malformed = ['instructions' => 'Solve the following simultaneous equations using substitution method.', 'text' => "x+y=5\n(y+1)?+(x+1)?=25"];
+        $old = $corrections->correct($flag->id, $flag->revision, $malformed, $actor->id, true);
+        $oldHash = $keys->contentHash($old->content);
+        $answer = ['final_answer' => '(x, y) = (2, 3) or (3, 2)', 'accepted_answers' => [], 'working' => ['Both pairs satisfy the original equations.'],
+            'marks' => '1.00', 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'unit' => null,
+            'rubric' => [['description' => 'Both correct pairs.', 'marks' => '1.00']]];
+        $oldKey = $keys->draft($actor, $old->id, hash('sha256', 'old-key'), $oldHash, $answer);
+        $oldKey = $keys->approve($actor, $oldKey->id, $oldHash);
+        $fixed = array_replace($malformed, ['text' => str_replace('?', '²', $malformed['text'])]);
+        $automatic = $keys->verifiedAutomaticUpgrade($fixed, $answer);
+        self::assertNotNull($automatic);
+        $replacement = $corrections->repairApprovedTranscription($actor, $old->id, $oldHash, $oldKey->id, $fixed, $automatic);
+        self::assertSame($fixed, $replacement->content);
+        self::assertSame($malformed, $old->fresh()->content);
+        self::assertSame('approved', $oldKey->fresh()->status);
+        self::assertSame($oldKey->answer, $oldKey->fresh()->answer);
+        self::assertSame([$replacement->id], array_column($reviews->approvedQuestions($old->grade_id, $old->subject_id), 'id'));
+        self::assertSame('exact_symbolic', $keys->approvedFor([$replacement->id => $keys->currentQuestion($replacement->id)])[$replacement->id]->answer['marking_method']);
+    }
+
     public function test_correcting_an_approved_question_preserves_unapproved_answer_drafts(): void
     {
         (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
@@ -930,6 +959,36 @@ class QuestionReviewTest extends TestCase
         $this->assertDatabaseHas('question_extraction_resolutions', ['question_id' => $replacement, 'disposition' => 'recovered']);
         QuestionReview::findOrFail($replacement)->update(['status' => 'needs_correction']);
         $this->getJson('/api/admin/question-reviews?status=skipped')->assertJsonPath('total', 1);
+    }
+
+    public function test_verified_extraction_recovers_multiple_questions_and_approved_keys_on_one_page(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->coverageBank();
+        $reviews = app(QuestionReviewService::class);
+        $corrections = app(QuestionCorrectionService::class);
+        $keys = app(\App\Services\QuestionAnswerKeyService::class);
+        $issue = collect($reviews->currentExtractionIssues())->firstWhere('status', 'skipped');
+        $actor = auth()->user();
+        $source = $this->source->fresh();
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a02cAAAAASUVORK5CYII=');
+        $crop = hash('sha256', $png);
+        Storage::disk('local')->put("structured/diagrams/{$crop}.png", $png);
+        $answer = ['final_answer' => '2', 'accepted_answers' => [], 'working' => ['Read the marked value.'], 'marks' => '1.00',
+            'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'unit' => null,
+            'rubric' => [['description' => 'Correct value.', 'marks' => '1.00']]];
+        $ids = [];
+        foreach (['8', '9'] as $label) {
+            $content = ['instructions' => '', 'text' => "Question {$label}: read the marked value."];
+            $question = $corrections->recoverVerifiedExtraction($actor, $source->id, $issue['id'], $source->revision, $source->source_sha256, $label, $content, $answer, [$crop]);
+            self::assertSame($question->id, $corrections->recoverVerifiedExtraction($actor, $source->id, $issue['id'], $source->revision, $source->source_sha256, $label, $content, $answer, [$crop])->id);
+            self::assertSame('approved', $question->status);
+            self::assertSame($crop, $question->content['diagrams'][0]['sha256']);
+            self::assertCount(1, $keys->approvedFor([$question->id => $keys->currentQuestion($question->id)]));
+            $ids[] = $question->id;
+        }
+        self::assertCount(2, array_unique($ids));
+        self::assertSame(2, \App\Models\QuestionAnswerKey::count());
     }
 
     public function test_lessons_with_no_extracted_questions_remain_available_in_coverage_filters(): void

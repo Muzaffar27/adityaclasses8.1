@@ -260,6 +260,9 @@ REGEX;
         if (($key['marking_method'] ?? null) === 'exact_symbolic') return (new AutomaticAlgebraAnswer($this))->compare($response, $key) === true;
         $response = $this->answerText($response);
         $unit = $this->answerText($key['unit'] ?? '');
+        if (preg_match('/^(?:mm|cm|m|km)[²³]$/uD', $unit)) {
+            $response = preg_replace_callback('/(mm|cm|m|km)\^([23]|\{[23]\})$/D', fn ($match) => $match[1].(trim($match[2], '{}') === '2' ? '²' : '³'), $response);
+        }
         if ($unit === '°' && ($key['answer_form'] ?? null) === 'approximate_numeric') {
             $response = preg_replace('/\s*(?:degrees?|deg)$/iD', '°', $response);
         }
@@ -293,6 +296,9 @@ REGEX;
     public function matchesReviewedAnswer(string $answer, array $key, ?string $variable = null): bool
     {
         if ($this->matchesFinalAnswer($answer, $key)) return true;
+        if (($key['unit'] ?? null) === 'm' && preg_match('/^The height of the tree is (\d+(?:\.\d+)?) meters\.$/iD', trim($answer), $height)) {
+            return $this->matchesFinalAnswer($height[1].' m', $key);
+        }
         if (($key['answer_form'] ?? null) !== 'approximate_numeric') return false;
         $answer = trim($answer);
         if ($variable !== null && preg_match('/^'.preg_quote($variable, '/').'\s*(?:=|≈)\s*(.+)$/uD', $answer, $labelled)) {

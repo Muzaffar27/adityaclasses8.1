@@ -74,7 +74,7 @@ class SourceMathAnswerRulesTest extends TestCase
     {
         $maths = new ExactMathAnswerService();
         foreach ([
-            ['Solve the following simultaneous equations using substitution method.', "3x+2y=11\n3x+2y=1"],
+            ['Solve the following simultaneous equations using substitution method.', "3x+2y=11\n6x+4y=22"],
             ['', 'The probability that it rains on any given day is 0.3. What is the probability that it rains on neither Monday nor Tuesday?'],
             ['', 'A basketball player has a 70% chance of making a free throw. If she takes two shots, what is the probability she misses both?'],
             ['Factorise the following', '2x²+4x+3'],
@@ -138,7 +138,16 @@ class SourceMathAnswerRulesTest extends TestCase
             self::assertFalse($maths->compareFinalAnswer($incorrect, $key), $incorrect);
         }
         $content = ['instructions'=>'Solve the simultaneous equations:', 'text'=>"3x+2y=11\n3x+2y=1"];
-        self::assertNull($algebra->verifiedKey($content, $maths->suggest($content)));
+        $key = $algebra->verifiedKey($content, $maths->suggest($content));
+        self::assertSame('No solution', $key['final_answer']);
+        self::assertTrue($maths->compareFinalAnswer('No solutions.', $key));
+        self::assertFalse($maths->compareFinalAnswer('x=1, y=4', $key));
+        $content = ['instructions'=>'Solve the following simultaneous equations using substitution method.', 'text'=>"y² + xy − 2x² = 10\n2y + 3x = 5"];
+        $key = $algebra->verifiedKey($content, $maths->suggest($content));
+        self::assertNotNull($key);
+        self::assertTrue($maths->compareFinalAnswer('(−3, 7) or (−1, 4)', $key));
+        self::assertFalse($maths->compareFinalAnswer('(−3, 4) or (−1, 7)', $key));
+        self::assertFalse($maths->compareFinalAnswer('(−3, 7)', $key));
     }
 
     public function test_reviewed_science_choices_follow_the_printed_option_order(): void

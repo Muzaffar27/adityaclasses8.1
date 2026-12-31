@@ -114,6 +114,23 @@ class AutomaticAlgebraAnswer
 
     private function assignments(string $text, ?array $expected, bool $rounded = false, bool $angle = false): ?array
     {
+        if (!$rounded && !$angle && preg_match('/^no (?:real )?solutions?\.?$/iD', trim($text))) return ['no_solution' => []];
+        if (!$rounded && !$angle && (preg_match('/^\(\s*x\s*,\s*y\s*\)\s*=\s*/D', $text) || isset($expected['xy_pairs']))) {
+            $text = preg_replace('/^\(\s*x\s*,\s*y\s*\)\s*=\s*/D', '', $text);
+            $pairs = preg_split('/\s*(?:\bor\b|;|\band\b)\s*/i', $text);
+            if (count($pairs) > 2) return null;
+            $values = [];
+            foreach ($pairs as $pair) {
+                if (!preg_match('/^\(\s*([^,()]+)\s*,\s*([^,()]+)\s*\)$/D', $pair, $coordinates)) return null;
+                $x = $this->maths->rationalResponse($coordinates[1]);
+                $y = $this->maths->rationalResponse($coordinates[2]);
+                if ($x === null || $y === null) return null;
+                $values[] = [$x, $y];
+            }
+            sort($values);
+            if (count($values) === 2 && $values[0] === $values[1]) return null;
+            return ['xy_pairs' => $values];
+        }
         $text = preg_replace('/(?<=[\d}])\s+(?=[a-zA-Z]\s*=)/', ',', $text);
         $parts = preg_split('/\s*(?:[,;]|\b(?:or|and)\b)\s*/i', trim($text));
         if (count($parts) > 4) return null;
