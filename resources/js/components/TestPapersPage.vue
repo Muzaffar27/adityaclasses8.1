@@ -48,7 +48,7 @@
                         <select v-model="paperStatus" aria-label="Filter papers by status"><option value="">All statuses</option><option v-for="state in paperStatuses" :key="state" :value="state">{{ statusLabel(state) }}</option></select>
                         <button v-if="hasPaperFilters" type="button" @click="clearPaperFilters">Clear filters</button>
                     </div>
-                    <h2 v-if="!managedAccount" id="saved-heading">Your papers</h2>
+                    <div v-if="!managedAccount" class="history-heading"><h2 id="saved-heading">Your papers</h2><span class="muted">{{ paperTotal }} tests · {{ practiceSubmitted }} completed topic {{ practiceSubmitted === 1 ? 'test' : 'tests' }}</span></div>
                     <p v-if="loading" class="empty" role="status">Loading papers…</p>
                     <p v-else-if="!papers.length && !error" class="empty">
                         {{ staff && studentId
@@ -71,12 +71,15 @@
                         </button>
                     </div>
                     <div v-else-if="papers.length" class="paper-grid">
-                        <button v-for="item in papers" :key="item.id" class="paper-card" type="button" :disabled="busy" @click="openPaper(item.id)">
+                        <button v-for="item in papers" :key="item.id" class="paper-card" type="button" :disabled="busy" @click="openHistoryItem(item)">
                             <span class="paper-card-top">
                                 <span class="paper-grade">{{ item.grade }}</span>
                                 <span class="paper-state" :data-state="item.status">{{ statusLabel(item.status) }}</span>
                             </span>
                             <span class="paper-subject">{{ item.subject }}</span>
+                            <span v-if="item.kind === 'practice'" class="paper-topic">Topic test · {{ item.topics?.[0] || 'Practice' }}</span>
+                            <strong v-if="item.kind === 'practice' && item.attempt?.score != null">{{ Number(item.attempt.score) }} / {{ Number(item.attempt.total_marks) }}</strong>
+                            <small v-if="item.kind === 'practice' && paperDate(item)" class="muted">{{ paperDate(item) }}</small>
                             <span v-if="item.purpose === 'revision' || item.purpose === 'follow_up'" class="muted">
                                 {{ item.purpose === 'revision' ? 'Revision paper' : 'Follow-up paper' }}
                             </span>
@@ -360,7 +363,7 @@ const studentName = ref(''), grades = ref([]), subjects = ref([]), papers = ref(
 const studentId = computed(() => staff.value && typeof route.query.student === 'string' && /^[1-9]\d*$/.test(route.query.student) ? route.query.student : '');
 const managedAccount = computed(() => staff.value && Boolean(studentId.value));
 const paperGrade = ref(''), paperSubject = ref(''), paperTopic = ref(''), paperStatus = ref('');
-const paperFilterOptions = ref([]), paperTotal = ref(0);
+const paperFilterOptions = ref([]), paperTotal = ref(0), practiceSubmitted = ref(0);
 const sortedOptions = values => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 const paperGrades = computed(() => sortedOptions(paperFilterOptions.value.map(row => row.grade)));
 const paperSubjects = computed(() => sortedOptions(paperFilterOptions.value.filter(row => !paperGrade.value || row.grade === paperGrade.value).map(row => row.subject)));
@@ -482,7 +485,7 @@ watch(studentId, () => {
 });
 async function loadLists() {
     const generation = ++listGeneration;
-    const params = { page: page.value, ...(studentId.value ? { student_id: Number(studentId.value), grade: paperGrade.value || undefined, subject: paperSubject.value || undefined, topic: paperTopic.value || undefined, status: paperStatus.value || undefined } : {}) };
+    const params = { page: page.value, ...(studentId.value ? { student_id: Number(studentId.value), grade: paperGrade.value || undefined, subject: paperSubject.value || undefined, topic: paperTopic.value || undefined, status: paperStatus.value || undefined } : { view: 'all', include_practice: 1 }) };
     const [list, automatic] = await Promise.allSettled([
         api.get(managedAccount.value ? '/admin/test-papers' : '/test-papers', { params }),
         managedAccount.value ? api.get('/admin/automatic-test-papers', { params: { student_id: Number(studentId.value) } }) : Promise.resolve(null),
@@ -494,6 +497,7 @@ async function loadLists() {
         lastPage.value = list.value.data.last_page;
         paperFilterOptions.value = list.value.data.filter_options || [];
         paperTotal.value = list.value.data.total ?? papers.value.length;
+        practiceSubmitted.value = list.value.data.summary?.practice_submitted ?? 0;
     } else error.value = message(list.reason);
     automationError.value = automatic.status === 'rejected' ? message(automatic.reason) : '';
     if (automatic.status === 'fulfilled') enrolments.value = automatic.value?.data.data || [];
@@ -544,6 +548,10 @@ async function openPaper(id, navigate = true) {
     }
     catch (e) { if (generation === paperGeneration) error.value = message(e); }
     finally { if (generation === paperGeneration) busy.value = false; }
+}
+function openHistoryItem(item) {
+    if (item.kind === 'practice') return router.push({ name: 'topicPractice', query: { attempt: item.id } });
+    return openPaper(item.id);
 }
 async function closePaper() { if (!(await leaveSafely())) return; paperGeneration++; clearImages(); paper.value = null; busy.value = false; router.push({ name: 'testPapers', query: route.query }); }
 function setPaper(data) { paper.value = data; revision.value = data.responses?.revision || 0; const saved = Object.fromEntries((data.responses?.answers || []).map(a => [a.number, a])); drafts.value = Object.fromEntries(data.questions.map(q => [q.number, { answer: saved[q.number]?.answer || '', working: saved[q.number]?.working || '', answer_ink: saved[q.number]?.answer_ink ?? null, working_ink: saved[q.number]?.working_ink ?? null }])); dirty.value.clear(); openWorking.value = {}; saveError.value = ''; conflict.value = false; confirmSubmission.value = false; questionPage.value = 1; }
@@ -758,7 +766,7 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .history-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 12px; background: #818cf824; color: #a5b4fc; }
 .history-icon svg { width: 23px; height: 23px; }
 .history-icon[data-state="marked"] { background: #34d39922; color: #86efac; }
-.history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.history-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; }
 .history-heading .muted { font-size: .8rem; }
 .history-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px; margin-bottom: 14px; }
 .history-filters select { width: 100%; min-width: 0; }
@@ -901,6 +909,7 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 }
 .paper-card-footer { margin-top: auto; }
 .paper-subject { font-size: 1.14rem; font-weight: 760; line-height: 1.2; overflow-wrap: anywhere; }
+.paper-topic { overflow-wrap: anywhere; }
 .paper-grade, .paper-card-action { color: var(--paper-accent); }
 .paper-card-action { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
 .paper-state {

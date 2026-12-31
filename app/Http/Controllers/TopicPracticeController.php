@@ -98,7 +98,17 @@ class TopicPracticeController extends Controller
         $questions = array_values(json_decode($test->questions, true));
         return $this->json(['id' => $test->id, 'revision' => $test->revision, 'questions' => array_column($questions, 'content'),
             'answers' => $test->answers ? json_decode($test->answers, true) : array_fill(0, count($questions), ['answer' => '', 'working' => '']),
-            'results' => $test->results ? json_decode($test->results, true) : null]);
+            'results' => $test->results ? json_decode($test->results, true) : null,
+            'pool' => $test->pool, 'topic_name' => $questions[0]['topic'] ?? 'Topic practice']);
+    }
+
+    public function show(Request $request, string $id)
+    {
+        $user = $request->user();
+        abort_unless(in_array($user->role, ['student', 'tutor', 'admin'], true), 403);
+        $test = DB::table('topic_practice_tests')->where('student_id', $user->id)->where('id', $id)->whereNotNull('results')->first();
+        abort_unless($test, 404);
+        return $this->payload($test);
     }
 
     public function save(Request $request, string $id, TopicPractice $practice, ExactMathAnswerService $maths)

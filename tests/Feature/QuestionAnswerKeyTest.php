@@ -563,6 +563,21 @@ class QuestionAnswerKeyTest extends TestCase
         $this->putJson($url,$body)->assertOk()->assertJsonPath('results.0.correct',false)
             ->assertJsonPath('results.1.correct',true)->assertJsonMissingPath('results.1.working')
             ->assertJsonPath('answers.0.working_ink', $ink);
+        $this->getJson('/api/test-papers?include_practice=1&view=all')->assertOk()
+            ->assertJsonPath('summary.submitted',1)->assertJsonPath('summary.practice_submitted',1)
+            ->assertJsonPath('summary.current',0)->assertJsonPath('summary.past',1)
+            ->assertJsonPath('data.0.id',$test['id'])->assertJsonPath('data.0.kind','practice')
+            ->assertJsonPath('data.0.purpose','topic_practice')->assertJsonPath('data.0.attempt.score',4)
+            ->assertJsonPath('data.0.attempt.total_marks',5)->assertJsonPath('data.0.subject','Mathematics');
+        $this->getJson('/api/test-papers?include_practice=1&view=current')->assertOk()->assertJsonCount(0,'data')->assertJsonPath('summary.past',1);
+        $this->getJson('/api/test-papers?include_practice=1&view=past&subject=Physics')->assertOk()->assertJsonCount(0,'data');
+        $this->getJson('/api/test-papers')->assertOk()->assertJsonCount(0,'data');
+        $this->getJson($url)->assertOk()->assertJsonPath('id',$test['id'])->assertJsonPath('results.0.correct',false)
+            ->assertJsonPath('answers.0.working_ink',$ink)->assertJsonPath('pool',$pool)->assertJsonMissingPath('questions.0.answer');
+        Sanctum::actingAs(User::factory()->create(['role'=>'student']));
+        $this->getJson($url)->assertNotFound();
+        $this->getJson('/api/test-papers?include_practice=1&view=all')->assertOk()->assertJsonCount(0,'data');
+        Sanctum::actingAs($this->student);
         $seen = $test['questions'];
         $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 10)->assertJsonPath('topics.0.resume', false);
         foreach ([10, 10, 5] as $unseen) {
@@ -593,6 +608,28 @@ class QuestionAnswerKeyTest extends TestCase
         QuestionAnswerKey::query()->update(['status'=>'revoked']);
         $this->getJson("$practice/topics")->assertJsonCount(0,'topics');
         $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links', []);
+    }
+
+    public function test_completed_topic_tests_share_student_history_pagination_without_creating_issued_papers(): void
+    {
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $lesson=Lesson::where('topic','A')->sole();
+        $pool=\App\Services\TopicPractice::pool($lesson->grade_id,$lesson->subject_id,$lesson->topic);
+        $questions=[hash('sha256','practice-question')=>['content'=>['text'=>'Calculate 1 + 1.'],'answer'=>'2','working'=>['1 + 1 = 2'],'form'=>'equivalent_numeric','lesson'=>$lesson->id,'topic'=>'Original topic','rule'=>'arithmetic']];
+        $id=(string)Str::uuid();
+        $row=['id'=>$id,'student_id'=>$this->student->id,'pool'=>$pool,'questions'=>json_encode($questions),'answers'=>json_encode([['answer'=>'2','working'=>'']]),'results'=>json_encode([['correct'=>true]]),'created_at'=>now()->subHour(),'updated_at'=>now()->subMinute()];
+        DB::table('topic_practice_tests')->insert($row);
+        DB::table('topic_practice_tests')->insert(array_replace($row,['id'=>(string)Str::uuid(),'results'=>null]));
+        DB::table('topic_practice_tests')->insert(array_replace($row,['id'=>(string)Str::uuid(),'student_id'=>User::factory()->create(['role'=>'student'])->id]));
+        Sanctum::actingAs($this->tutor);
+        $paperId=$this->postJson('/api/admin/test-papers',$this->input)->assertOk()->json('id');
+        Sanctum::actingAs($this->student);
+        $path='/api/test-papers?include_practice=1&view=all&per_page=1';
+        $this->getJson($path)->assertOk()->assertJsonPath('total',2)->assertJsonPath('last_page',2)
+            ->assertJsonPath('data.0.id',$paperId)->assertJsonPath('summary.submitted',1)->assertJsonPath('summary.current',1)->assertJsonPath('summary.past',1);
+        $this->getJson($path.'&page=2')->assertOk()->assertJsonPath('data.0.id',$id)->assertJsonPath('data.0.topics.0','Original topic')->assertJsonPath('data.0.attempt.score',1);
+        $this->getJson('/api/test-papers?include_practice=1&pending_only=1')->assertOk()->assertJsonCount(1,'data')->assertJsonPath('data.0.id',$paperId);
+        $this->assertSame(1,TestPaper::count());
     }
 
     public function test_generation_report_rechecks_approved_keys_without_saving_samples(): void

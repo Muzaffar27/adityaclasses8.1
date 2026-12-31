@@ -4,7 +4,7 @@
             <header class="practice-header" :class="{ 'practice-active': opening || (test && !test.results) }">
                 <router-link :to="{name:'testPapers'}" aria-label="Back to test papers">←<span v-if="!opening && (!test || test.results)">&nbsp;Test papers</span></router-link>
                 <div v-if="opening" role="status">Opening practice…</div>
-                <div v-else><p v-if="!test || test.results" class="eyebrow">Topic practice</p><h1>{{ test ? topics.find(t => t.id === pool)?.name : 'Practise a topic' }}</h1></div>
+                <div v-else><p v-if="!test || test.results" class="eyebrow">Topic practice</p><h1>{{ test ? (topics.find(t => t.id === pool)?.name || test.topic_name || 'Topic test') : 'Practise a topic' }}</h1></div>
                 <p v-if="!test && !opening">Your practice score stays separate from your grades.</p>
             </header>
             <section v-if="!test && !opening">
@@ -23,8 +23,8 @@
             <template v-else-if="test">
                 <div v-if="test.results" class="result-panel" role="status">
                     <h2>Practice score · {{ test.results.filter(r => r.correct).length }} / {{ test.questions.length }}</h2>
-                    <button :disabled="loading" @click="start">Try again</button>
-                    <button @click="test = null">Change topic</button>
+                    <button v-if="topics.some(t => t.id === pool)" :disabled="loading" @click="start">Try again</button>
+                    <button @click="changeTopic">Change topic</button>
                 </div>
                 <section v-else ref="actionPanel" class="action-panel" aria-label="Answer saving and submission">
                     <div class="practice-progress">
@@ -68,7 +68,7 @@
 </template>
 <script setup>
 import { computed, ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
-import { onBeforeRouteLeave, useRoute } from 'vue-router';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import { useTestPresence } from '../composables/useTestPresence';
 import StudentHelp from './common/StudentHelp.vue';
@@ -82,6 +82,7 @@ import { practiceWorking } from '../utils/mathPresentation.mjs';
 
 const topics = ref([]), pool = ref(''), test = ref(null), error = ref('');
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 const questionIndex = ref(0);
 const answerEditors = [];
@@ -97,11 +98,18 @@ async function goToQuestion(index, scrollToQuestion = true) {
     document.querySelector('.practice article:not([style*="display: none"])')?.scrollIntoView({block:'start'});
 }
 const loading = ref(true), saving = ref(false), submitting = ref(false), dirty = ref(false);
-const opening = computed(() => !test.value && loading.value && Boolean(route.query.pool || pool.value));
+const opening = computed(() => !test.value && loading.value && Boolean(route.query.attempt || route.query.pool || pool.value));
 let timer, version = 0;
 async function load() {
     loading.value = true; error.value = ''; pool.value = '';
     try {
+        if (route.query.attempt) {
+            test.value = (await api.get('/test-papers/practice/' + encodeURIComponent(String(route.query.attempt)))).data;
+            pool.value = test.value.pool;
+            try { topics.value = (await api.get('/test-papers/practice/topics', { timeout: 60000 })).data.topics; }
+            catch { topics.value = []; }
+            return;
+        }
         topics.value = (await api.get('/test-papers/practice/topics', { timeout: 60000 })).data.topics;
         if (route.query.pool && topics.value.some(item => item.id === route.query.pool)) {
             pool.value = route.query.pool;
@@ -110,18 +118,23 @@ async function load() {
             error.value = 'Practice is no longer available for this topic.';
         }
     }
-    catch { error.value = 'Could not load practice topics.'; }
+    catch { error.value = route.query.attempt ? 'Could not open this topic test.' : 'Could not load practice topics.'; }
     finally { loading.value = false; }
 }
 async function start() {
     loading.value = true; error.value = '';
     try {
         test.value = (await api.post('/test-papers/practice/' + pool.value + '/start', {}, { timeout: 60000 })).data;
+        if (route.query.attempt) await router.replace({ name: 'topicPractice', query: { pool: pool.value } });
         questionIndex.value = 0;
         showMissing.value = false; confirmSubmission.value = false; dirty.value = false;
         window.scrollTo(0,0);
     } catch (e) { error.value = e.response?.data?.message || 'Could not start the test. Check your access and try again.'; }
     finally { loading.value = false; }
+}
+function changeTopic() {
+    test.value = null;
+    router.replace({ name: 'topicPractice' });
 }
 function edit(i, value) {
     test.value.answers[i] = value;

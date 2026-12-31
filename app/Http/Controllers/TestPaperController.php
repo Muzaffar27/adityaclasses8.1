@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\{LessonAccess, TestPaper, User};
 use Illuminate\Database\Eloquent\Builder;
-use App\Services\SavedTestPaperService;
+use App\Services\{SavedTestPaperService, TopicPracticeHistory};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -16,17 +16,85 @@ class TestPaperController extends Controller
     {
         $service->ensureReady();
         abort_unless(in_array($request->user()->role, ['student', 'tutor', 'admin'], true), 403);
-        $input = $request->validate(['per_page' => 'sometimes|integer|min:1|max:20', 'pending_only' => 'sometimes|boolean']);
+        $input = $request->validate([
+            'per_page' => 'sometimes|integer|min:1|max:20',
+            'pending_only' => 'sometimes|boolean',
+            'include_practice' => 'sometimes|boolean',
+            'view' => 'sometimes|in:all,current,past',
+            'subject' => 'sometimes|nullable|string|max:255',
+        ]);
         $actor = $request->user();
+        $owned = $this->ownedPapers($actor);
+        $history = app(TopicPracticeHistory::class);
+        $practice = $request->boolean('include_practice') && !$request->boolean('pending_only')
+            && DB::getSchemaBuilder()->hasTable('topic_practice_tests') ? $history->completed($actor->id) : null;
+        $currentStatuses = ['available', 'started'];
+        $subjects = isset($input['view']) ? (clone $owned)->distinct()->orderBy('subject_name')->pluck('subject_name') : null;
+        if ($subjects !== null && $practice) $subjects = $subjects->merge($history->subjects($practice))->unique()->sort()->values();
+        $owned->when($input['subject'] ?? null, fn ($query, $subject) => $query->where('subject_name', $subject));
+        if ($practice) $history->filterSubject($practice, $input['subject'] ?? null);
+        $summary = null;
+        if (isset($input['view'])) {
+            $counts = (clone $owned)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+            $current = (int) $counts->only($currentStatuses)->sum();
+            $practiceCount = $practice ? (clone $practice)->count() : 0;
+            $all = (int) $counts->sum() + $practiceCount;
+            $progress = (clone $owned)->join('test_paper_attempts as attempts', 'attempts.paper_id', '=', 'test_papers.id')
+                ->whereIn('test_papers.status', ['submitted', 'awaiting_review', 'marked'])
+                ->whereNotNull('attempts.submitted_at')
+                ->selectRaw('COUNT(*) AS submitted, AVG(CASE WHEN test_papers.status = ? AND attempts.total_marks > 0 THEN 100.0 * attempts.score / attempts.total_marks END) AS average_score', ['marked'])
+                ->selectRaw('AVG(CASE WHEN attempts.started_at IS NOT NULL THEN attempts.duration_seconds END) AS average_seconds, COUNT(CASE WHEN attempts.started_at IS NOT NULL THEN attempts.duration_seconds END) AS timed')
+                ->first();
+            $summary = [
+                'all' => $all, 'current' => $current, 'past' => $all - $current,
+                'submitted' => (int) $progress->submitted + $practiceCount,
+                'practice_submitted' => $practiceCount,
+                'average_score' => $progress->average_score === null ? null : (int) round((float) $progress->average_score),
+                'average_seconds' => $progress->average_seconds === null ? null : (int) round((float) $progress->average_seconds),
+                'timed' => (int) $progress->timed,
+            ];
+            if ($input['view'] === 'current') {
+                $owned->whereIn('status', $currentStatuses);
+                $practice = null;
+            }
+            if ($input['view'] === 'past') $owned->whereNotIn('status', $currentStatuses);
+        }
+        if ($practice) {
+            $page = $this->combinedHistory($owned, $practice, $history, $service, $actor, $input['per_page'] ?? 20);
+            if ($summary !== null) $page += ['summary'=>$summary, 'subjects'=>$subjects];
+            return response()->json($page, 200, self::PRIVATE_HEADERS);
+        }
         $query = $request->boolean('pending_only')
             ? $this->pendingPapers($actor)->orderBy('available_at')->orderBy('id')
-            : $this->ownedPapers($actor)
+            : $owned
                 ->orderByRaw("CASE WHEN status IN ('available', 'started') THEN 0 ELSE 1 END")
                 ->orderByRaw("CASE WHEN status IN ('available', 'started') THEN available_at END ASC")
                 ->orderByDesc('created_at')->orderBy('id');
         $page = $query->with(['batch', 'attempt'])->paginate($input['per_page'] ?? 20);
-        return response()->json(['data' => $page->map(fn ($paper) => $service->payload($paper, $actor, false)),
-            'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()], 200, self::PRIVATE_HEADERS);
+        $result = ['data' => $page->map(fn ($paper) => $service->payload($paper, $actor, false)),
+            'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()];
+        if ($summary !== null) $result += ['summary' => $summary, 'subjects' => $subjects, 'total' => $page->total()];
+        return response()->json($result, 200, self::PRIVATE_HEADERS);
+    }
+
+    private function combinedHistory(Builder $owned, \Illuminate\Database\Query\Builder $practice, TopicPracticeHistory $history,
+        SavedTestPaperService $service, User $actor, int $perPage): array
+    {
+        $papers = (clone $owned)->selectRaw("test_papers.id AS id, 'paper' AS kind,
+            CASE WHEN status IN ('available','started') THEN 0 ELSE 1 END AS priority,
+            CASE WHEN status IN ('available','started') THEN available_at END AS due_at,
+            created_at AS history_at")->toBase();
+        $topicTests = (clone $practice)->selectRaw("practice.id AS id, 'practice' AS kind, 1 AS priority,
+            NULL AS due_at, practice.updated_at AS history_at");
+        $page = DB::query()->fromSub($papers->unionAll($topicTests),'test_history')
+            ->orderBy('priority')->orderBy('due_at')->orderByDesc('history_at')->orderBy('id')->paginate($perPage);
+        $paperIds = $page->getCollection()->where('kind','paper')->pluck('id')->all();
+        $practiceIds = $page->getCollection()->where('kind','practice')->pluck('id')->all();
+        $paperRows = (clone $owned)->whereIn('test_papers.id',$paperIds)->with(['batch','attempt'])->get()->keyBy('id');
+        $practiceRows = $history->rows($practice,$practiceIds);
+        $data = $page->getCollection()->map(fn ($row) => $row->kind === 'practice' ? ($practiceRows[$row->id] ?? null)
+            : (isset($paperRows[$row->id]) ? $service->payload($paperRows[$row->id],$actor,false) : null))->filter()->values();
+        return ['data'=>$data,'current_page'=>$page->currentPage(),'last_page'=>$page->lastPage(),'total'=>$page->total()];
     }
 
     public function store(Request $request, SavedTestPaperService $service)
