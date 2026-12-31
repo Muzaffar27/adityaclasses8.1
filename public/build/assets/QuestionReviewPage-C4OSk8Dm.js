@@ -1,0 +1,1 @@
+import{h as e,i as t,L as a,o,q as r}from"./app-B9-nCAw0.js";import{Q as s}from"./QuestionReviewPanel-BSoBWmdK.js";import"./questionReviewSaves-CSrFOMRA.js";import"./StructuredQuestion-CMoUHJuW.js";const l={__name:"QuestionReviewPage",setup(i){return(n,c)=>(o(),e(a,null,{default:t(()=>[r(s)]),_:1}))}};export{l as default};

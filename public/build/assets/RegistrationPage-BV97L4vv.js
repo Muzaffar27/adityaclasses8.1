@@ -1,0 +1,1 @@
+import{h as t,i as a,L as e,o,q as r}from"./app-B9-nCAw0.js";import s from"./RegistrationPanel-CMGMVduz.js";const p={__name:"RegistrationPage",setup(n){return(c,i)=>(o(),t(e,null,{default:a(()=>[r(s)]),_:1}))}};export{p as default};
