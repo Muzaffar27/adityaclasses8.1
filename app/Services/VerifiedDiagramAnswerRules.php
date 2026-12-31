@@ -165,6 +165,7 @@ class VerifiedDiagramAnswerRules
         if (!empty($content['math']) || count($content['diagrams'] ?? []) !== 1) return null;
         $diagram = $content['diagrams'][0];
         $hash = $diagram['sha256'] ?? '';
+        if ($multipart = (new MultipartAnswerRules($this->maths))->suggestDiagram($hash, $content)) return $multipart;
         if (($content['instructions'] ?? '') === '' && ($content['text'] ?? '') === 'Use the attached table to answer the question.') {
             $table = match ($hash) {
                 'd0be2e8c1f43943e84022ceba4c1a00137374d19af70cfe06bd08062afaacd75' => [[0,10,20,30,40,50,60], [4,12,14,22,18,10], 'm', 'marks', true],

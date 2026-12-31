@@ -7,7 +7,8 @@ use DomainException;
 /** Bounded comparisons, with the required answer form checked as well as equivalence. */
 class AutomaticAlgebraAnswer
 {
-    public const FORMS = ['variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values', 'derivative_expression', 'rounded_angle_values', 'sine_parameters', 'cosine_parameters', 'grouped_statistics'];
+    public const MULTIPART_FORMS = ['labelled_results', 'named_results', 'number_set', 'log_multiple', 'progression_power', 'pi_interval', 'asset_depreciation', 'two_year_depreciation'];
+    public const FORMS = ['variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values', 'derivative_expression', 'rounded_angle_values', 'sine_parameters', 'cosine_parameters', 'grouped_statistics', ...self::MULTIPART_FORMS];
 
     public function __construct(private ExactMathAnswerService $maths) {}
 
@@ -42,6 +43,7 @@ class AutomaticAlgebraAnswer
             return array_replace($suggestion['answer'], ['marking_method' => 'exact_symbolic', 'answer_form' => $form, 'unit_optional' => $suggestion['answer']['unit_optional'] ?? true, 'rubric' => []]);
         }
         if (!empty($suggestion['answer']['unit'])) return null;
+        if (in_array($form, self::MULTIPART_FORMS, true)) return (new MultipartAnswerRules($this->maths))->compare($answer,$answer,$form) === true ? $suggestion['answer'] : null;
         if ($form === 'derivative_expression') return (new DerivativeAnswerRules())->compare($answer, $answer) === true ? $suggestion['answer'] : null;
         if ($form === 'rounded_angle_values') return $this->roundedAngles($answer, $answer) === true ? $suggestion['answer'] : null;
         if (in_array($form, ['sine_parameters', 'cosine_parameters'], true)) return $this->curveParameters($answer, $answer, $form) === true ? $suggestion['answer'] : null;
@@ -59,6 +61,7 @@ class AutomaticAlgebraAnswer
     public function compare(string $response, array $key): ?bool
     {
         $form = $key['answer_form'] ?? '';
+        if (in_array($form, self::MULTIPART_FORMS, true)) return (new MultipartAnswerRules($this->maths))->compare($response,$key['final_answer'] ?? '',$form);
         if ($form === 'derivative_expression') return (new DerivativeAnswerRules())->compare($response, $key['final_answer'] ?? '');
         if ($form === 'rounded_angle_values') return $this->roundedAngles($response, $key['final_answer'] ?? '');
         if (in_array($form, ['sine_parameters', 'cosine_parameters'], true)) return $this->curveParameters($response, $key['final_answer'] ?? '', $form);

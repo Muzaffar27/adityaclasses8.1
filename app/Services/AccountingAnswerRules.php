@@ -30,6 +30,8 @@ class AccountingAnswerRules
             ['^Bought goods '.$amount.' and paid by cheque\.?$', 'Purchases', 'Bank'],
             ['^Received rent in cash '.$amount.'\.?$', 'Cash', 'Rent received'],
             ['^Purchased goods on credit '.$amount.' from AP Ltd\.?$', 'Purchases', 'AP Ltd'],
+            ['^Sold goods on credit to Rahim '.$amount.'\.?$', 'Rahim', 'Sales'],
+            ['^Purchased Van on credit from KB Ltd '.$amount.'\.?$', 'Motor Vehicles', 'KB Ltd'],
         ];
         foreach ($rules as [$pattern, $debit, $credit]) {
             if (!preg_match('/'.$pattern.'/iD', $text, $match)) continue;
@@ -83,12 +85,17 @@ class AccountingAnswerRules
         if (count($parts) !== 2) return null;
         $entries = [];
         foreach ($parts as $part) {
-            if (!preg_match('/^'.$side.'\s+([a-zA-Z][a-zA-Z .]*?)(?:\s+\$\s*([\d,]+))?$/iD', trim($part), $match)) return null;
+            if (!preg_match('/^'.$side.'\s+([a-zA-Z][a-zA-Z .]*?)(?:\s*\(([a-zA-Z ]+)\))?(?:\s+\$\s*([\d,]+))?$/iD', trim($part), $match, PREG_UNMATCHED_AS_NULL)) return null;
             $direction = $this->side($match[1]);
             if (isset($entries[$direction])) return null;
-            $money = isset($match[3]) ? $this->amount($match[3]) : null;
-            if (isset($match[3]) && $money === null) return null;
-            $entries[$direction] = [$this->account($match[2]), $money];
+            $account = $this->account($match[2]);
+            if ($match[3] !== null) {
+                $allowed = ['rahim' => ['accounts receivable', 'debtor'], 'kb ltd' => ['payable', 'creditor', 'accounts payable'], 'motor vehicles' => ['van', 'asset']];
+                if (!in_array(strtolower(trim($match[3])), $allowed[$account] ?? [], true)) return null;
+            }
+            $money = $match[4] !== null ? $this->amount($match[4]) : null;
+            if ($match[4] !== null && $money === null) return null;
+            $entries[$direction] = [$account, $money];
         }
         ksort($entries);
         return $entries;
@@ -101,7 +108,8 @@ class AccountingAnswerRules
 
     private function account(string $text): string
     {
-        return preg_replace('/^the\s+|\s+account$/', '', strtolower(trim(preg_replace('/\s+/u', ' ', $text))));
+        $account = preg_replace('/^the\s+|\s+account$/', '', strtolower(trim(preg_replace('/\s+/u', ' ', $text))));
+        return in_array($account, ['van', 'motor vehicle', 'motor vehicles'], true) ? 'motor vehicles' : $account;
     }
 
     private function amount(string $text): ?int

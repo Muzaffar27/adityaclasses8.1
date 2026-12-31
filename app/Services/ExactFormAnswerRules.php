@@ -154,10 +154,11 @@ class ExactFormAnswerRules
 
     private function binomialSolution(string $text, bool $firstFour): ?string
     {
-        if (!preg_match('/^\(([1-9]\d?)([+-])([1-9]\d?)?x\)\^([2-9]|1[0-2])$/D', $text, $match)) return null;
+        if (!preg_match('/^\(([1-9]\d?)([+-])([1-9]\d?)?(a?)x\)\^([2-9]|1[0-2])$/D', $text, $match)) return null;
         $constant = (int) $match[1];
         $linear = ($match[2] === '-' ? -1 : 1) * (int) ($match[3] !== '' ? $match[3] : 1);
-        $power = (int) $match[4];
+        $parameter = $match[4];
+        $power = (int) $match[5];
         if ($firstFour && $power < 3) return null;
         $answer = '';
         $choose = 1;
@@ -165,7 +166,10 @@ class ExactFormAnswerRules
             $coefficient = $choose * $constant ** ($power - $index) * $linear ** $index;
             if (!is_int($coefficient) || abs($coefficient) > 100000000) return null;
             $answer .= ($coefficient < 0 ? '-' : ($index ? '+' : '')).($index && abs($coefficient) === 1 ? '' : abs($coefficient));
-            if ($index) $answer .= 'x'.($index > 1 ? '^'.$index : '');
+            if ($index) {
+                $exponent = $index > 1 ? '^'.$index : '';
+                $answer .= ($parameter !== '' ? $parameter.$exponent : '').'x'.$exponent;
+            }
             $choose = intdiv($choose * ($power - $index), $index + 1);
         }
         return $answer;
@@ -177,14 +181,21 @@ class ExactFormAnswerRules
         $terms = [];
         $last = -1;
         foreach (preg_split('/(?=[+-])/', $text, -1, PREG_SPLIT_NO_EMPTY) as $term) {
+            $parameter = false;
             if (preg_match('/^([+-]?\d{1,9})$/D', $term, $match)) {
                 $power = 0; $coefficient = (int) $match[1];
             } elseif (preg_match('/^([+-]?)(\d{1,9})?\*?x(?:\^([1-9]|1[0-2]))?$/D', $term, $match)) {
                 $power = (int) ($match[3] ?? 1);
                 $coefficient = ($match[1] === '-' ? -1 : 1) * (int) (($match[2] ?? '') !== '' ? $match[2] : 1);
+            } elseif (preg_match('/^([+-]?)(\d{1,9})?\*?(a|x)(?:\^([1-9]|1[0-2]))?\*?(a|x)(?:\^([1-9]|1[0-2]))?$/D', $term, $match, PREG_UNMATCHED_AS_NULL)) {
+                $power = (int) ($match[4] ?? 1);
+                if ($match[3] === $match[5] || $power !== (int) ($match[6] ?? 1)) return null;
+                $parameter = true;
+                $coefficient = ($match[1] === '-' ? -1 : 1) * (int) ($match[2] ?? 1);
             } else return null;
-            if (!$coefficient || isset($terms[$power]) || ($ascending && $power <= $last)) return null;
-            $terms[$power] = $coefficient;
+            $termKey = $parameter ? 'ax'.$power : $power;
+            if (!$coefficient || isset($terms[$termKey]) || ($ascending && $power <= $last)) return null;
+            $terms[$termKey] = $coefficient;
             $last = $power;
         }
         ksort($terms);

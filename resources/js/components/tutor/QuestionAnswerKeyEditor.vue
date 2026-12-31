@@ -98,6 +98,14 @@
                                 <option value="sine_parameters">Sine curve parameters</option>
                                 <option value="cosine_parameters">Cosine curve parameters</option>
                                 <option value="grouped_statistics">Grouped data class and mean</option>
+                                <option value="labelled_results">Labelled multi-part results</option>
+                                <option value="named_results">Named numerical values</option>
+                                <option value="number_set">Unordered numerical answers</option>
+                                <option value="log_multiple">Multiple of ln 2</option>
+                                <option value="progression_power">Progression power expression</option>
+                                <option value="pi_interval">Exact radian interval</option>
+                                <option value="asset_depreciation">Asset depreciation by year</option>
+                                <option value="two_year_depreciation">Equal annual depreciation</option>
                             </select>
                         </label>
                         <label v-if="(form.marking_method === 'exact_numeric' || form.answer_form === 'pi_multiple') && form.unit"><span><input v-model="form.unit_optional" type="checkbox" /> Allow answer without unit</span></label>

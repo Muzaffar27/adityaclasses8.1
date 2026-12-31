@@ -21,6 +21,7 @@ class ExactMathAnswerService
         if ($choice = (new VerifiedChoiceAnswerRules())->suggest($content)) return $choice;
         if ($accounting = (new AccountingAnswerRules())->suggest($content)) return $accounting;
         if ($derivative = (new DerivativeAnswerRules())->suggest($content)) return $derivative;
+        if ($multipart = (new MultipartAnswerRules($this))->suggest($content)) return $multipart;
         if ($logarithmic = (new LogarithmicAnswerRules($this))->suggest($content)) return $logarithmic;
         if ($structured = (new StructuredNumericAnswerRules($this))->suggest($content)) return $structured;
         if ($exactForm = (new ExactFormAnswerRules($this))->suggest($content)) return $exactForm;
