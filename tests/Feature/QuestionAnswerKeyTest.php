@@ -255,6 +255,32 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame($new->id, $service->approvedFor([$this->question=>['content'=>$content]])[$this->question]->id);
     }
 
+    public function test_graph_upgrade_preserves_tutor_reference_and_exposes_only_blank_plot(): void
+    {
+        $disk=Storage::disk('local');
+        $bank=json_decode($disk->get('structured/bank.json'),true);
+        $question=&$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions']='';
+        $question['text']='Draw the graph of y = 2(x + 1)² − 2 showing intersections with the axes.';
+        $disk->put('structured/bank.json',json_encode($bank));
+        $service=app(QuestionAnswerKeyService::class);
+        $content=$service->currentQuestion($this->question)['content'];
+        $reference=app(ExactMathAnswerService::class)->suggest($content)['answer']['final_answer'];
+        $answer=array_replace($this->answer(),['final_answer'=>$reference,'accepted_answers'=>[], 'working'=>['Sketch the parabola through the verified points.'], 'marking_method'=>'tutor_review','answer_form'=>'tutor_review','marks'=>'1.00','rubric'=>[['description'=>'Correct curve and intersections.','marks'=>'1.00']]]);
+        $old=$this->draft($answer);$this->approve($old);
+        $new=$service->upgradeApprovedAutomatic($this->tutor,$this->question,$old['question_content_hash'],$old['id']);
+        $this->assertSame('graph_sketch',$new->answer['answer_form']);
+        $this->assertSame('tutor_review',QuestionAnswerKey::findOrFail($old['id'])->answer['marking_method']);
+        $this->assertNull(app(ExactMathAnswerService::class)->compareFinalAnswer($reference,$new->answer));
+        $paper=$this->postJson('/api/admin/test-papers',$this->input)->assertOk()->json();
+        $graph=collect($paper['questions'])->firstWhere('source_question_id',$this->question);
+        $this->assertNotNull($graph['graph_input']??null);
+        $this->assertArrayNotHasKey('reference',$graph['graph_input']);
+        $this->assertArrayNotHasKey('vertex',$graph['graph_input']);
+        $this->assertArrayNotHasKey('marking_snapshot',$graph);
+    }
+
     public function test_answer_approval_publishes_verified_practice_once(): void
     {
         (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();

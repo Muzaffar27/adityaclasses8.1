@@ -106,6 +106,19 @@
                                 <option value="pi_interval">Exact radian interval</option>
                                 <option value="asset_depreciation">Asset depreciation by year</option>
                                 <option value="two_year_depreciation">Equal annual depreciation</option>
+                                <option value="spinner_table">Complete possibility table and probabilities</option>
+                                <option value="cosine_readings">Curve parameters and related values</option>
+                                <option value="cubic_readings">Cubic equation and solution intervals</option>
+                                <option value="gp_divergence">Geometric progression and convergence</option>
+                                <option value="trial_balance">Complete trial balance</option>
+                                <option value="income_statement">Complete income statement</option>
+                                <option value="financial_position">Statement of financial position</option>
+                                <option value="cash_account">Complete cash or bank account</option>
+                                <option value="three_column_cash_book">Three-column cash book</option>
+                                <option value="reviewed_short_answer">Verified short answer with tutor fallback</option>
+                                <option value="verified_proof">Complete verified identity proof</option>
+                                <option value="progression_proof">Progression proof and numerical answers</option>
+                                <option value="graph_sketch">Drawn graph and requested values</option>
                             </select>
                         </label>
                         <label v-if="(form.marking_method === 'exact_numeric' || form.answer_form === 'pi_multiple') && form.unit"><span><input v-model="form.unit_optional" type="checkbox" /> Allow answer without unit</span></label>

@@ -19,9 +19,13 @@ class ExactMathAnswerService
         if (!empty($content['diagrams']) && ($reviewed = (new VerifiedDiagramAnswerRules($this))->suggest($content))) return $reviewed;
         if (!empty($content['diagrams']) && ($draft = $this->geometryDraft($content))) return $draft;
         if ($choice = (new VerifiedChoiceAnswerRules())->suggest($content)) return $choice;
+        if ($shortAnswer = (new ReviewedShortAnswerRules())->suggest($content)) return $shortAnswer;
         if ($accounting = (new AccountingAnswerRules())->suggest($content)) return $accounting;
         if ($derivative = (new DerivativeAnswerRules())->suggest($content)) return $derivative;
         if ($multipart = (new MultipartAnswerRules($this))->suggest($content)) return $multipart;
+        if ($remaining = (new RemainingWorksheetAnswerRules($this))->suggest($content)) return $remaining;
+        if ($progressionProof = (new ProgressionProofRules())->suggest($content)) return $progressionProof;
+        if ($graphSketch = (new GraphSketchAnswerRules())->suggest($content)) return $graphSketch;
         if ($logarithmic = (new LogarithmicAnswerRules($this))->suggest($content)) return $logarithmic;
         if ($structured = (new StructuredNumericAnswerRules($this))->suggest($content)) return $structured;
         if ($exactForm = (new ExactFormAnswerRules($this))->suggest($content)) return $exactForm;
@@ -230,6 +234,10 @@ class ExactMathAnswerService
     public function completeFinalAnswer(string $answer): bool
     {
         $answer = trim($answer);
+        if (str_starts_with($answer, 'G1|')) {
+            $drawing = (new GraphSketchAnswerRules())->decode($answer);
+            return $drawing !== null && !empty($drawing[0]);
+        }
         if (str_starts_with($answer, '\(') && str_ends_with($answer, '\)')) {
             $answer = substr($answer, 2, -2);
         }

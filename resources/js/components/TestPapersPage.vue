@@ -285,7 +285,9 @@
                     </WorkingQuestion>
                     <section v-if="submittedPaper" class="answer-review" aria-label="Answer review">
                         <h4>{{ reviewing ? 'Student’s answer' : 'Your answer' }}</h4>
-                        <MathsEntryField v-if="drafts[question.number]?.answer" :model-value="drafts[question.number].answer"
+                        <GraphSketchInput v-if="question.graph_input && drafts[question.number]?.answer?.startsWith('G1|')" :model-value="drafts[question.number].answer" :config="question.graph_input" read-only />
+                        <p v-else-if="question.answer_input && drafts[question.number]?.answer" class="structured-response">{{ drafts[question.number].answer }}</p>
+                        <MathsEntryField v-else-if="drafts[question.number]?.answer" :model-value="drafts[question.number].answer"
                             :label="`Question ${questionOffset + index + 1} submitted final answer`" :maximum="1000" read-only />
                         <p v-else class="unanswered-response">No final answer submitted</p>
                         <div v-if="question.result?.correct === false" class="answer-correction">
@@ -300,10 +302,10 @@
                         </div>
                         <details v-if="drafts[question.number]?.working || drafts[question.number]?.working_ink || drafts[question.number]?.answer_ink" class="submitted-working" @toggle="openWorking[question.number] = $event.target.open">
                             <summary><ChevronRightIcon class="disclosure-icon" aria-hidden="true" /><span>{{ reviewing ? 'View student’s working' : 'View your working' }}</span></summary>
-                            <MathsAnswerEditor v-if="openWorking[question.number]" :model-value="drafts[question.number]" :number="questionOffset + index + 1" read-only :handwriting-available="Boolean(drafts[question.number]?.working_ink)" />
+                            <MathsAnswerEditor v-if="openWorking[question.number]" :model-value="drafts[question.number]" :number="questionOffset + index + 1" read-only :handwriting-available="Boolean(drafts[question.number]?.working_ink)" :graph-config="question.graph_input" :answer-input="question.answer_input" />
                         </details>
                     </section>
-                    <MathsAnswerEditor v-else-if="drafts[question.number] && (paper.status !== 'available' || reviewing)" :ref="el => { answerEditors[index] = el }" :key="`${paper.id}-${question.number}`" :model-value="drafts[question.number]" :number="questionOffset + index + 1" :read-only="!canEdit || busy" :handwriting-available="Boolean(paper.handwriting_available)" @update:model-value="editAnswer(question.number, $event)">
+                    <MathsAnswerEditor v-else-if="drafts[question.number] && (paper.status !== 'available' || reviewing)" :ref="el => { answerEditors[index] = el }" :key="`${paper.id}-${question.number}`" :model-value="drafts[question.number]" :number="questionOffset + index + 1" :read-only="!canEdit || busy" :handwriting-available="Boolean(paper.handwriting_available)" :graph-config="question.graph_input" :answer-input="question.answer_input" @update:model-value="editAnswer(question.number, $event)">
                         <template v-if="canEdit" #paper-actions>
                             <div class="paper-writing-actions">
                                 <button type="button" :aria-pressed="Boolean(pinnedQuestions[question.number])"
@@ -343,6 +345,7 @@ import Layout from './common/Layout.vue';
 import WorkingQuestion from './common/WorkingQuestion.vue';
 import { completeFinalAnswer } from '../utils/mathsKeypad.mjs';
 import MathsAnswerEditor from './common/MathsAnswerEditor.vue';
+import GraphSketchInput from './common/GraphSketchInput.vue';
 import MathsEntryField from './common/MathsEntryField.vue';
 import AnswerMathText from './common/AnswerMathText.vue';
 import { useAuthStore } from '../stores/auth';
@@ -1148,6 +1151,7 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .answer-review .disclosure-icon { display: block; flex: none; width: 14px; height: 14px; stroke-width: 2.25; }
 .answer-review details[open] > summary .disclosure-icon { transform: rotate(90deg); }
 .submitted-working { grid-column: 1 / -1; }
+.structured-response { white-space: pre-wrap; overflow-wrap: anywhere; color: #172a44; }
 .submitted-working summary { color: var(--app-accent); }
 .answer-review ul { list-style: disc; margin: .4rem 0 0 1.25rem; }
 .answer-review li { margin-bottom: .3rem; }

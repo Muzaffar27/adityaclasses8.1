@@ -153,6 +153,19 @@ class QuestionAnswerKeyService
         $verified = ($suggestion['answer']['marking_method'] ?? null) === 'exact_numeric' ? $suggestion['answer']
             : (new AutomaticAlgebraAnswer($this->maths))->verifiedKey($content, $suggestion);
         if (!$verified) return null;
+        if (($verified['answer_form'] ?? '') === 'verified_proof') {
+            return (new VerifiedProofAnswerRules())->matchesReviewed($content, $answer, $verified) ? array_replace($verified, ['marks'=>'1.00']) : null;
+        }
+        if (($verified['answer_form'] ?? '') === 'progression_proof') {
+            return (new ProgressionProofRules())->matchesReviewed($content, $answer, $verified) ? array_replace($verified, ['marks'=>'1.00']) : null;
+        }
+        if (($verified['answer_form'] ?? '') === 'graph_sketch') {
+            $graphs=new GraphSketchAnswerRules();
+            foreach ([$answer['final_answer'], ...($answer['accepted_answers'] ?? [])] as $reference) {
+                if (!$graphs->matchesReference($reference,$verified['final_answer'])) return null;
+            }
+            return array_replace($verified,['marks'=>'1.00']);
+        }
         $comparison = $verified['marking_method'] === 'exact_numeric' && $verified['answer_form'] !== 'approximate_numeric' ? array_replace($verified, ['answer_form' => 'equivalent_numeric']) : $verified;
         foreach ([$answer['final_answer'], ...($answer['accepted_answers'] ?? [])] as $accepted) {
             if (!$this->maths->matchesReviewedAnswer($accepted, $comparison, $suggestion['reviewed_variable'] ?? null)) return null;
@@ -315,6 +328,13 @@ class QuestionAnswerKeyService
                 if (!$verified || $answer['answer_form'] !== $verified['answer_form'] || ($answer['unit'] ?? null) !== ($verified['unit'] ?? null)
                     || (bool) ($answer['unit_optional'] ?? false) !== (bool) ($verified['unit_optional'] ?? false)) {
                     throw new DomainException('The question does not have a verified solution in this automatic marking form.');
+                }
+                if ($answer['answer_form'] === 'graph_sketch') {
+                    $graphs = new GraphSketchAnswerRules();
+                    foreach ([$answer['final_answer'], ...$answer['accepted_answers']] as $reference) {
+                        if (!$graphs->matchesReference($reference,$verified['final_answer'])) throw new DomainException('The graph reference must agree with the verified source.');
+                    }
+                    return ['method'=>'exact_algebra_agrees','solver_version'=>$suggestion['generator'],'human_approval_required'=>true];
                 }
                 $keyComparison = $answer['answer_form'] === 'pi_multiple' ? array_replace($verified, ['unit_optional' => true]) : $verified;
                 $savedComparison = $answer['answer_form'] === 'pi_multiple' ? array_replace($answer, ['unit_optional' => true]) : $answer;

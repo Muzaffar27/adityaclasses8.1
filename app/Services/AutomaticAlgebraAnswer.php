@@ -8,7 +8,7 @@ use DomainException;
 class AutomaticAlgebraAnswer
 {
     public const MULTIPART_FORMS = ['labelled_results', 'named_results', 'number_set', 'log_multiple', 'progression_power', 'pi_interval', 'asset_depreciation', 'two_year_depreciation'];
-    public const FORMS = ['variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values', 'derivative_expression', 'rounded_angle_values', 'sine_parameters', 'cosine_parameters', 'grouped_statistics', ...self::MULTIPART_FORMS];
+    public const FORMS = ['variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values', 'derivative_expression', 'rounded_angle_values', 'sine_parameters', 'cosine_parameters', 'grouped_statistics', ...self::MULTIPART_FORMS, ...RemainingWorksheetAnswerRules::FORMS, 'trial_balance', ...FinancialStatementAnswerRules::FORMS, 'cash_account', 'three_column_cash_book', 'reviewed_short_answer', 'verified_proof', 'progression_proof', 'graph_sketch'];
 
     public function __construct(private ExactMathAnswerService $maths) {}
 
@@ -43,6 +43,15 @@ class AutomaticAlgebraAnswer
             return array_replace($suggestion['answer'], ['marking_method' => 'exact_symbolic', 'answer_form' => $form, 'unit_optional' => $suggestion['answer']['unit_optional'] ?? true, 'rubric' => []]);
         }
         if (!empty($suggestion['answer']['unit'])) return null;
+        if (in_array($form, RemainingWorksheetAnswerRules::FORMS, true)) return (new RemainingWorksheetAnswerRules($this->maths))->compare($answer,$answer,$form) === true ? $suggestion['answer'] : null;
+        if ($form === 'trial_balance') return (new TrialBalanceAnswerRules())->compare($answer,$answer) === true ? $suggestion['answer'] : null;
+        if ($form === 'cash_account') return (new CashAccountAnswerRules())->compare($answer,$answer) === true ? $suggestion['answer'] : null;
+        if ($form === 'reviewed_short_answer') return (new ReviewedShortAnswerRules())->compare($answer,$answer) === true ? $suggestion['answer'] : null;
+        if ($form === 'verified_proof') return (new VerifiedProofAnswerRules())->compare($answer,$answer) === true ? $suggestion['answer'] : null;
+        if ($form === 'progression_proof') return (new ProgressionProofRules())->compare($answer,$answer) === true ? $suggestion['answer'] : null;
+        if ($form === 'graph_sketch') return (new GraphSketchAnswerRules())->matchesReference($answer,$answer) ? $suggestion['answer'] : null;
+        if ($form === 'three_column_cash_book') return (new ThreeColumnCashBookRules())->compare($answer,$answer) === true ? $suggestion['answer'] : null;
+        if (in_array($form, FinancialStatementAnswerRules::FORMS, true)) return (new FinancialStatementAnswerRules())->compare($answer,$answer,$form) === true ? $suggestion['answer'] : null;
         if (in_array($form, self::MULTIPART_FORMS, true)) return (new MultipartAnswerRules($this->maths))->compare($answer,$answer,$form) === true ? $suggestion['answer'] : null;
         if ($form === 'derivative_expression') return (new DerivativeAnswerRules())->compare($answer, $answer) === true ? $suggestion['answer'] : null;
         if ($form === 'rounded_angle_values') return $this->roundedAngles($answer, $answer) === true ? $suggestion['answer'] : null;
@@ -61,6 +70,15 @@ class AutomaticAlgebraAnswer
     public function compare(string $response, array $key): ?bool
     {
         $form = $key['answer_form'] ?? '';
+        if (in_array($form, RemainingWorksheetAnswerRules::FORMS, true)) return (new RemainingWorksheetAnswerRules($this->maths))->compare($response,$key['final_answer'] ?? '',$form);
+        if ($form === 'trial_balance') return (new TrialBalanceAnswerRules())->compare($response,$key['final_answer'] ?? '');
+        if ($form === 'cash_account') return (new CashAccountAnswerRules())->compare($response,$key['final_answer'] ?? '');
+        if ($form === 'reviewed_short_answer') return (new ReviewedShortAnswerRules())->compare($response,$key['final_answer'] ?? '');
+        if ($form === 'verified_proof') return (new VerifiedProofAnswerRules())->compare($response,$key['final_answer'] ?? '');
+        if ($form === 'progression_proof') return (new ProgressionProofRules())->compare($response,$key['final_answer'] ?? '');
+        if ($form === 'graph_sketch') return (new GraphSketchAnswerRules())->compare($response,$key['final_answer'] ?? '');
+        if ($form === 'three_column_cash_book') return (new ThreeColumnCashBookRules())->compare($response,$key['final_answer'] ?? '');
+        if (in_array($form, FinancialStatementAnswerRules::FORMS, true)) return (new FinancialStatementAnswerRules())->compare($response,$key['final_answer'] ?? '',$form);
         if (in_array($form, self::MULTIPART_FORMS, true)) return (new MultipartAnswerRules($this->maths))->compare($response,$key['final_answer'] ?? '',$form);
         if ($form === 'derivative_expression') return (new DerivativeAnswerRules())->compare($response, $key['final_answer'] ?? '');
         if ($form === 'rounded_angle_values') return $this->roundedAngles($response, $key['final_answer'] ?? '');
@@ -169,13 +187,14 @@ class AutomaticAlgebraAnswer
     private function roundedAngles(string $response, string $expected): ?bool
     {
         $target = $this->assignments($expected, null, false, true);
-        if ($target === null || array_keys($target) !== ['x']) return null;
+        if ($target === null || count($target) !== 1) return null;
+        $variable = array_key_first($target);
         $response = str_replace(['≈', '\\approx', '−', '\\left', '\\right', '\\quad', '\\qquad', '\\,', '\\text{or}', '\\text{and}'], ['=', '=', '-', '', '', ' ', ' ', ' ', ' or ', ' and '], $response);
         $actual = $this->assignments($response, $target, false, true);
-        if ($actual === null || array_keys($actual) !== ['x']) return null;
-        if (count($actual['x']) !== count($target['x'])) return false;
-        $targetValues = array_map(fn ($value) => $value[0]/$value[1], $target['x']);
-        $actualValues = array_map(fn ($value) => $value[0]/$value[1], $actual['x']);
+        if ($actual === null || array_keys($actual) !== [$variable]) return null;
+        if (count($actual[$variable]) !== count($target[$variable])) return false;
+        $targetValues = array_map(fn ($value) => $value[0]/$value[1], $target[$variable]);
+        $actualValues = array_map(fn ($value) => $value[0]/$value[1], $actual[$variable]);
         sort($targetValues); sort($actualValues);
         foreach ($targetValues as $i => $value) if ($actualValues[$i] <= 0 || $actualValues[$i] >= 360 || abs($actualValues[$i]-$value) > 0.050001) return false;
         return true;

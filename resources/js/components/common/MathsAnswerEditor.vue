@@ -28,7 +28,18 @@
             </div>
             <div ref="answerBody" class="response-body" :class="{ 'selected-field': opened && field === 'answer' }">
                 <div class="response-label">Final answer <button v-if="!readOnly" type="button" class="question-return" @click="viewQuestion">View question</button></div>
-                <MathsEntryField :ref="element => inputs.answer = element" :model-value="modelValue.answer"
+                <GraphSketchInput v-if="graphConfig" :model-value="modelValue.answer" :config="graphConfig" :read-only="readOnly"
+                    @pointerdown="closeKeyboard" @focusin="closeKeyboard" @update:model-value="typed('answer', $event)" />
+                <template v-else-if="answerInput">
+                    <p class="structured-help" v-if="!readOnly">{{ answerInputHelp }}</p>
+                    <details v-if="!readOnly && answerInputLayout" class="structured-layout">
+                        <summary>Answer layout</summary>
+                        <pre>{{ answerInputLayout }}</pre>
+                    </details>
+                    <textarea ref="plainAnswer" class="structured-answer" :value="modelValue.answer" :aria-label="'Question ' + number + ' final answer'"
+                        :readonly="readOnly" rows="5" maxlength="1000" @focus="closeKeyboard" @input="typed('answer', $event.target.value)" />
+                </template>
+                <MathsEntryField v-else :ref="element => inputs.answer = element" :model-value="modelValue.answer"
                     :label="'Question ' + number + ' final answer'" :maximum="1000" :read-only="readOnly"
                     @update:model-value="typed('answer', $event)" @activate="openKeyboard('answer')" @limit="limitReached = $event" />
                 <HandwritingPad v-if="modelValue.answer_ink?.strokes?.length"
@@ -89,9 +100,10 @@ import { usePressRepeat } from '../../composables/pressRepeat';
 
 import MathsEntryField from './MathsEntryField.vue';
 import HandwritingPad from './HandwritingPad.vue';
+import GraphSketchInput from './GraphSketchInput.vue';
 import TestPageScrollbar from './TestPageScrollbar.vue';
 
-const props = defineProps({ modelValue: { type: Object, required: true }, number: { type: Number, required: true }, readOnly: Boolean, handwritingAvailable: Boolean });
+const props = defineProps({ modelValue: { type: Object, required: true }, number: { type: Number, required: true }, readOnly: Boolean, handwritingAvailable: Boolean, graphConfig: Object, answerInput: String });
 const emit = defineEmits(['update:modelValue']);
 const field = ref('working');
 const inputs = { answer: null, working: null };
@@ -101,6 +113,30 @@ const typingMode = ref(false);
 const backspaceRepeat = usePressRepeat(65);
 const page = ref('123');
 const editor = ref(null), panel = ref(null), grid = ref(null), answerBody = ref(null), pad = ref(null);
+const plainAnswer = ref(null);
+const answerInputHelp = computed(() => ({
+    spinner_table: 'Enter the five rows in the requested order, separated by semicolons or new lines, followed by (ii)(a) and (b).',
+    cosine_readings: 'Label each part, including any subparts, and enter all requested values.',
+    cubic_readings: 'Label (a) the equation and (b) the solution intervals.',
+    gp_divergence: 'Label each part and include the reason for convergence or divergence.',
+    trial_balance: 'Write Debit and Credit sections with every account name and amount, separated by semicolons. State the total on each side.',
+    income_statement: 'Include revenue, inventory and purchases adjustments, cost of sales, gross profit, other income, each expense and profit. Label the amounts and totals.',
+    financial_position: 'Use Non-current assets, Current assets, Capital, Non-current loan (if applicable) and Current liabilities sections. Include the totals.',
+    cash_account: 'Use Debit and Credit sections with the date, account and amount for each entry. Include the total and balance brought down.',
+    three_column_cash_book: 'Use debit and credit sections with dates, accounts, cash, bank and discount amounts. Include the balances brought down and any requested purchases journal.',
+    reviewed_short_answer: 'Write your complete answer in words.',
+    verified_proof: 'Write the complete chain of equations, including the intermediate steps.',
+    progression_proof: 'Label all parts and write the complete sum derivation and the requested values.',
+}[props.answerInput] || 'Include all requested parts.'));
+const answerInputLayout = computed(() => ({
+    spinner_table: '(i) row 1 values; row 2 values; row 3 values; row 4 values; row 5 values. (ii)(a) fraction; (b) fraction',
+    trial_balance: 'Debit: account amount; account amount; … .\nCredit: account amount; account amount; … .\nTotal each amount.',
+    income_statement: 'Revenue amount [less returns inwards amount = net sales amount].\nOpening inventory amount + purchases amount [− returns outwards amount] [+ carriage inwards amount] − closing inventory amount = cost of sales amount.\nGross profit amount. Add other income name amount = amount.\nExpenses: expense name amount; expense name amount; …; total amount.\nProfit for year amount.',
+    financial_position: 'Non-current assets: name amount; …; total amount.\nCurrent assets: name amount; …; total amount.\nTotal assets amount. Capital amount + profit amount − drawings amount = closing equity amount.\n[Non-current loan amount.] Current liabilities: name amount; …; total amount.\nTotal equity and liabilities amount.',
+    cash_account: 'Debit: Month day account amount; … .\nCredit: Month day account amount; … .\nTotal each amount. Month day balance b/d amount debit or credit.',
+    three_column_cash_book: '[Purchases journal if requested.]\nCash book debit: Month day account cash amount, discount allowed amount; … .\nCredit: Month day account bank amount, discount received amount; … .\nMonth day balances b/d cash amount and bank amount; discount allowed total amount; discount received total amount.',
+    verified_proof: 'First expression = intermediate expression = … = final expression',
+}[props.answerInput] || ''));
 const tabs = ['123', 'Maths', 'Vars', 'Trig', 'More'];
 const slice = ref(0), gridWidth = ref(320), panelHeight = ref(0);
 const hasSlots = computed(() => props.modelValue[field.value]?.includes('\\placeholder'));
@@ -193,6 +229,13 @@ watch(panel, element => {
 }, { flush: 'post' });
 
 async function focusAnswer() {
+    if (props.graphConfig || props.answerInput) {
+        closeKeyboard();
+        answerBody.value?.scrollIntoView({ block: 'start' });
+        if (props.graphConfig) answerBody.value?.querySelector('canvas')?.focus();
+        else plainAnswer.value?.focus();
+        return;
+    }
     await openKeyboard('answer');
     if (hasSlots.value) activeInput()?.navigate('moveToNextPlaceholder');
 }
@@ -297,6 +340,11 @@ onUnmounted(() => {
 .response-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:700;margin-bottom:5px}
 .answer-editor .question-return{font-size:12px;padding:5px 8px;min-height:44px;background:#f5f8fa}
 .response-body :deep(math-field){min-height:64px;padding:10px 8px}
+.structured-help{font-size:.85rem;color:#475569;margin:4px 0 8px}
+.structured-layout{margin:4px 0 8px;color:#475569;font-size:.85rem}
+.structured-layout summary{cursor:pointer;text-decoration:underline;min-height:32px;display:list-item}
+.structured-layout pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0;padding:8px;border-radius:6px;background:#f1f5f9}
+.structured-answer{width:100%;min-height:120px;resize:vertical;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#172a44;padding:10px;font:inherit;line-height:1.5}
 .selected-field{background:#eaf3fc}
 .keyboard-toggle[aria-pressed=true]{background:#dceafa!important;border-color:#729ac0!important}
 .answer-editor button,.answer-keyboard button{font:inherit;min-height:44px;padding:8px;border:1px solid #bac4d2;border-radius:8px;background:white;color:#172b45;cursor:pointer}

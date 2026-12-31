@@ -323,6 +323,14 @@ class SavedTestPaperService
                 'url' => "/api/test-papers/{$paper->id}/diagrams/{$d['sha256']}",
                 'width' => $d['width'] ?? null, 'height' => $d['height'] ?? null], $content['diagrams']);
             $item = ['number' => $q->position, 'content' => $content];
+            $form = $q->marking_snapshot['answer']['answer_form'] ?? null;
+            if ($form === 'graph_sketch') {
+                $graph = (new GraphSketchAnswerRules())->descriptor($q->content);
+                if ($graph) $item['graph_input'] = $graph;
+            }
+            if (in_array($form, ['spinner_table','cosine_readings','cubic_readings','gp_divergence','trial_balance','income_statement','financial_position','cash_account','three_column_cash_book','reviewed_short_answer','verified_proof','progression_proof'], true)) {
+                $item['answer_input'] = $form;
+            }
             if (isset($marking[$q->position])) $item['result'] = $marking[$q->position];
             if ($actor->role !== 'student') $item += ['source_question_id' => $q->source_question_id, 'topic' => $q->topic, 'provenance' => $q->provenance];
             return $item;
