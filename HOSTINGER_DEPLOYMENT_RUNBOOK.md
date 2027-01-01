@@ -144,10 +144,16 @@ After the preview is correct, apply through the approved `/admin/migrate` proces
 `public_html` is a separate physical directory. Copy only the compiled build directory:
 
 ```text
+find /home/u539496203/domains/adityaclasses.mu/adityaclasses/public/build/assets \
+  -type f -exec chmod 644 {} +
 cp -a \
   /home/u539496203/domains/adityaclasses.mu/adityaclasses/public/build/. \
   /home/u539496203/domains/adityaclasses.mu/public_html/build/
+find /home/u539496203/domains/adityaclasses.mu/public_html/build/assets \
+  -type f -exec chmod 644 {} +
 ```
+
+Git tracks executable status, not read permissions. Normalize the permissions of compiled public assets before copying and after publishing, including older hashed assets still used by cached sessions.
 
 Do not copy the whole `public/` directory. This protects `.htaccess`, `index.php`, images, PWA files, and server-specific files.
 
@@ -187,7 +193,7 @@ Leaving old hashed build assets is safe; the new `manifest.json` references only
    ```
 
 6. Make a no-cache HTTPS request to `https://adityaclasses.mu/` and confirm HTTP 200.
-7. Confirm the HTML references the new build filenames and that each referenced CSS/JavaScript URL returns HTTP 200.
+7. Confirm the HTML references the new build filenames. Check that every CSS and JavaScript asset listed in the live manifest returns HTTP 200, including lazy-loaded Tutor Space panels. A matching manifest or file checksum alone does not establish HTTP accessibility. Stop if any asset is missing or returns a non-200 response.
 8. Ask the user to perform an authenticated smoke test of the changed tutor/student workflow and use `Ctrl + Shift + R` if cached assets appear.
 9. For a release that includes automatic test papers, complete the scheduler check below before signing off.
 
