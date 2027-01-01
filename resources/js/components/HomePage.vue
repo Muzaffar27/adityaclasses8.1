@@ -3,20 +3,26 @@
 
     <AnnouncementBanner />
 
-    <!-- Student Showcase Slider -->
-    <div v-if="sliderImages.length" class="hero-students mb-5">
-      <div class="hero-track">
-        <div v-for="(image, index) in sliderImages" :key="`${image.src}-${index}`" class="hero-slide">
-          <img
-            :src="image.src"
-            :alt="image.alt"
-            width="420"
-            height="190"
-            :loading="index === 0 ? 'eager' : 'lazy'"
-            :fetchpriority="index === 0 ? 'high' : 'auto'"
-            decoding="async"
-            @error="hideBrokenImage"
-          />
+    <!-- Student showcase -->
+    <div v-if="showcaseImages.length" class="hero-students mb-5"
+      :class="[`hero-students--${showcaseLayout}`, { 'hero-students--daily': dailyFact, 'hero-students--daily-only': dailyFact && showcaseImages.length === 1 }]" aria-label="Student photo gallery">
+      <div class="hero-track" :class="[`hero-track--${showcaseImages.length}`, `hero-track--${showcaseLayout}`]">
+        <div v-for="(image, index) in showcaseImages" :key="index" class="hero-slide" :class="{ 'hero-slide--daily': image.role === 'daily_fact' }"
+          :style="{ '--reveal-delay': `${index * 140}ms` }">
+          <Transition :name="`photo-${showcaseEffect}`">
+            <img
+              v-if="image.src"
+              :key="image.src"
+              :src="image.src"
+              :alt="image.role === 'daily_fact' && !image.factText ? image.alt : ''"
+              width="420"
+              height="190"
+              :fetchpriority="index === 0 ? 'high' : 'auto'"
+              decoding="async"
+              @error="hideBrokenImage"
+            />
+          </Transition>
+          <HomeFactCaption v-if="image.role === 'daily_fact' && image.factText" class="hero-fact-caption" :text="image.factText" />
         </div>
       </div>
 
@@ -182,20 +188,23 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from "vue";
+import { ref, onMounted, onBeforeUnmount, computed } from "vue";
 import AnnouncementBanner from './common/AnnouncementBanner.vue';
 import Layout from './common/Layout.vue';
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useCacheStore } from "../stores/cache";
 import { useAuthStore } from "../stores/auth";
 import api from "../api";
 import HomeDashboardCard from './HomeDashboardCard.vue';
+import HomeFactCaption from './HomeFactCaption.vue';
+import { chooseFactBackground, factBackgroundSeed, imageFactTheme, mauritiusFactSlot } from '../utils/factBackgrounds.mjs';
 import { XMarkIcon } from '@heroicons/vue/24/outline';
 
 import { storeToRefs } from "pinia";
 import Loader from "./common/Loader.vue";
 
 const router = useRouter();
+const route = useRoute();
 
 const cache = useCacheStore();
 const auth = useAuthStore();
@@ -250,9 +259,53 @@ const defaultHomepageContent = {
 
 const homepageContent = ref(JSON.parse(JSON.stringify(defaultHomepageContent)));
 
-const sliderImages = computed(() => {
-  return [...homepageImages.value, ...homepageImages.value];
+const showcaseIndex = ref(0);
+let showcaseTimer;
+const showcaseSlot = ref(mauritiusFactSlot());
+const rotatingImages = computed(() => homepageImages.value.filter(image => image.role !== 'daily_fact'));
+const currentFact = ref(null);
+let loadedFactSlot = null;
+let loadingFact = false;
+const factBackgrounds = ref(null);
+const dailyFact = computed(() => {
+  const fact = currentFact.value;
+  if (!fact) return homepageImages.value.find(image => image.role === 'daily_fact') || null;
+  if (!fact.factText || factBackgrounds.value === null) return fact;
+
+  const background = chooseFactBackground(factBackgrounds.value, fact.theme, factBackgroundSeed(`${showcaseSlot.value}:${fact.factText}`));
+  return { ...fact, src: background?.url || '' };
 });
+
+const showcaseEffects = ['reveal', 'dissolve', 'zoom', 'curtain'];
+const showcaseEffect = computed(() => {
+  const effect = route.query.photoEffect;
+  return showcaseEffects.includes(effect) ? effect : 'zoom';
+});
+
+const showcaseLayouts = ['diagonal', 'bento', 'framed', 'layered', 'curved'];
+const showcaseLayout = computed(() => {
+  if (dailyFact.value) return 'diagonal';
+  const layout = route.query.photoLayout;
+  return showcaseLayouts.includes(layout) ? layout : 'diagonal';
+});
+
+const showcaseImages = computed(() => {
+  const images = rotatingImages.value;
+  if (dailyFact.value) {
+    if (!images.length) return [dailyFact.value];
+    return [images[showcaseIndex.value % images.length], dailyFact.value, images[(showcaseIndex.value + 1) % images.length]];
+  }
+  return Array.from({ length: Math.min(3, images.length) }, (_, index) =>
+    images[(showcaseIndex.value + index) % images.length]
+  );
+});
+
+function advancePhoto() {
+  const count = rotatingImages.value.length;
+  if (count > 1) {
+    showcaseIndex.value = (showcaseIndex.value + 1) % count;
+  }
+}
 
 const footerInitial = computed(() => {
   return homepageContent.value.footer.brandName?.trim()?.charAt(0)?.toUpperCase() || "A";
@@ -319,7 +372,30 @@ function hideBrokenImage(event) {
   event.target.style.display = "none";
 }
 
+async function refreshFact() {
+  const slot = showcaseSlot.value;
+  if (loadingFact || loadedFactSlot === slot) return;
+  loadingFact = true;
+  try {
+    const { data } = await api.get('/homepage-facts/current');
+    currentFact.value = data?.id ? { src: data.url, role: 'daily_fact', factText: data.fact_text, theme: data.theme || 'general' } : null;
+    loadedFactSlot = slot;
+  } catch (error) {
+    console.error('Failed to load current daily fact:', error);
+  } finally {
+    loadingFact = false;
+  }
+}
+
 onMounted(() => {
+  refreshFact();
+  showcaseTimer = window.setInterval(() => {
+    showcaseSlot.value = mauritiusFactSlot();
+    refreshFact();
+    if (!document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      advancePhoto();
+    }
+  }, 6500);
   cache.fetchAllMetadata();
 
   api.get("/homepage-content").then(({ data }) => {
@@ -328,14 +404,23 @@ onMounted(() => {
     console.error("Failed to load homepage content:", error);
   });
 
-  api.get("/homepage-images").then(({ data }) => {
-    homepageImages.value = (data || [])
-      .filter(image => image.active)
-      .map(image => ({ src: image.url, alt: image.name }));
-  }).catch(error => {
-    console.error("Failed to load homepage images:", error);
+  Promise.allSettled([api.get("/homepage-images"), api.get("/homepage-fact-backgrounds")]).then(([images, backgrounds]) => {
+    if (images.status === 'fulfilled') {
+      homepageImages.value = (images.value.data || [])
+        .filter(image => image.active)
+        .map(image => ({ src: image.url, alt: image.name, role: image.role || 'rotating', factText: image.fact_text || '', theme: imageFactTheme(image.name) }));
+    } else {
+      console.error("Failed to load homepage images:", images.reason);
+    }
+    if (backgrounds.status === 'fulfilled') {
+      factBackgrounds.value = backgrounds.value.data || [];
+    } else {
+      console.error("Failed to load daily fact backgrounds:", backgrounds.reason);
+    }
   });
 });
+
+onBeforeUnmount(() => window.clearInterval(showcaseTimer));
 
 </script>
 
@@ -930,59 +1015,211 @@ onMounted(() => {
   height: 190px;
   border-radius: 18px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid #52627e;
   box-shadow: inset 0 0 0 1px var(--app-border),
     0 4px 15px rgba(0, 0, 0, 0.5);
   transform: translateZ(0);
 }
 
-.hero-students::before,
-.hero-students::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 80px;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.hero-students::before {
-  left: 0;
-  background: linear-gradient(to right, rgba(15, 23, 42, 0.85), transparent);
-}
-
-.hero-students::after {
-  right: 0;
-  background: linear-gradient(to left, rgba(15, 23, 42, 0.75), transparent);
-}
-
 .hero-track {
+  --diagonal: 36px;
   display: flex;
-  width: max-content;
   height: 100%;
-  gap: 12px;
-  padding: 0 12px;
-  animation: slideRight 48s linear infinite;
-  will-change: transform;
+  background: #52627e;
+  overflow: hidden;
 }
 
-.hero-students:hover .hero-track {
-  animation-play-state: paused;
+.hero-students--diagonal {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.hero-track--diagonal {
+  background: transparent;
 }
 
 .hero-slide {
-  flex: 0 0 clamp(240px, 34vw, 420px);
-  height: 100%;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
-  border-radius: 16px;
+  background: #1e293b;
+  isolation: isolate;
+}
+
+.hero-track--diagonal .hero-slide {
+  margin-left: calc(5px - var(--diagonal));
+  clip-path: polygon(var(--diagonal) 0, 100% 0, calc(100% - var(--diagonal)) 100%, 0 100%);
+}
+
+.hero-track--diagonal .hero-slide:first-child {
+  margin-left: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--diagonal)) 100%, 0 100%);
+}
+
+.hero-track--diagonal .hero-slide:last-child {
+  clip-path: polygon(var(--diagonal) 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.hero-track--diagonal .hero-slide:only-child {
+  clip-path: none;
 }
 
 .hero-slide img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  filter: brightness(0.86) saturate(1.04);
+  filter: brightness(.91) saturate(.88);
+}
+
+/* Asymmetric photo grid */
+.hero-track--bento {
+  gap: 6px;
+  padding: 6px;
+  background: #172235;
+}
+
+.hero-track--bento.hero-track--3 {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.hero-track--bento.hero-track--3 .hero-slide:first-child {
+  grid-row: span 2;
+}
+
+.hero-track--bento .hero-slide {
+  border: 1px solid #71829d66;
+  border-radius: 11px;
+}
+
+/* Rounded, individually framed photos */
+.hero-track--framed {
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  background: linear-gradient(135deg, #22334d, #111b2e);
+}
+
+.hero-track--framed .hero-slide {
+  height: 91%;
+  border: 1px solid #8a9eb66b;
+  border-radius: 14px;
+  box-shadow: 0 2px 4px #08101d80, 0 6px 12px #08101d45;
+}
+
+.hero-track--framed.hero-track--3 .hero-slide:nth-child(2) {
+  flex-grow: 1.28;
+  height: 100%;
+}
+
+/* Overlapping gallery with the middle photo in the foreground */
+.hero-track--layered {
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  background: radial-gradient(ellipse at center, #354866, #111b2d 75%);
+}
+
+.hero-track--layered .hero-slide {
+  height: 87%;
+  border-radius: 14px;
+  border: 1px solid #91a2bb80;
+  box-shadow: 0 2px 3px #080f1b80, 0 9px 20px #080f1b70;
+}
+
+.hero-track--layered .hero-slide + .hero-slide {
+  margin-left: clamp(-42px, -4vw, -18px);
+}
+
+.hero-track--layered .hero-slide:nth-child(2) {
+  z-index: 2;
+  height: 100%;
+  flex-grow: 1.35;
+}
+
+/* Continuous photos separated by crisp rounded cutouts */
+.hero-track--curved {
+  --curve: 56px;
+  background: #26354b;
+}
+
+.hero-track--curved .hero-slide {
+  margin-left: calc(-1 * var(--curve));
+  border-radius: 0 var(--curve) var(--curve) 0;
+  border-right: 3px solid #71839e;
+}
+
+.hero-track--curved .hero-slide:first-child {
+  margin-left: 0;
+  z-index: 2;
+}
+
+.hero-track--curved .hero-slide:nth-child(2) {
+  z-index: 1;
+}
+
+.hero-track--curved .hero-slide:last-child {
+  border-radius: 0;
+  border-right: 0;
+}
+
+.photo-reveal-enter-active,
+.photo-curtain-enter-active {
+  z-index: 1;
+  transition: clip-path 850ms cubic-bezier(.22, 1, .36, 1) var(--reveal-delay);
+}
+
+.photo-reveal-enter-from {
+  clip-path: polygon(0 0, 0 0, calc(-1 * var(--diagonal)) 100%, 0 100%);
+}
+
+.photo-reveal-enter-to {
+  clip-path: polygon(0 0, calc(100% + var(--diagonal)) 0, 100% 100%, 0 100%);
+}
+
+.photo-curtain-enter-from {
+  clip-path: inset(0 50% 0 50%);
+}
+
+.photo-curtain-enter-to {
+  clip-path: inset(0);
+}
+
+.photo-dissolve-enter-active {
+  z-index: 1;
+  transition: opacity 850ms ease-in-out var(--reveal-delay);
+}
+
+.photo-dissolve-enter-from {
+  opacity: 0;
+}
+
+.photo-zoom-enter-active {
+  z-index: 1;
+  transition: opacity 850ms ease var(--reveal-delay), transform 850ms cubic-bezier(.22, 1, .36, 1) var(--reveal-delay);
+}
+
+.photo-zoom-enter-from {
+  opacity: 0;
+  transform: scale(1.12);
+}
+
+.photo-reveal-leave-active,
+.photo-dissolve-leave-active,
+.photo-zoom-leave-active,
+.photo-curtain-leave-active {
+  transition: opacity 850ms step-end var(--reveal-delay);
+}
+
+.photo-reveal-leave-to,
+.photo-dissolve-leave-to,
+.photo-zoom-leave-to,
+.photo-curtain-leave-to {
+  opacity: 0;
 }
 
 .hero-overlay {
@@ -999,6 +1236,37 @@ onMounted(() => {
   pointer-events: none;
 }
 
+.hero-students--diagonal .hero-overlay {
+  background: transparent;
+}
+
+.hero-track--diagonal .hero-slide::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 82px;
+  z-index: 2;
+  background: linear-gradient(to top, #000b, #0005 58%, transparent);
+  pointer-events: none;
+}
+
+.hero-students--daily .hero-overlay {
+  width: 33%;
+}
+
+.hero-students--daily-only .hero-overlay {
+  display: none;
+}
+
+.hero-slide--daily {
+  container-type: inline-size;
+}
+
+.hero-fact-caption {
+  --fact-padding-end: calc(var(--diagonal) + 8px);
+  --fact-padding-start: 22px;
+}
+
 .hero-title {
   color: #fff;
   font-weight: 700;
@@ -1008,16 +1276,6 @@ onMounted(() => {
 .hero-sub {
   font-size: 0.75rem;
   color: #cbd5f5;
-}
-
-@keyframes slideRight {
-  from {
-    transform: translateX(-50%);
-  }
-
-  to {
-    transform: translateX(0);
-  }
 }
 
 @media (max-width: 768px) {
@@ -1054,22 +1312,60 @@ onMounted(() => {
     padding: 10px 18px;
   }
 
-  .hero-students::before,
-  .hero-students::after {
-    width: 44px;
+  .hero-track {
+    --diagonal: 24px;
   }
 
-  .hero-track {
-    gap: 8px;
-    padding: 0 8px;
-    animation-duration: 40s;
+  .hero-track--diagonal.hero-track--3 .hero-slide:nth-child(2) {
+    clip-path: polygon(var(--diagonal) 0, 100% 0, 100% 100%, 0 100%);
+  }
+
+  .hero-track--diagonal.hero-track--3 .hero-slide:nth-child(3),
+  .hero-track--curved.hero-track--3 .hero-slide:nth-child(3),
+  .hero-track--framed.hero-track--3 .hero-slide:nth-child(3) {
+    display: none;
+  }
+
+  .hero-students--daily .hero-overlay {
+    width: 50%;
+    padding: 10px 24px 12px 12px;
+  }
+
+  .hero-fact-caption {
+    --fact-padding-end: 12px;
+    --fact-padding-start: 18px;
+  }
+
+  .hero-track--curved {
+    --curve: 38px;
+  }
+
+  .hero-track--curved.hero-track--3 .hero-slide:nth-child(2) {
+    border-radius: 0;
+    border-right: 0;
+  }
+
+  .hero-track--framed {
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .hero-track--framed.hero-track--3 .hero-slide:nth-child(2) {
+    flex-grow: 1;
+    height: 91%;
+  }
+
+  .hero-track--layered {
+    padding: 7px 9px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-track {
-    animation: none;
-    transform: translateX(0);
+  .photo-reveal-enter-active, .photo-reveal-leave-active,
+  .photo-dissolve-enter-active, .photo-dissolve-leave-active,
+  .photo-zoom-enter-active, .photo-zoom-leave-active,
+  .photo-curtain-enter-active, .photo-curtain-leave-active {
+    transition: none;
   }
 }
 </style>

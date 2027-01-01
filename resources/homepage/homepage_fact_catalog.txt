@@ -1,0 +1,768 @@
+@curiosity-space|Space|Discovery|Quick fact|space|https://science.nasa.gov/solar-system/
+A very long spin|Venus takes longer to rotate once than it takes to orbit the Sun.|https://science.nasa.gov/venus/venus-facts/
+Eight minutes|Sunlight takes about eight minutes to reach Earth.|https://science.nasa.gov/sun/facts/
+A giant star|About 1.3 million Earths could fit inside the Sun by volume.|https://science.nasa.gov/sun/facts/
+The red planet|Iron-rich dust gives Mars its reddish appearance.|https://science.nasa.gov/mars/facts/
+Giant storm|Jupiter's Great Red Spot is an enormous storm that has lasted for centuries.|https://science.nasa.gov/jupiter/facts/
+Ice rings|Saturn's beautiful rings are made mainly of pieces of ice and rock.|https://science.nasa.gov/saturn/facts/
+Moon footprints|Footprints on the Moon can remain far longer than on Earth because there is no wind or rain.|https://science.nasa.gov/moon/facts/
+Sideways planet|Uranus is tipped so far over that it rotates almost on its side.|https://science.nasa.gov/uranus/facts/
+Space silence|Sound cannot travel through empty space.|https://science.nasa.gov/ems/02_anatomy/
+Blue planet winds|Neptune has winds faster than the speed of sound on Earth.|https://science.nasa.gov/neptune/facts/
+Moonlight|The Moon shines by reflecting sunlight rather than making its own light.|https://science.nasa.gov/moon/facts/
+More than one sun|Some planetary systems orbit two stars instead of one.|https://science.nasa.gov/exoplanets/
+Comet tails|A comet's tail usually points away from the Sun, even as the comet travels around it.|https://science.nasa.gov/solar-system/comets/
+Tiny worlds|Asteroids are rocky bodies left over from the early solar system.|https://science.nasa.gov/solar-system/asteroids/
+Pluto's birthday|Pluto takes about 248 Earth years to travel around the Sun once.|https://science.nasa.gov/dwarf-planets/pluto/facts/
+@curiosity-ocean|Oceans|Discovery|Quick fact|ocean|https://oceanservice.noaa.gov/facts/
+Enormous Pacific|The Pacific Ocean covers more area than all the continents combined.|https://oceanexplorer.noaa.gov/ocean-fact/pacific-size/
+One connected ocean|Earth's ocean basins are all connected, forming one global ocean.
+Invisible mountains|Huge mountain ranges exist beneath the sea, including the mid-ocean ridge.
+Moon tides|The Moon's gravitational pull is a major cause of ocean tides.
+Living reefs|Corals are tiny animals that work together to build enormous reefs.
+Ocean rain|The evaporation of ocean water helps supply the water that falls as rain.
+Water on the move|Cold, salty seawater can sink and help keep deep ocean currents moving.|https://oceanservice.noaa.gov/facts/current.html
+Warm currents|Ocean currents carry heat around the world, influencing the climate.|https://oceanservice.noaa.gov/facts/current.html
+Underwater light|Sunlight fades as you descend, leaving much of the deep ocean dark.
+Glowing creatures|Some deep-sea animals make their own light to glow in the dark.
+Sea forests|Kelp can form underwater forests that shelter many marine creatures.
+Ocean oxygen|Tiny living things in the ocean produce a large share of Earth's oxygen.
+The seafloor|Much of the ocean floor is covered by layers of mud, sand and tiny particles.
+Salt and ice|Sea ice is made from freezing seawater, but much of the salt is left behind.
+Deep pressure|Water pressure increases with depth, making deep-sea exploration especially challenging.
+@curiosity-animals|Animals|Discovery|Quick fact|animals|https://nationalzoo.si.edu/animals
+Three hearts|An octopus has three separate hearts.|https://www.smithsonianmag.com/science-nature/ten-wild-facts-about-octopuses-they-have-three-hearts-big-brains-and-blue-blood-7625828/
+Unique stripes|Every tiger has its own stripe pattern, like a human fingerprint.|https://nationalzoo.si.edu/animals/tiger
+Elephant trunk|An elephant's trunk is a flexible nose used for breathing, smelling and picking things up.
+Sleeping giants|Giraffes may sleep for short periods while standing or lying down.
+Owl silence|Many owls have specially shaped feathers that soften the noise of their flight.
+Penguin wings|Penguins cannot fly through air, but their wings work like flippers underwater.
+Bat navigation|Many bats locate insects by listening for echoes of sounds they produce.
+Sea turtle journey|Some sea turtles return to the region where they hatched to lay eggs.
+Camel storage|A camel's hump stores fat rather than water.
+Whale breath|Whales are mammals, so they must come to the surface to breathe air.
+Kangaroo pouch|A newborn kangaroo is very small and continues developing in its mother's pouch.
+Chameleon eyes|A chameleon's eyes can look in different directions independently.
+Otter tools|Some sea otters use rocks to break open hard-shelled food.
+Polar bear fur|A polar bear's hairs are actually colourless, even though its coat looks white.
+Panda diet|Giant pandas belong to the bear family, although bamboo makes up most of their diet.
+@curiosity-insects|Insects|Discovery|Quick fact|insects|https://www.nhm.ac.uk/discover/insects.html
+Taste with feet|Butterflies can taste food using their feet.|https://www.nhm.ac.uk/discover/how-to-make-simple-butterfly-feeder.html
+Four wings|Dragonflies control their four wings separately, making them remarkably agile flyers.|https://www.nhm.ac.uk/discover/dragonflies-the-ultimate-hunters.html
+Compound eyes|Dragonflies can have thousands of tiny lenses in each eye.|https://www.nhm.ac.uk/discover/dragonflies-the-ultimate-hunters.html
+Six legs|Adult insects have six legs, unlike adult spiders, which have eight.
+Insect armour|An insect wears its supporting skeleton on the outside of its body.
+Bee dancing|Honeybees use a waggle dance to communicate the direction and distance of food.
+Night signals|Fireflies make light through a chemical reaction inside their own bodies.
+Butterfly scales|The colours of a butterfly's wings come partly from tiny overlapping scales.
+Underwater youth|Many young dragonflies live underwater before becoming flying adults.|https://www.nhm.ac.uk/discover/dragonflies-the-ultimate-hunters.html
+Ant teamwork|Ants leave scent trails so other ants can find food.
+Moth antennae|Many male moths detect scent signals with large, feathery antennae.
+Beetle wings|A beetle's hardened front wings help protect its delicate flying wings.
+Helpful pollination|Many insects carry pollen from flower to flower as they search for food.
+Cicada calls|Male cicadas make their loud calls by vibrating parts of their bodies.
+Silk makers|Silkworms are moth caterpillars that produce long strands of silk to form cocoons.
+@curiosity-plants|Plants|Discovery|Quick fact|plants|https://www.kew.org/read-and-watch
+Many flowers in one|A sunflower head is made up of many small individual flowers.|https://www.ucdavis.edu/magazine/under-the-sun
+Sun tracker|Young sunflowers follow the Sun during the day, then turn east again overnight.
+Living solar panels|Plants use sunlight to make their own food.
+Tree rings|Under seasonal growing conditions, tree rings can reveal the history of a tree's growth.
+Climbing tendrils|Tendrils help certain plants climb by curling around nearby supports.
+Water storage|Many cacti store water inside thick stems to survive dry conditions.
+Seed parachutes|A dandelion's fluffy seed structures help the wind carry them away.
+Floating seeds|Coconuts have fibrous husks that help them travel across water.
+Venus flytrap|A Venus flytrap usually needs more than one touch to its trigger hairs before snapping shut.
+Underground stems|A potato is a modified underground stem rather than a root.
+Grass family|Bamboo belongs to the grass family even though some species grow as tall as trees.
+Making oxygen|Many plants release oxygen when they use sunlight to make food.
+Plant scent|Many flowers release fragrances that attract the animals that pollinate them.
+Leaf colours|When the green colour in autumn leaves fades, hidden yellows and oranges become easier to see.
+Opening fern|A young fern leaf often unfolds from a tightly curled shape.
+@curiosity-body|Human body|Discovery|Quick fact|body|https://medlineplus.gov/anatomy.html
+A clear window|The clear front part of your eye has no blood vessels.|https://www.ncbi.nlm.nih.gov/books/NBK470340/
+Living bones|Your bones are constantly repairing and rebuilding themselves.|https://www.niams.nih.gov/health-topics/what-bone
+Blood factory|The soft material inside many of your bones makes blood cells.|https://www.niams.nih.gov/health-topics/what-bone
+The largest organ|Skin covers your body and forms its largest organ.
+Four chambers|The human heart has four chambers that help circulate blood.
+Tiny air sacs|The lungs contain millions of tiny sacs where oxygen enters the blood.
+Breathing muscle|A large muscle beneath your lungs moves every time you breathe.
+Protective ribs|Your rib cage protects important organs including the heart and lungs.
+Blood colour|Human blood remains red even when it contains less oxygen.
+The strongest covering|Tooth enamel is the hardest tissue in the human body.
+Growing nails|Fingernails grow from living tissue at their bases.
+Smallest bones|Three tiny bones inside the middle ear help transmit sound vibrations.
+Digestive workers|Tiny helpful organisms living in your gut help break down some of the food you eat.
+Muscles pull|Muscles move parts of your body by pulling on your bones.
+The liver|Your liver makes a liquid that helps your body digest fats.
+@curiosity-senses|Senses|Discovery|Quick fact|senses|https://www.nidcd.nih.gov/health
+Natural blind spot|Each eye has a tiny spot that cannot see light, even in a perfectly healthy eye.|https://www.nei.nih.gov/sites/default/files/nei-pdfs/nei_vision_report.pdf#page=192
+Automatic focus|The lens of your eye changes shape to help focus on objects at different distances.
+Sound to signals|Your inner ear turns sound vibrations into signals your brain can interpret.|https://www.nidcd.nih.gov/health/how-do-we-hear
+Snail-shaped hearing|A tiny part deep inside your ear is shaped like a snail shell.|https://www.nidcd.nih.gov/health/how-do-we-hear
+Night vision|Special cells in your eyes help you see in dim light.
+Colour vision|Other tiny cells in your eyes help you tell colours apart.
+Changing pupils|Your pupils normally get smaller in bright light and larger in dim light.
+Flavour and smell|A large part of what you experience as flavour comes from your sense of smell.
+More than four tastes|Umami, a savoury taste, is one of the five widely recognised basic tastes.
+Balance in the ear|Structures in your inner ear help your brain detect motion and maintain balance.
+Touch and temperature|Your skin can tell the difference between touch, pressure and temperature.
+Sound direction|Your brain compares signals arriving at both ears to help locate a sound.
+Watching movement|Your brain combines visual information from both eyes to estimate distances.
+Smell signals|Your nose uses tiny sensors to recognise different smells.
+Adapted vision|After entering a dark room, your eyes gradually become more sensitive to light.
+@curiosity-weather|Weather|Discovery|Quick fact|weather|https://www.noaa.gov/jetstream
+Hot lightning|The air heated by lightning can become about five times hotter than the Sun's surface.|https://www.weather.gov/safety/lightning-science-overview
+Thunder is sound|Thunder is produced when lightning rapidly heats and expands the surrounding air.
+Light before sound|You see lightning before hearing thunder because light travels much faster than sound.
+Floating clouds|Clouds consist of tiny water droplets, ice crystals or both.
+A cloud at ground level|Fog is a cloud that forms close to Earth's surface.
+Ice from storms|Hail forms when strong upward winds in thunderstorms carry water droplets into freezing air.|https://www.noaa.gov/explainers/severe-storms
+Rainbow shapes|A rainbow is actually circular, although the ground usually hides its lower part.
+Rainbows need light|Water droplets bend and separate sunlight to form the colours of a rainbow.
+Seeing snow|Nearly every snowflake has a six-sided shape.
+Moving air|Wind is created when air moves from areas of higher pressure to lower pressure.
+Quiet centre|Strong tropical cyclones can have a relatively calm eye at their centres.
+Warm ocean fuel|Tropical cyclones gain energy from warm ocean water.
+Lightning and sand|Lightning can sometimes melt sand into strange glass-like tubes.
+Dew drops|Dew forms when water vapour condenses on a cool surface.
+High clouds|Wispy cirrus clouds are usually made mainly of ice crystals.
+@curiosity-earth|Planet Earth|Discovery|Quick fact|earth|https://www.usgs.gov/programs/vhp/about-volcanoes
+Moving continents|Some giant sections of Earth's surface move about as slowly as your fingernails grow.|https://www.usgs.gov/faqs/how-fast-do-tectonic-plates-move
+Magma or lava?|Molten rock is called magma underground and lava when it reaches the surface.
+The Ring of Fire|Many active volcanoes lie around the edges of the Pacific Ocean.
+Rock from fire|Liquid lava turns into solid rock as it cools.
+Changing rocks|Some rocks change shape and structure under great heat and pressure deep underground.
+Layers of the past|Old layers of sand and mud can slowly turn into rock over millions of years.
+Floating stone|Pumice contains many gas-filled holes, so some pieces can float on water.
+Volcanic glass|Some lava cools so quickly that it forms a natural kind of glass called obsidian.
+Continental movement|India moved north and collided with Asia, helping create the Himalayas.
+Earthquake waves|Earthquakes send vibrations through the ground that specialised instruments can detect.
+Mountain builders|Mountains can form by folding, faulting and uplift of Earth's crust.
+Earth's thin shell|The solid crust is only a thin outer layer of our entire planet.
+Growing caves|Dripping mineral-rich water can slowly build stalactites that hang from cave ceilings.
+Turning sand into stone|Sand deposited in layers can become sandstone when minerals cement the grains together.
+Pieces of history|Fossils can preserve traces such as footprints as well as the remains of ancient organisms.
+@curiosity-food|Food|Discovery|Quick fact|food|https://www.nal.usda.gov/
+Pop goes the corn|Popcorn bursts when steam builds up inside a heated kernel.|https://www.nal.usda.gov/exhibits/speccoll/exhibits/show/popcorn/how-does-popcorn-pop-
+Rising bread|Yeast makes carbon dioxide gas that creates bubbles in bread dough.
+Brown apples|A cut apple turns brown when substances in its cells react with oxygen.
+The cocoa bean|Chocolate starts with seeds found inside the fruit of the cacao tree.
+Banana berries|Botanically, a banana is a berry, even though strawberries are not true berries.
+Coffee origins|Coffee beans are actually seeds from the fruit of a coffee plant.
+Hot peppers|Chillies feel hot because they trigger the same tiny sensors that respond to heat.
+Onion tears|Cutting an onion releases substances that can react to produce an eye-irritating gas.
+Frozen bubbles|Ice cream gets part of its light texture from tiny pockets of air mixed into it.
+Cheese cultures|Different microbes help create the distinctive flavours of many cheeses.
+Honey crystals|Honey can naturally form sugar crystals without losing its defining properties.
+Puff pastry|Steam separates thin layers of dough and fat as puff pastry bakes.
+The vanilla pod|Natural vanilla comes from the seed pods of certain orchids.
+Caramel colour|Heating sugar changes its colour and creates new flavours through caramelisation.
+Flour power|Gluten helps wheat-based dough stretch and hold the gas that makes bread rise.
+@curiosity-inventions|Inventions|Discovery|Quick fact|inventions|https://invention.si.edu/invention-stories
+Nature's fastener|Velcro was inspired by the tiny hooks on burrs that stick to animal fur.|https://www.smithsonianmag.com/smart-news/velcros-patent-expired-it-was-niche-product-most-people-hadnt-heard-180962701/
+Recorded voices|The phonograph made it possible to record and replay sound in the nineteenth century.|https://invention.si.edu/invention-stories/thomas-edisons-inventive-life
+Electric light|The practical electric light bulb grew from years of experiments by many inventors.
+Pictures in motion|Early movie-viewing devices sometimes allowed only one viewer at a time.|https://invention.si.edu/invention-stories/thomas-edisons-inventive-life
+Writing machines|Typewriters used individual mechanical type bars to strike letters onto paper.
+Copying messages|The telegraph allowed messages to travel electrically long before the telephone became common.
+Moving ink|A ballpoint pen transfers ink through a tiny spinning ball at its tip.
+Safety matches|Safety matches are designed to ignite when rubbed on a special striking surface.
+Paper clip|A bent wire can hold loose sheets together without making holes in them.
+Portable clocks|Spring-powered mechanisms made small portable mechanical timepieces possible.
+The printing revolution|Movable type allowed printers to rearrange reusable characters into new pages.
+Battery power|Early electric batteries made it possible to produce a steady electric current.
+Seeing small things|Optical microscopes use lenses to magnify objects that are hard to see unaided.
+The wheel and axle|A wheel attached to an axle is one of the simplest ways to reduce the effort of moving a load.
+Photography|Early cameras captured images using light-sensitive chemical materials instead of digital sensors.
+@curiosity-technology|Technology|Discovery|Quick fact|technology|https://computerhistory.org/
+Maps from space|Your phone's GPS finds your position using signals sent by satellites.|https://www.gps.gov/gps
+A wooden mouse|The first computer mouse was made of wood.|https://computerhistory.org/sri-mouse-mn052024/
+A real computer bug|In 1947, computer engineers found an actual moth stuck inside their machine.|https://www.si.edu/object/log-book-computer-bug%3Anmah_334663
+An enormous hard drive|An early computer hard drive was the size of two refrigerators but stored only 5 MB.|https://www.ibm.com/support/pages/ibm-watson-whats-1tb
+Messages made of light|Some internet cables send information as tiny flashes of light.
+Underwater internet|Many international internet connections travel through cables laid beneath the oceans.
+Tiny squares|Zoom into a digital photo far enough and you can see its tiny coloured squares, called pixels.
+QR codes in factories|QR codes were originally created to help track car parts in Japanese factories.|https://www.denso-wave.com/qr2019/en/
+A gentle touch|Most phone touchscreens can tell where your finger is without needing you to press hard.
+Computers on paper|Early computers often received their instructions on paper cards with holes punched in them.|https://www.computerhistory.org/revolution/punched-cards/2/intro
+Why email uses @|The @ sign was chosen to separate a person's name from their computer's name in an email address.|https://www.computerhistory.org/internethistory/1970s/
+The first website|The first website in the world explained what the World Wide Web was.|https://home.cern/cern-celebrates-20-years-of-a-free-open-web/
+Wireless messages|Wi-Fi sends information through the air without needing a cable between your phone and router.
+Just three colours|Most screens mix red, green and blue light to create millions of colours.
+Your phone can feel movement|Smartphones have sensors that help them know when you turn them sideways.
+@curiosity-geography|Geography|Discovery|Quick fact|geography|https://education.nationalgeographic.org/
+Four hemispheres|Africa crosses both the equator and the prime meridian, placing it in all four hemispheres.
+Earth's middle|The equator separates Earth's northern and southern halves.|https://education.nationalgeographic.org/resource/equator/
+Near the equator|Day and night remain close to equal lengths throughout the year near the equator.
+Mount Everest|Mount Everest stands at Earth's highest elevation above sea level.
+Deep sea level|The shores of the Dead Sea lie far below average sea level.
+Deserts can be cold|A desert is defined mainly by how little precipitation it receives, not by its temperature.
+An icy desert|Antarctica is both a continent of ice and the world's largest desert.
+Island countries|An archipelago is a group or chain of islands.
+High ground, cool air|Places at high elevations can be cool even near the equator.
+River origins|A river's source may be a spring, lake, glacier or collection of smaller streams.
+River mouths|Rivers can build new land by carrying mud and sand to the sea.
+Changing coastlines|Coastlines change naturally as waves erode some areas and deposit sand in others.
+Map distortion|Every flat world map distorts some aspect of the curved surface it represents.
+An imaginary line|The prime meridian is the reference line for measuring east and west longitude.
+Mount Kilimanjaro|Although near the equator, Kilimanjaro is high enough to support alpine glaciers.|https://education.nationalgeographic.org/resource/equator/
+@curiosity-history|Ancient history|Discovery|Quick fact|history|https://www.metmuseum.org/toah/
+Plant paper|Ancient Egyptians made writing sheets from layers of papyrus stalks.|https://www.metmuseum.org/essays/papyrus-in-ancient-egypt
+Clay messages|Some early writing in Mesopotamia was pressed into soft clay tablets.
+Ancient accounting|Early written records often kept track of goods being stored, traded or distributed.
+Stone pyramids|Egypt's Great Pyramid was built as the tomb of the pharaoh Khufu.
+Roman roads|The Roman Empire developed a vast road network connecting many faraway settlements.
+Water across cities|Roman aqueducts carried water over long distances using gravity.
+Mayan books|Ancient Maya scribes made folding books from specially prepared bark paper.
+The Silk Road|A network of trade routes connected communities across Asia, Europe and parts of Africa.
+Roman amphitheatres|The Colosseum in Rome was built for large public spectacles and gatherings.
+Early coins|Coins made of precious metals were used in ancient Lydia more than 2,500 years ago.
+Ancient board games|People in ancient Egypt played a board game known as Senet.
+The Rosetta Stone|Its different scripts helped scholars understand Egyptian hieroglyphs.
+Pompeii|Volcanic material from Vesuvius covered Pompeii in 79 CE and preserved much of the city.
+Ancient libraries|Alexandria in Egypt was once home to a famous ancient centre of learning.
+Painted past|Many ancient stone statues were originally painted in colours that disappeared over time.
+@curiosity-transport|Transportation|Discovery|Quick fact|transport|https://www.si.edu/spotlight/transportation
+The orange black box|Aircraft flight recorders are painted bright orange to help people find them.|https://www.atsb.gov.au/sites/default/files/2022-12/Black%20Box%20Flight%20Recorders%20Fact%20Sheet_1_0.pdf
+Airplane wing flaps|Wing flaps can help aeroplanes generate the lift needed for slower flight.
+Cabin pressure|Aircraft cabins are pressurised so passengers can breathe comfortably at high altitudes.
+Train wheels|Many railway wheels are slightly conical to help guide the train along the rails.
+Steel on steel|Steel train wheels rolling on steel rails experience relatively little rolling resistance.
+Container shipping|Standard shipping containers can transfer between ships, trains and trucks.
+Why ships float|A ship floats when it displaces a weight of water equal to its own weight.
+Underwater travel|Submarines use ballast tanks to adjust their buoyancy and change depth.
+Bicycle gears|A lower bicycle gear makes climbing a hill easier, although you pedal more times.
+Helicopter lift|A helicopter's rotating blades act as moving wings that create lift.
+Hot-air balloons|A hot-air balloon rises because heated air inside it is less dense than cooler surrounding air.
+The first powered flight|The Wright brothers achieved their first controlled powered flight in 1903.
+Wheel alignment|A car's tyres help its wheels grip the road, especially in turns and when braking.
+Electric trains|Many electric trains receive energy through overhead wires or an electrified rail.
+Magnetic levitation|Some trains use magnetic forces to lift above a guideway, reducing contact friction.
+@curiosity-art|Art|Discovery|Quick fact|art|https://www.metmuseum.org/toah/
+Ancient blue|Egyptian blue is the earliest known human-made pigment.|https://repository.si.edu/server/api/core/bitstreams/cdbcb7a4-fa77-4f6a-b931-320e4d5696db/content#page=5
+Painting on wet plaster|A traditional fresco is painted on fresh, wet plaster.
+Mosaics|Mosaic artists build pictures from many small pieces of stone, glass or ceramic.
+Oil paints|Oil paints can dry slowly, giving artists time to blend colours and change details.
+Watercolour light|In transparent watercolour, the white paper itself helps create bright highlights.
+Charcoal drawings|Charcoal made from burnt organic materials allows artists to create rich dark marks.
+Perspective trick|Artists can use perspective to make a flat picture appear to have depth.
+Illuminated manuscripts|Historical illuminated manuscripts sometimes contain decorations made from thin sheets of gold.
+Woodblock printing|Artists cut away parts of a wooden block before inking and printing its raised surface.
+Marble sculpture|Sculptors remove material from a block of marble to reveal the shape they have planned.
+Clay on a wheel|A potter's wheel helps artists shape symmetrical vessels from spinning clay.
+Paper folding|Origami transforms flat sheets of paper into three-dimensional forms by folding.
+Camera obscura|A dark chamber with a tiny opening can project an upside-down image onto a surface.
+Ink from carbon|Traditional black drawing inks have often been made using fine carbon particles.
+Stained glass|Coloured glass windows transform sunlight into patterns of colour across interior spaces.
+@curiosity-music|Music|Discovery|Quick fact|music|https://www.si.edu/spotlight/musical-instruments
+Ancient flutes|Some of the oldest known musical instruments were flutes made from bone and ivory over 40,000 years ago.|https://www.smithsonianmag.com/smithsonian-institution/could-anyone-bring-an-extinct-animal-back-to-life-and-more-questions-from-our-readers-180985225/
+Piano strings|A piano makes sound when small hammers strike stretched strings inside its case.
+Violin bow|Moving a bow across a violin string causes it to vibrate and produce sound.
+Drum vibration|A drum creates sound when its stretched surface vibrates after being struck.
+Musical air|Wind instruments make sound using vibrations in a column of air.
+Different voices|Instruments can play the same pitch while sounding different because of their unique tone colours.
+Longer strings|All else being equal, a longer vibrating string produces a lower sound than a shorter one.
+Silent pauses|Musical notation includes symbols called rests to show periods of silence.
+Orchestra families|Orchestral instruments are commonly grouped into strings, woodwinds, brass and percussion.
+Double bass|The double bass is one of the largest and lowest-sounding members of the orchestral string family.
+Brass and lips|Brass instruments begin their sound when the player vibrates their lips against a mouthpiece.
+Traditional instruments|Musical instruments can preserve stories about the places and communities that made them.
+The tuning fork|A tuning fork makes the same steady musical note each time it is struck.
+Sound in a room|The surfaces of a room influence how musical sounds reflect and linger.
+Conducting|An orchestra conductor uses gestures to help musicians coordinate timing and expression.
+@curiosity-language|Languages|Discovery|Quick fact|language|https://www.loc.gov/
+A language of its own|American Sign Language has its own grammar rather than simply replacing spoken English words with signs.|https://www.nidcd.nih.gov/health/american-sign-language
+Reading by touch|Braille uses raised-dot patterns that fingertips can read.|https://www.loc.gov/nls/services-and-resources/informational-publications/about-braille/
+The six-dot cell|Traditional Braille cells have six dot positions arranged in two columns.
+Writing direction|Some writing systems, including Arabic and Hebrew, are commonly read from right to left.
+Spoken and signed|Human languages can be communicated using vision and movement as well as speech.
+Shared roots|Many European and South Asian languages belong to the large Indo-European language family.
+Word borrowing|Languages often borrow words from other languages as communities interact.
+Living languages|The meanings and pronunciations of words can change from one generation to another.
+Regional voices|A single language may have several different regional accents and dialects.
+Punctuation|Writing systems use punctuation to help separate ideas and represent different kinds of pauses.
+Chinese characters|Chinese writing uses characters that generally represent meaningful units rather than individual alphabet letters.
+Japanese scripts|Japanese commonly combines the writing systems hiragana, katakana and kanji.
+A global alphabet|Many languages use variations of the Latin alphabet with their own additional letters.
+Morse messages|Morse code represents letters and numbers using patterns of short and long signals.
+Language without writing|Many fully developed human languages have historically been passed on without a writing system.
+@curiosity-materials|Materials|Discovery|Quick fact|materials|https://www.corning.com/worldwide/en/innovation/materials-science.html
+Glass is solid|Ordinary glass is solid, even though its tiny building blocks are not arranged in neat rows.
+Glass from sand|Ordinary glass is commonly made from a special kind of sand.
+Clay in the oven|Soft clay can become hard pottery when fired in a very hot oven.|https://www.corning.com/emea/en/innovation/materials-science/ceramics.html
+Rusting iron|Iron rusts when it reacts with oxygen and moisture over time.
+Stainless steel|Stainless steel resists rust because it forms a thin protective surface layer.
+Mixing metals|Combining metals can make a new material that is stronger or more useful.
+Bronze|Bronze is traditionally made mainly by combining copper and tin.
+Wood grain|The visible grain in a piece of wood reflects the direction and structure of its fibres.
+Natural rubber|Natural rubber is made using latex collected from certain plants.
+Light and strong|Carbon fibre helps make some bicycles and aircraft light yet strong.
+Paper fibres|Most ordinary paper is made by pressing tiny plant fibres together into a thin sheet.
+Cork|Cork comes from the outer bark of cork oak trees and can be harvested without cutting them down.
+Diamonds and pencils|Diamonds and pencil graphite are made of the same element, carbon, arranged differently.
+Tempered glass|Tempered glass is treated to make it stronger and change how it breaks.
+Heat-resistant ceramics|Some ceramics can withstand extreme heat, making them useful in spacecraft.
+@curiosity-time|Time and calendars|Discovery|Quick fact|time|https://www.nist.gov/pml/time-and-frequency-division/popular-links/walk-through-time/walk-through-time-world-time-scales
+A calendar exception|1900 was not a leap year, but 2000 was.|https://aa.usno.navy.mil/faq/leap_years
+Why leap days exist|A calendar year of exactly 365 days would gradually drift away from Earth's seasons.
+Before clocks|Sundials use the changing position of a shadow to show the time on sunny days.
+Falling sand|An hourglass measures an interval by letting sand flow through a narrow opening.
+Pendulum time|Pendulum clocks use regular swinging motion to help keep time.
+Quartz clocks|A quartz clock uses the regular vibrations of a tiny quartz crystal.
+Precise clocks|Some atomic clocks are so accurate that they help satellites locate us on Earth.
+Moving shadows|Earth's rotation makes the Sun appear to move across the daytime sky.
+Time zones|Regions use different local times because the Sun reaches them at different times of day.
+Greenwich reference|In 1884, countries agreed to measure east and west from a line passing through Greenwich, London.
+Crossing the date line|Travellers crossing the International Date Line adjust their calendar date.
+Not exactly 24 hours|Earth takes about 23 hours and 56 minutes to spin once relative to distant stars.
+Long summer evenings|The tilt of Earth's axis changes the number of daylight hours through the seasons.
+An extra second|Some minutes in the past have lasted 61 seconds to keep clocks in step with Earth's rotation.
+Keeping time at sea|Accurate portable clocks once helped sailors work out their longitude during ocean voyages.
+@curiosity-environment|Environment|Discovery|Quick fact|environment|https://www.unep.org/
+Leaves release water|Plants release water vapour into the air through their leaves.|https://www.usgs.gov/water-science-school/science/evapotranspiration-and-water-cycle?page=0
+Mangrove roots|Mangroves can live in salty coastal water, where their roots help protect shorelines.|https://www.unep.org/en/what-we-do/ocean-seas-and-coasts/blue-ecosystems/mangrove-forests
+Natural nurseries|Mangrove forests provide sheltered nursery habitats for many young fish.
+Wetland sponges|Many wetlands temporarily store water and can slow the flow of floods.
+Natural recyclers|Fungi help break down dead leaves and wood, returning useful nutrients to the soil.
+Forest layers|A forest canopy shelters many plants and animals that live below it.
+Green shade|Trees can cool their surroundings through shade and the evaporation of water.
+Coral shelters|Coral reefs provide habitats and hiding places for many kinds of marine life.
+Pollinators|Pollinators help many wild plants and crops produce fruits and seeds.
+Soil life|Healthy soil contains living organisms, minerals, water, air and organic material.
+Rain gardens|Rain gardens use plants and soil to absorb some stormwater close to where it falls.
+Compost|Composting turns suitable organic waste into material that can enrich soil.
+Seagrass meadows|Seagrasses are flowering plants that live submerged in seawater.
+Food webs|A food web shows how energy moves through many connected feeding relationships.
+Nature's variety|A forest filled with many kinds of plants and animals has high biodiversity.
+@curiosity-mauritius|Mauritius|Discovery|Quick fact|mauritius|https://tourism.govmu.org/Pages/Services/Tourist-Sites.aspx
+Home of the dodo|The dodo was a flightless bird found naturally only on Mauritius.|https://www.nhm.ac.uk/discover/the-dodo-bird-the-real-facts-about-this-icon-of-extinction.html
+Independence|Mauritius became independent on 12 March 1968.|https://statsmauritius.govmu.org/Documents/Census_and_Surveys/Census2022/HPC_AR_Vol4_Atlas_Yr22-041225.pdf
+Republic Day|Mauritius became a republic on 12 March 1992.|https://statsmauritius.govmu.org/Documents/Census_and_Surveys/Census2022/HPC_AR_Vol4_Atlas_Yr22-041225.pdf
+Indian Ocean home|The Republic of Mauritius consists of the main island, Rodrigues and several outer islands.
+Our highest peak|Piton de la Rivière Noire reaches 828 metres, making it the highest point of Mauritius.|https://npcs.govmu.org/Pages/National%20Parks/Black-River-Gorges-National-Parks.aspx
+Black River Gorges|Black River Gorges National Park was established in 1994 to protect important native forests.
+Island of Rodrigues|Rodrigues is a mountainous volcanic island within the Republic of Mauritius.|https://www.govmu.org/EN/Pages/rodrigues.aspx
+The Rodrigues solitaire|Rodrigues once had its own extinct flightless bird related to the dodo.|https://ode.govmu.org/rodrigues---fauna
+Le Morne|Le Morne Brabant is recognised by UNESCO for its important cultural history.|https://whc.unesco.org/en/list/1259/
+Aapravasi Ghat|Aapravasi Ghat in Port Louis preserves evidence of the history of indentured migration.|https://whc.unesco.org/en/list/1227/
+Colourful Chamarel|Chamarel is famous for its distinctive landscape of differently coloured earth.
+Giant water lilies|The botanical garden at Pamplemousses is famous for its pond of giant water lilies.
+The pink pigeon|The pink pigeon is one of Mauritius's native birds and a celebrated conservation success.
+Rodrigues fruit bat|The Rodrigues fruit bat is a species found naturally only on Rodrigues.|https://ode.govmu.org/rodrigues---fauna
+Between reef and shore|Coral reefs surround many Mauritian lagoons, which shelter a variety of marine life.
+@curiosity-culture|Culture|Discovery|Quick fact|culture|https://ich.unesco.org/en/intangible-heritage-00003
+Sega instruments|Traditional Mauritian Sega uses the ravann, maravann and triangle.|https://ich.unesco.org/doc/src/26081-EN.pdf
+Mauritian Sega|Sega Tipik Morisien was inscribed on UNESCO's intangible cultural heritage list in 2014.|https://ich.unesco.org/en/decisions/9.COM/10.28
+Living heritage|Heritage can include traditions, languages, skills and performances as well as historic buildings.
+Knowledge through stories|Oral traditions allow communities to pass knowledge and history from one generation to the next.
+Hand weaving|Looms create fabric by crossing threads running in different directions.
+Traditional pottery|Pottery traditions preserve skills in shaping, decorating and firing clay.
+Festival clothing|Clothing worn during festivals can express a community's history and shared identity.
+The tea ceremony|Japanese tea ceremonies developed a tradition of carefully preparing and serving powdered green tea.
+Shadow theatre|Shadow puppetry creates stories using silhouettes projected onto a lit screen.
+Traditional dances|Dance traditions can communicate stories and shared cultural memories through movement.
+Calligraphy traditions|In many cultures, calligraphy is both a method of writing and a form of artistic expression.
+Storytelling instruments|Some musical traditions use sound, rhythm and song to preserve community history.
+Mask making|Masks can serve different roles in festivals, theatre, ceremonies and traditional performances.
+Food and identity|Traditional recipes can preserve memories of migration and the sharing of ingredients between cultures.
+Passing on skills|Many traditional crafts are preserved by experienced artisans teaching younger generations.
+@curiosity-sports|Sports|Discovery|Quick fact|sports|https://www.olympics.com/ioc/history
+Five Olympic rings|The five Olympic rings symbolise the union of five continents and the meeting of athletes.|https://www.olympics.com/ioc/faq/olympic-symbol-and-identity/what-is-the-meaning-of-the-olympic-rings
+Modern Olympic Games|The first modern Olympic Games were held in Athens in 1896.
+Winter Olympics|The first Olympic Winter Games were held in Chamonix in 1924.
+Four-year tradition|The Summer and Winter Olympics each normally follow a four-year cycle.
+Marathon distance|A modern marathon covers 42.195 kilometres.
+Basketball beginnings|Basketball was invented by James Naismith in 1891 as an indoor team sport.
+Table tennis spin|Players can change a table tennis ball's spin to influence its bounce and direction.
+Badminton shuttlecock|A shuttlecock's shape creates strong air resistance that slows it rapidly in flight.
+Football goal|A traditional football team's starting line-up contains eleven players.
+Swimming lanes|Swimming lane ropes help reduce waves spreading from one swimmer's lane to another.
+Sprint starts|Sprinters use starting blocks to push off the track quickly at the beginning of a race.
+The relay baton|Successful relay races require athletes to exchange a baton within a designated exchange zone.
+Gymnastics balance|A gymnastics balance beam is only ten centimetres wide.
+Tennis scoring|Traditional tennis scoring uses 15, 30 and 40 before the next ordinary game point.
+Cricket wickets|A set of cricket stumps consists of three vertical wooden posts supporting two smaller bails.
+@curiosity-space-more|Space|Discovery|Quick fact|space|https://science.nasa.gov/solar-system/
+Same lunar face|The Moon spins at a rate that keeps nearly the same side facing Earth.
+Light-year|A light-year measures distance, not time: how far light travels in one year.
+Small giant moon|Jupiter's moon Ganymede is larger than the planet Mercury.|https://science.nasa.gov/jupiter/jupiter-facts/
+Fastest planetary spin|Jupiter rotates once in just under ten Earth hours.|https://science.nasa.gov/jupiter/jupiter-facts/
+Two little moons|Mars has two small moons named Phobos and Deimos.|https://science.nasa.gov/mars/facts/
+Giant volcano|Mars has Olympus Mons, the largest known volcano in our solar system.
+Long Saturn year|Saturn takes about 29 Earth years to orbit the Sun.|https://science.nasa.gov/saturn/facts/
+Gravity on the Moon|The Moon's surface gravity is about one sixth of Earth's.
+Solar eclipse|A solar eclipse happens when the Moon passes between Earth and the Sun.
+Lunar eclipse|A lunar eclipse occurs when Earth casts its shadow on the Moon.
+Meteor streak|A shooting star is usually a small piece of space debris glowing as it enters Earth's atmosphere.
+Meteorite|A meteorite is a fragment from space that survives its journey through the atmosphere to the ground.
+Two moonless planets|Mercury and Venus are the only two planets in our solar system without natural moons.
+Space station sunrise|The International Space Station circles Earth in roughly 90 minutes.
+Aurora colours|Auroras appear when charged particles from space excite gases high in Earth's atmosphere.
+@curiosity-ocean-more|Oceans|Discovery|Quick fact|ocean|https://oceanservice.noaa.gov/facts/
+Salty seas|Much of the salt in seawater comes from minerals carried from land by water.|https://oceanservice.noaa.gov/facts/whysalty.html
+Floating more easily|It is easier to float in salty seawater than in freshwater.
+Sound underwater|Sound normally travels faster through seawater than through air.
+Vent life|Some deep-sea creatures live around underwater hot springs, far below the reach of sunlight.
+Hot springs at sea|There are hot springs on the ocean floor, even kilometres below the surface.
+Spring tides|The tidal range is usually greatest around a new or full Moon.
+Neap tides|Tidal ranges are generally smaller around the Moon's first and third quarters.
+Waves carry energy|Most ordinary ocean waves mainly transfer energy rather than transporting the entire water mass forward.
+Sea turtles' lungs|Sea turtles can stay underwater for a long time, but they still need to surface for air.
+Underwater volcanoes|Some volcanic eruptions happen on the seafloor and can build new underwater landforms.
+Coral bleaching|Coral can turn white when the water becomes too warm.
+Coastal upwelling|Winds can bring cold water full of nutrients up from the depths of the ocean.
+Shallow gardens|Sunlight allows seagrasses and algae to grow in many shallow coastal waters.
+Sea foam|Natural organic substances in seawater can help form bubbles and foam in breaking waves.
+Ocean trenches|The deepest parts of the ocean occur in narrow geological trenches.
+@curiosity-animals-more|Animals|Discovery|Quick fact|animals|https://nationalzoo.si.edu/animals
+Cooling ears|An elephant can cool itself by moving its large ears, which contain many blood vessels.|https://nationalzoo.si.edu/animals/asian-elephant
+Seven neck bones|A giraffe has the same number of neck bones as a human.
+Backward flyers|Hummingbirds can fly backwards as well as hover in one place.
+Egg-laying mammals|The platypus is among the few living mammals that lay eggs.
+Wombat burrows|Wombats dig burrows where they spend much of the day resting underground.
+Sloth slow life|Sloths use so little energy that they spend much of their time resting in trees.
+Cat whiskers|A cat's sensitive whiskers help it detect nearby objects and changes in its surroundings.
+Elephant conversations|Elephants can communicate using very low sounds that may travel long distances.
+Penguin feathers|Dense waterproof feathers help penguins stay insulated in cold water.
+Flamingo pink|Flamingos get their pink colour from the food they eat.
+Seahorse fathers|In seahorses, males carry developing young in a special pouch.
+Snake tongues|Snakes flick their tongues to pick up scents from around them.
+Bear hibernation|Many bears spend winter in a low-activity state that helps them conserve energy.
+Armadillo armour|An armadillo has protective bony plates covered by skin and scales.
+Golden poison frog|Some colourful poison frogs get their poison from the tiny creatures they eat.
+@curiosity-insects-more|Insects|Discovery|Quick fact|insects|https://www.nhm.ac.uk/our-science/services/collections/entomology/small-orders.html
+Ladybirds are beetles|Ladybirds belong to the beetle order, even though their familiar name contains bird.
+Solitary bees|Many bee species live alone rather than forming large honeybee-style colonies.
+Termite relatives|Termites are related to cockroaches rather than ants.
+Praying mantis|A praying mantis uses its specially shaped front legs to catch prey.
+Cricket chirps|Many crickets produce their calls by rubbing special parts of their wings together.
+Insect camouflage|Stick insects blend into their surroundings by resembling twigs or leaves.
+Pollen baskets|Some bees have specialised structures on their hind legs for carrying pollen.
+Mosquito meals|In many mosquito species, females take blood meals to help develop eggs.
+Growing by shedding|Young insects must shed their rigid outer skeleton as they grow.
+Changing forms|A butterfly changes from caterpillar to adult during the pupal stage.
+Cicada years|Some periodical cicadas spend 13 or 17 years developing underground.
+Beetle colours|Some beetles get their shiny colours from tiny patterns on their shells.
+Ant colonies|In ant colonies, different individuals often perform different jobs.
+Insects breathe differently|Most insects breathe through tiny holes connected to tubes inside their bodies.
+Worker bees|Worker honeybees are female and perform most of the work inside and outside the hive.
+@curiosity-plants-more|Plants|Discovery|Quick fact|plants|https://www.kew.org/read-and-watch
+Moss spores|Moss has no flowers and spreads using tiny particles called spores instead of seeds.|https://www.kew.org/read-and-watch/moss
+Roots without soil|Some orchids grow on other plants without drawing food from their hosts.
+Leaf spines|The sharp spines of many cacti are modified leaves.
+Pitcher traps|Pitcher plants have cup-shaped leaves that can trap insects.
+Growing roots|Tiny hairs on plant roots help them soak up water from the soil.
+Protective bark|Tree bark acts like a protective jacket, helping the tree hold on to water.
+Sleeping seeds|Some seeds remain dormant until conditions become suitable for germination.
+Fern reproduction|Tiny brown spots under many fern leaves release particles that can grow into new ferns.
+Fungi are different|Mushrooms belong to a separate kingdom of life and are not plants.
+Onion layers|An onion bulb contains modified layers that store food for the plant.
+Taproot|The part of a carrot we usually eat is its enlarged main root.
+Strawberry seeds|The tiny structures visible on a strawberry's surface are individual small fruits containing seeds.
+Floating leaves|Water lilies have leaves adapted to float on the surface of water.
+Plant breathing|Leaves have tiny openings that let gases pass in and out.
+New from old|Some plants can grow new individuals from cuttings of their existing stems.
+@curiosity-body-more|Human body|Discovery|Quick fact|body|https://medlineplus.gov/anatomy.html
+206 bones|A typical adult human skeleton contains about 206 bones.
+Growing together|Some bones present separately in babies fuse together as the body develops.
+Oxygen carriers|Red blood cells carry oxygen to different parts of your body.
+Body defenders|White blood cells are important parts of the immune system.
+Tiny clot builders|Tiny parts of your blood called platelets help cuts stop bleeding.
+Small intestine|The small intestine is called small because of its width, not its length.
+Digestion starts early|Your saliva starts breaking down foods like bread even before you swallow.
+Kidney filters|Your kidneys filter waste products and remove extra water from the blood.
+Brain protection|The skull forms a protective case around the brain.
+Smooth joints|A flexible material cushions the ends of your bones at many joints.
+Tendons|Tendons connect muscles to bones, allowing muscles to move the skeleton.
+Ligaments|Ligaments help connect bones to other bones and stabilise joints.
+Heartbeat muscle|Your heart is made of a special muscle that keeps working throughout your life.
+Food on the move|Muscular contractions help push food along your digestive tract.
+Longest bone|The femur, in the upper leg, is the longest bone in the human body.
+@curiosity-senses-more|Senses|Discovery|Quick fact|senses|https://www.nidcd.nih.gov/health
+No tongue map|You can taste sweetness, saltiness and other flavours across different parts of your tongue.
+The pupil opening|The dark pupil is an opening that lets light into your eye.
+Eye protection|Eyelashes help protect the eyes from small particles and debris.
+Tear film|A thin layer of tears helps keep the front surface of the eye moist and smooth.
+Inverted image|The picture formed at the back of your eye is upside down.
+Colour signals|Tiny cells in your eyes help your brain recognise different colours.
+Inner ear movement|Tiny fluid-filled tubes in your inner ear help you sense when your head turns.
+Hearing pitch|Faster vibrations make higher-pitched sounds.
+Bone conduction|Some sounds can reach your inner ear through vibrations in the bones of your head.
+Outer ear shape|The outer ear helps collect sound and guide it toward the ear canal.
+Touch sensitivity|Your fingertips are especially good at detecting tiny shapes and textures.
+Odour recognition|Your nose combines signals from many tiny sensors to recognise different smells.|https://www.nidcd.nih.gov/health/smell-disorders
+The nose and taste|Food often tastes less flavourful when your nose is blocked.
+Two kinds of movement|Your inner ear helps you sense movement even with your eyes closed.
+Sensory adaptation|You may stop noticing a room's smell after spending some time inside it.
+@curiosity-weather-more|Weather|Discovery|Quick fact|weather|https://www.noaa.gov/jetstream
+Round raindrops|Small raindrops are almost round, and larger ones flatten rather than forming teardrop shapes.
+Measuring rain|A rain gauge measures the depth of rain collected over a chosen period.
+Barometer|A barometer measures the pressure exerted by the atmosphere.
+Wind vane|A wind vane indicates the direction from which the wind is blowing.
+The sea breeze|During the day, warmer land can cause cooler air to move inland from the sea.
+The land breeze|At night, land can cool faster than the sea, sending air in the opposite direction.
+Cloud formation|Rising air can cool enough for water vapour to condense into tiny cloud droplets.
+Double rainbow|A secondary rainbow has its colours in the reverse order from the primary rainbow.|https://www.nesdis.noaa.gov/about/k-12-education/optical-phenomena/what-causes-rainbow
+Rain that disappears|Sometimes rain dries up before it ever reaches the ground.
+Lightning can return|Lightning can strike the same place more than once, especially tall exposed structures.
+Weather and climate|Weather can change in hours, while a region's climate describes its usual conditions over many years.
+Sun dogs|Ice crystals in the atmosphere can create bright patches of colour beside the Sun.
+Trapped air|A layer of warm air can trap colder air and pollution near the ground.
+Water in the air|Humidity describes the moisture present in the atmosphere.
+Air from the pole|Air masses can carry the temperature and moisture characteristics of the regions where they formed.
+@curiosity-earth-more|Planet Earth|Discovery|Quick fact|earth|https://www.usgs.gov/programs/vhp/about-volcanoes
+Liquid outer core|Earth has a liquid outer core surrounding a solid inner core.
+Underground heat|Heat deep inside Earth helps power volcanoes, hot springs and geysers.
+Volcanic ash|Volcanic ash is made of tiny fragments of rock and minerals rather than burnt wood or paper.|https://volcanoes.usgs.gov/volcanic_ash/ash.html
+Dark volcanic rock|A dark rock called basalt often forms when lava cools.|https://www.usgs.gov/faqs/what-are-igneous-rocks
+Slow-moving glaciers|Glaciers are large masses of ice that slowly move under their own weight.
+Natural bulldozers|Glaciers can carve valleys and carry pieces of rock across the landscape.
+Water breaks rocks|Water freezing inside cracks can expand and help break rocks apart.
+Earth's magnet|Moving liquid metal deep inside Earth helps make compasses work.
+Moving dunes|Wind can gradually shift sand dunes from one place to another.
+Dark sand beaches|Some black-sand beaches form from fragments of dark volcanic rock.
+Rising stalagmites|Dripping water can slowly build stone towers that grow upwards from a cave floor.
+Meteor craters|Large objects from space can leave circular impact craters when they collide with Earth.
+Rock recycling|Earth's rock cycle constantly transforms rocks through erosion, heating, cooling and pressure.
+Underground faults|A fault is a break in rock along which sections of Earth's crust have moved.
+Tsunami beginnings|A sudden movement of the seafloor during an earthquake can create a tsunami.
+@curiosity-food-more|Food|Discovery|Quick fact|food|https://www.nal.usda.gov/
+Peanuts are legumes|A peanut is a legume related to beans and peas rather than a true tree nut.
+Cinnamon bark|The familiar cinnamon stick is made from the inner bark of certain trees.
+Golden saffron|Saffron comes from the dried red stigmas of a particular crocus flower.
+Underground ginger|The part of ginger we eat is actually an underground stem.
+One tea plant|Black tea and green tea can both come from the same species of tea plant.
+Many fruits in one|A pineapple forms as many small fruits from different flowers grow together.
+Sweet stalks|Sugar cane stores much of its sugar in its tall, fibrous stems.
+Tiny rice grains|The rice grains we eat are the edible seeds of a grass.
+Yoghurt cultures|Helpful bacteria turn milk into yoghurt.
+Rising cakes|Baking powder releases carbon dioxide gas that helps many cakes and batters rise.
+Cooler mint|Mint can make your mouth feel cool even when it is not actually cold.
+Porous bread|The holes inside many breads are spaces left by gas bubbles during baking.
+Fermented cabbage|Helpful bacteria turn salted cabbage into a food called sauerkraut.
+Maple syrup|Maple syrup is made by concentrating the sugars found in the sap of maple trees.
+Colour-changing cabbage|Purple cabbage contains pigments that can change colour depending on how acidic a liquid is.
+@curiosity-inventions-more|Inventions|Discovery|Quick fact|inventions|https://invention.si.edu/invention-stories
+Microwave heating|Microwaves heat food by making tiny water molecules inside it move rapidly.
+Magnetic navigation|A magnetic compass helps travellers determine direction by responding to Earth's magnetic field.
+The machine stitch|A sewing machine uses coordinated needles and thread mechanisms to make repeated stitches.
+Print from blocks|Before movable type, entire pages could be carved into printing blocks and used repeatedly.
+Electric switches|A simple electrical switch works by opening or closing a path for electric current.
+The refrigerator|Refrigerators transfer heat out of their insulated interiors and release it into the surrounding room.
+Door safety|Safety mechanisms in lifts help prevent a car from falling freely if its supporting system fails.
+Windshield visibility|Windscreen wipers use moving blades to clear water from a vehicle's glass.
+Vacuum cleaners|A vacuum cleaner uses moving air to carry loose particles away from a surface.
+Reusable erasers|Rubber erasers remove pencil marks partly by lifting graphite particles from paper.
+Connecting with gears|Gears of different sizes can make parts of a machine turn faster or slower.
+Early calculators|Mechanical calculators used moving wheels and gears to perform arithmetic without electronic chips.
+The humble zipper|A zipper closes by interlocking two rows of small teeth as its slider moves.
+Through the body|X-rays were discovered in 1895 and made it possible to examine structures hidden beneath the skin.
+Steam power|Steam engines turn the energy of expanding heated steam into mechanical movement.
+@curiosity-technology-more|Technology|Discovery|Quick fact|technology|https://computerhistory.org/
+The first barcode scan|A packet of chewing gum was the first product scanned with a barcode in a shop.|https://support.gs1.org/support/solutions/articles/43000734073-gs1-historical-timeline
+The Web's birthplace|The World Wide Web was invented at CERN, a laboratory that studies particles.|https://home.cern/cern-celebrates-20-years-of-a-free-open-web/
+Clouds on the ground|Your online photos are actually stored on physical computers in buildings called data centres.
+Bluetooth's royal name|Bluetooth was named after a Danish king who lived more than 1,000 years ago.|https://www.bluetooth.com/about-us/Bluetooth-origin/
+A page that stays|Some e-reader screens use no power to keep a page visible once it has appeared.|https://www.eink.com/tech/detail/Benefits
+Damaged QR codes|A QR code can sometimes still be scanned even when part of it is damaged.
+A personal key|Your phone can use the tiny patterns on your fingertip to recognise you.
+The coffee pot camera|One of the first webcams was made so researchers could check whether their coffee pot was empty.|https://www.cl.cam.ac.uk/downloads/books/CambridgeComputing_Ahmed.pdf#page=110
+Electricity from sunlight|Solar panels can turn sunlight directly into electricity.
+The first text message|The first SMS text message, sent in 1992, said Merry Christmas.|https://www.vodafone.com/news/newsroom/technology/25-anniversary-text-message
+Small photo files|A phone can make a photo file smaller by storing its picture information more efficiently.
+Picture after picture|A screen displays new pictures many times each second so movement looks smooth.
+Tap to pay|A card or phone can send payment information over a very short distance, without a physical cable.
+Secret messages|Encryption scrambles a message so only someone with the right key can read it.
+A spare copy|Keeping another copy of important photos can save them if the original device is lost.
+@curiosity-geography-more|Geography|Discovery|Quick fact|geography|https://education.nationalgeographic.org/
+A sea that is a lake|The Caspian Sea is the world's largest lake by surface area.|https://education.nationalgeographic.org/resource/lake/
+Freshwater giant|Lake Baikal is the world's deepest lake and holds an enormous volume of fresh water.|https://education.nationalgeographic.org/resource/lake/
+Hot desert champion|The Sahara is the world's largest hot desert, although Antarctica is a larger desert overall.
+Two continents|The city of Istanbul occupies land on both the European and Asian sides of the Bosporus.
+North-flowing river|The Nile flows generally northwards toward the Mediterranean Sea.
+Island chains|The Hawaiian island chain was formed by volcanic activity linked to a hotspot beneath the Pacific.
+Landlocked countries|A landlocked country has no coastline connected to the open ocean.
+An island within a lake|Lakes can contain islands, and some islands themselves contain lakes.
+Invisible parallels|Lines of latitude run east to west around Earth and measure distance north or south of the equator.
+Meeting at the poles|Lines of longitude run between the North and South Poles and meet at both ends.
+Reading a map|Cartographers can draw maps with any direction at the top, even though north is often used.
+Changing the date line|The International Date Line bends to accommodate countries and island groups.
+Coastline measurement|The measured length of a coastline can change depending on how finely its curves are measured.
+An oxbow lake|A looping river bend can become separated from the main channel and form a curved lake.|https://education.nationalgeographic.org/resource/lake/
+River basins|A drainage basin collects water that flows towards a common river system or outlet.
+@curiosity-history-more|Ancient history|Discovery|Quick fact|history|https://www.metmuseum.org/toah/
+Wedge-shaped writing|Cuneiform was written with wedge-shaped impressions in clay tablets.
+Counting with knots|The Inca used systems of knotted cords called quipu to record information.
+Precious cloth|Luxurious Inca textiles could communicate an individual's status and importance.|https://www.metmuseum.org/essays/andean-textiles
+Roman numerals|The traditional Roman numeral system had no standard symbol for a positional zero.
+Ancient Olympia|The ancient Olympic Games took place at Olympia in Greece.
+Painted soldiers|The ancient Chinese Terracotta Army originally included figures painted in bright colours.
+Rock-cut city|Buildings at the ancient city of Petra in Jordan were carved into sandstone cliffs.
+Stone monument|Stonehenge in England was constructed in several stages by prehistoric communities.
+Old law codes|The Code of Hammurabi preserved a collection of ancient Babylonian laws on a stone monument.
+Sun-dried bricks|Many ancient buildings were constructed using bricks dried in the sun rather than fired in kilns.
+Ancient navigation|Long before modern instruments, sailors used stars and landmarks to guide their journeys.
+Wax tablets|People in ancient Greece and Rome used erasable writing surfaces coated with wax.
+Animal mummies|Ancient Egyptian mummification practices included some animals as well as people.
+Engineering through arches|Roman builders used arches to support many bridges, aqueducts and large buildings.
+Great Wall myth|China's Great Wall cannot normally be seen with the naked eye from the Moon.
+@curiosity-transport-more|Transportation|Discovery|Quick fact|transport|https://airandspace.si.edu/explore/topics/flight
+Runway numbers|The large numbers painted on airport runways tell pilots their approximate direction.|https://www.faa.gov/Air_traffic/publications/aim_html/chap2_section_3.html
+White trails|Some white trails behind jet aircraft form when water vapour freezes into tiny ice crystals.
+Sail power|A sailboat can use the movement of air across its sails to travel at an angle to the wind.
+Airship lift|Airships float using gases that are less dense than the surrounding air.
+Electric braking|Some trains turn part of their movement energy into electricity while braking.
+Counting distance|An odometer records the distance travelled by a vehicle.
+Guiding aeroplanes|The markings and lights at an airport help pilots identify runways and taxiways.
+Spoked wheels|Bicycle spokes help connect the wheel's rim to its central hub while distributing loads.
+Flight routes|Long-distance flights often follow curved-looking routes on flat maps because Earth is round.
+Underwater propellers|Ship propellers push water backwards to create a forward force on the vessel.
+Using radar|Radar can help detect the positions of moving aircraft using reflected radio waves.
+Electric bicycles|Electric bicycles use a motor to assist or supplement the rider's pedalling.
+Freight trains|Freight trains connect cargo-carrying wagons to move goods in large quantities.
+Retractable wheels|Many aircraft retract their landing gear in flight to reduce air resistance.
+Moving walkways|Airport travelators use a moving surface to help passengers cover long indoor distances.
+@curiosity-art-more|Art|Discovery|Quick fact|art|https://www.tate.org.uk/art/art-terms
+Painting with dots|Pointillism uses small dots of colour that visually combine when viewed from a distance.
+Pictures from pieces|Collage creates an artwork by arranging and attaching different materials to a surface.
+Raised designs|Relief sculpture projects from a background surface rather than standing freely in all directions.
+Dry colour sticks|Artists can draw with colourful chalk-like sticks called pastels.
+Paint made with egg|Some old paintings were made using egg yolk to hold the colours together.
+Printing from linoleum|Linocut prints are made by carving a design into a piece of linoleum.
+Etched lines|Traditional etching uses acid to create lines in a prepared metal printing plate.
+Paper marbling|Marbling can transfer floating patterns from the surface of a bath onto paper.
+Negative space|Artists can create interesting shapes using the empty space around an object.
+Shadow profiles|A silhouette represents the outline of a subject as a dark or otherwise uniform shape.
+Clay glaze|Ceramic glazes melt during firing to form a surface coating on pottery.
+Optical illusion art|Trompe-l'oeil art is designed to make a painted object look convincingly real.
+Folded sculptures|An artwork can be created from paper by cutting, folding, shaping or joining its surfaces.
+Repeated prints|A single prepared printing plate can produce many impressions of an original design.
+Light and shade|Artists can make a flat drawing look three-dimensional by using light and dark areas.
+@curiosity-music-more|Music|Discovery|Quick fact|music|https://www.si.edu/spotlight/musical-instruments
+88 piano keys|A standard full-size modern piano has 88 keys.
+Six guitar strings|A standard acoustic or electric guitar usually has six strings.
+A violin quartet|A standard violin has four strings, which can be played with a bow or plucked.
+Small ukulele|Most standard ukuleles have four strings.
+Steady beats|A metronome provides a regular pulse that helps musicians practise at a chosen speed.
+Tempo|Musical tempo is often described in beats per minute, abbreviated BPM.
+Voices alone|A cappella music is sung without instrumental accompaniment.
+Pitched percussion|Some instruments you strike, such as xylophones, can play different musical notes.
+One reed|A clarinet normally produces sound using a single vibrating reed.
+Two reeds|An oboe uses two thin vibrating reeds held together to produce its sound.
+Pocket reeds|The metal reeds inside a harmonica vibrate when the player blows or draws air through it.
+Organ pipes|A traditional pipe organ produces sounds by directing air through pipes of different kinds and sizes.
+Inside a grand piano|Grand pianos have strings arranged horizontally, while upright pianos have strings arranged vertically.
+The oboe's tuning note|In many orchestras, the oboe plays a reference note so other musicians can tune together.
+Music and memory|Familiar songs can provide cues that help people recall past experiences.
+@curiosity-language-more|Languages|Discovery|Quick fact|language|https://www.loc.gov/
+Words in reverse|A palindrome, such as level, uses the same order of letters forwards and backwards.
+Imitating sounds|Words like buzz and hiss imitate the sounds they describe, a feature called onomatopoeia.
+Sound-alike words|Homophones, such as sea and see, share a pronunciation but can have different meanings.
+Same spelling|The word bat can mean a flying animal or something used to hit a ball.
+Shortened names|NASA is a name made from the first letters of four words.
+Adding to words|Prefixes appear before a base word, while suffixes appear after it.
+An alphabet name|The word alphabet comes from alpha and beta, the names of the first two Greek letters.
+Korean writing|The Korean writing system Hangul was created in the fifteenth century.
+Esperanto|Esperanto was created as a language intended to make communication between different peoples easier.
+Hindi script|Hindi is commonly written using the Devanagari script.
+Chinese origins|Many kanji used in Japanese writing developed from Chinese characters.
+A borrowed dance word|The English word ballet came through French, which borrowed a form from Italian.
+Arabic numerals|The number symbols widely used today developed from a system which originated in India.
+Rhyming sounds|Two words rhyme when their relevant ending sounds match, even if their spelling differs.
+Language families|Languages as different as English and Hindi are distant relatives.
+@curiosity-materials-more|Materials|Discovery|Quick fact|materials|https://www.usgs.gov/centers/national-minerals-information-center
+Aluminium source|Most aluminium comes from a reddish rock called bauxite.|https://www.usgs.gov/centers/national-minerals-information-center/bauxite-and-alumina-statistics-and-information
+Copper wires|Copper is used in wires because electricity passes through it easily.
+Insulation|The plastic covering on electrical wires helps protect people from touching the metal inside.
+Cement and concrete|Cement holds sand and small stones together to make concrete.
+Reinforced concrete|Steel bars hidden inside concrete help make buildings stronger.
+Brass|Brass is made by mixing two metals, copper and zinc.
+Thin gold|Gold can be hammered into extremely thin sheets called gold leaf.
+Abrasive paper|Sandpaper has tiny rough grains that help smooth wood and other surfaces.
+Warm wool|Wool fibres help trap pockets of air, which reduces how quickly heat escapes.
+Cotton fibres|Cotton fibres develop around the seeds of the cotton plant's fruit.
+Polymer chains|Many plastics are made from tiny building blocks linked together in long chains.
+Recycled aluminium|Used aluminium can be melted down and formed into new aluminium products.
+Magnetic materials|Magnets strongly attract some materials, such as iron, but not most common metals.
+Graphene|A material called graphene can be made in sheets just one atom thick.
+Fibreglass|Very fine threads of glass can help make boats and other objects strong and light.
+@curiosity-time-more|Time and calendars|Discovery|Quick fact|time|https://www.nist.gov/pml/time-and-frequency-division/popular-links/walk-through-time/walk-through-time-world-time-scales
+Atomic seconds|The world's most precise clocks use the incredibly steady rhythm of atoms.|https://www.nist.gov/how-do-you-measure-it/how-do-you-measure-second
+Short and long pendulums|A longer pendulum usually swings more slowly than a shorter one.
+Missing calendar days|When some countries adopted the Gregorian calendar in 1582, their dates skipped ten days.
+Months and moons|The traditional idea of a month developed partly from observing the Moon's changing phases.
+July's name|July is named after the Roman leader Julius Caesar.
+August's name|August is named in honour of the Roman emperor Augustus.
+Solar noon|The Sun can reach its highest point in the sky at a different time from 12 o'clock.
+Before standard time|Many towns once set their clocks according to their own local solar time.
+Railway timetables|Railway travel made coordinated timekeeping especially useful across different towns.
+Morning and afternoon|The abbreviations AM and PM come from Latin terms meaning before and after midday.
+Clock digits|Many digital clocks make numbers by lighting up just seven small bars in different patterns.
+Time zone offsets|Some time zones differ from neighbouring ones by half an hour or even 45 minutes.
+Calendar weeks|The seven-day week remains the usual way of grouping days in many modern calendars.
+Clock synchronisation|Communication networks need accurate timing to coordinate many events between devices.
+Seasonal clocks|Some countries adjust clocks during part of the year to shift how daylight aligns with daily activities.
+@curiosity-environment-more|Environment|Discovery|Quick fact|environment|https://www.unep.org/
+Peatland storage|Some wetlands contain thick layers of dead plants that built up over thousands of years.
+Living barriers|Some coral reefs help reduce the strength of incoming waves before they reach the shore.
+Beaver wetlands|Beaver dams can slow streams and create wetland habitats used by other animals.
+Roots hold soil|Plant roots help bind soil together, making it less easily carried away by wind or rain.
+Fallen leaves feed forests|Decomposing leaves return nutrients to the soil, where plants can use them again.
+Collecting rain|Harvested rainwater can be stored for later uses such as watering suitable garden plants.
+Closing the glass loop|Glass bottles and jars can be melted and manufactured into new glass products.
+Ladybirds in gardens|Many ladybirds eat aphids, helping reduce populations of these plant-feeding insects.
+Pollinator patches|Wildflower areas can provide food and shelter for pollinating insects.
+Native species|Native plants and animals are those that naturally live in a particular place.
+Invasive species|Some plants or animals brought from elsewhere can crowd out local wildlife.
+Green cities|Urban parks can provide habitats for wildlife within built-up areas.
+Urban heat|Cities can be warmer than the countryside because roads and buildings hold heat.
+Wildlife corridors|Connected natural areas allow some animals to move between otherwise separated habitats.
+Blue carbon|Mangroves and underwater plants help store carbon in coastal areas.
+@curiosity-mauritius-more|Mauritius|Discovery|Quick fact|mauritius|https://tourism.govmu.org/Pages/Services/Tourist-Sites.aspx
+Our capital|Port Louis is the capital city of the Republic of Mauritius.
+A volcanic beginning|Mauritius formed through volcanic activity beneath the Indian Ocean millions of years ago.|https://ode.govmu.org/volcanoes
+Trou aux Cerfs|Curepipe is home to Trou aux Cerfs, a well-known dormant volcanic crater.|https://ode.govmu.org/volcanoes
+Our time zone|Mauritius uses a time zone four hours ahead of Coordinated Universal Time.
+A name from history|Mauritius was named by Dutch sailors in honour of Prince Maurice of Nassau.
+Three colonial periods|Mauritius experienced Dutch, French and British colonial rule before becoming independent.
+The Mascarene islands|Mauritius, Rodrigues and Réunion are members of the Mascarene archipelago.
+Two Agaléga islands|Agaléga consists of two main islands situated far north of the island of Mauritius.
+Mauritius kestrel|The Mauritius kestrel is a rare falcon native to our island.
+Coral island reserve|Île aux Aigrettes is a Mauritian coral-limestone island used for native wildlife conservation.
+The old botanical garden|The Pamplemousses garden is named after Sir Seewoosagur Ramgoolam.
+The famous stamps|Early Mauritian Post Office stamps were issued in 1847 and are among the world's famous rarities.
+The Blue Penny Museum|The Blue Penny Museum in Port Louis displays important examples of Mauritian postal history.
+Native day geckos|Mauritius has native day geckos that are active during the daylight hours.
+Chamarel waterfall|The Chamarel area is home to a dramatic waterfall surrounded by lush vegetation.
+@curiosity-culture-more|Culture|Discovery|Quick fact|culture|https://ich.unesco.org/en/lists
+Wax and cloth|Indonesian batik uses wax to protect selected areas of fabric during dyeing.
+Sharing a dance|Tango developed in the area around Buenos Aires and Montevideo in Argentina and Uruguay.
+Flamenco|Flamenco brings singing, guitar playing and dance together in an expressive Spanish tradition.
+Making kimchi|The Korean tradition of kimjang involves making and sharing kimchi within communities.
+Paper designs|Traditional Chinese paper cutting creates pictures and decorative patterns from cut sheets of paper.
+Finnish sauna|Sauna culture is an important longstanding part of everyday life in Finland.
+Turkish coffee|Traditional Turkish coffee is associated with hospitality, conversation and important social gatherings.|https://ich.unesco.org/en/RL/-00645
+Preparing couscous|Traditions of preparing and sharing couscous are found across several North African countries.
+Remembering loved ones|Mexico's Día de los Muertos includes traditions for remembering family members and loved ones who have died.
+Wood and strings|Puppetry traditions combine craftsmanship, storytelling, movement and performance.
+Indian yoga traditions|Yoga includes long-standing practices involving movement, breathing and concentration.
+Washoku|The Japanese tradition of washoku values seasonal ingredients and respect for nature in food preparation.
+Shared table traditions|The Mediterranean diet's cultural traditions include preparing and sharing meals together.
+Weaving knowledge|Traditional textiles often preserve local knowledge through their patterns and methods of production.
+Festival calendars|Communities around the world use celebrations to mark seasonal changes and significant historic events.
+@curiosity-sports-more|Sports|Discovery|Quick fact|sports|https://www.olympics.com/ioc/history
+Torch relay|The modern Olympic torch relay was introduced at the Berlin Games in 1936.
+Ring colours|The six colours of the Olympic flag including its white background are not assigned to individual continents.|https://www.olympics.com/ioc/faq/olympic-symbol-and-identity/what-is-the-meaning-of-the-olympic-rings
+Five on court|A standard basketball team has five players on the court at one time.
+Indoor volleyball|A standard indoor volleyball team has six players on the court.
+Netball team|Seven players from each netball team take the court in a standard game.
+Badminton game|A standard badminton game is normally won at 21 points, subject to a two-point lead or scoring cap.
+Table tennis game|A table tennis game is normally played to eleven points with a minimum two-point lead.
+Penalty spot|A football penalty kick is taken from a spot eleven metres from the goal line.
+Six-ball over|In cricket, an over normally consists of six valid deliveries.
+Tennis doubles|The doubles court is wider than the singles court in tennis.
+Rugby sevens|Rugby sevens uses teams of seven players on the field at a time.
+Olympic pool|A standard Olympic long-course swimming pool measures 50 metres in length.
+Decathlon|The decathlon combines ten different athletics events in one competition.
+Triathlon|A triathlon combines swimming, cycling and running in that order.
+Fencing weapons|Sport fencing uses three main weapons: foil, épée and sabre.

@@ -12,6 +12,8 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\PackageController;
 use App\Http\Controllers\PackageAccessController;
 use App\Http\Controllers\HomeImageController;
+use App\Http\Controllers\HomeFactController;
+use App\Http\Controllers\HomeFactBackgroundController;
 use App\Http\Controllers\HomepageContentController;
 use App\Http\Controllers\WhatsAppController;
 use App\Http\Controllers\StudentDashboardController;
@@ -290,7 +292,14 @@ Route::get('/homepage-images', [HomeImageController::class, 'index']);
 Route::post('/homepage-images', [HomeImageController::class, 'store'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
 Route::put('/homepage-images/{filename}', [HomeImageController::class, 'update'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
 Route::delete('/homepage-images/{filename}', [HomeImageController::class, 'destroy'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
-
+Route::get('/homepage-facts', [HomeFactController::class, 'published']);
+Route::get('/homepage-facts/current', [HomeFactController::class, 'current']);
+Route::get('/homepage-facts/manage', [HomeFactController::class, 'manage'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
+Route::put('/homepage-facts/review', [HomeFactController::class, 'review'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
+Route::get('/homepage-fact-backgrounds', [HomeFactBackgroundController::class, 'published']);
+Route::get('/homepage-fact-backgrounds/manage', [HomeFactBackgroundController::class, 'manage'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
+Route::post('/homepage-fact-backgrounds', [HomeFactBackgroundController::class, 'store'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
+Route::put('/homepage-fact-backgrounds/review', [HomeFactBackgroundController::class, 'review'])->middleware(['auth:sanctum', RequireConfirmedName::class, 'tool:homeImages']);
 
 Route::get('/announcement', [AnnouncementController::class, 'show']);
 Route::middleware(['auth:sanctum', RequireConfirmedName::class])->group(function () {

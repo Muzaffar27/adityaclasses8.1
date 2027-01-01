@@ -1,17 +1,33 @@
 <template>
     <div class="home-image-manager">
+        <div class="home-image-tabs" aria-label="Homepage content views">
+            <button type="button" class="button is-small" :class="{ 'is-primary': view === 'facts' }" @click="view = 'facts'">Daily fact library</button>
+            <button type="button" class="button is-small" :class="{ 'is-primary': view === 'backgrounds' }" @click="view = 'backgrounds'">Fact backgrounds</button>
+            <button type="button" class="button is-small" :class="{ 'is-primary': view === 'images' }" @click="view = 'images'">Homepage photos</button>
+        </div>
+        <HomeFactLibrary v-if="view === 'facts'" />
+        <HomeFactBackgroundManager v-else-if="view === 'backgrounds'" />
+        <template v-else>
         <div class="manager-header mb-4">
             <div>
                 <h1 class="title is-5 has-text-white mb-1">Homepage Images</h1>
                 <p class="has-text-grey-light is-size-7">
-                    Add or remove images used in the homepage slider.
+                    Rotating photos appear on the sides. The centre fact changes at 6 am, noon and 6 pm Mauritius time.
                 </p>
             </div>
 
-            <label class="button is-primary has-text-white" :class="{ 'is-loading': uploading }">
-                <input type="file" accept="image/*" hidden :disabled="uploading" @change="uploadImage">
-                Add Image
-            </label>
+            <div class="upload-controls">
+                <div class="select is-small">
+                    <select v-model="uploadRole" aria-label="New image type" :disabled="uploading">
+                        <option value="rotating">Rotating photo</option>
+                        <option value="daily_fact">Daily fact</option>
+                    </select>
+                </div>
+                <label class="button is-primary has-text-white" :class="{ 'is-loading': uploading }">
+                    <input type="file" accept="image/*" hidden :disabled="uploading" @change="uploadImage">
+                    Add Image
+                </label>
+            </div>
         </div>
 
         <div v-if="loading">
@@ -27,6 +43,7 @@
                 <div v-for="image in images" :key="image.name" class="image-card">
                     <div class="image-preview">
                         <img :src="image.url" :alt="image.name">
+                        <HomeFactCaption v-if="image.role === 'daily_fact' && image.fact_text" :text="image.fact_text" />
                     </div>
 
                     <div class="image-meta">
@@ -38,6 +55,13 @@
                         </div>
 
                         <div class="image-actions">
+                            <div class="select is-small">
+                                <select :value="image.role || 'rotating'" :disabled="savingName === image.name"
+                                    :aria-label="`Image type for ${image.name}`" @change="updateRole(image, $event)">
+                                    <option value="rotating">Rotating photo</option>
+                                    <option value="daily_fact">Daily fact</option>
+                                </select>
+                            </div>
                             <label class="active-toggle">
                                 <input type="checkbox" :checked="image.active" :disabled="savingName === image.name"
                                     @change="toggleImage(image, $event)">
@@ -50,10 +74,16 @@
                                 Delete
                             </button>
                         </div>
+                        <label v-if="image.role === 'daily_fact'" class="fact-editor">
+                            <span class="is-size-7">Fact text (optional, heading on first line)</span>
+                            <textarea class="textarea is-small" rows="2" maxlength="140" :value="image.fact_text || ''"
+                                :disabled="savingName === image.name" @change="updateFactText(image, $event)" />
+                        </label>
                     </div>
                 </div>
             </div>
         </div>
+        </template>
     </div>
 </template>
 
@@ -61,11 +91,16 @@
 import { ref, onMounted } from 'vue';
 import api from '../api';
 import Loader from './common/Loader.vue';
+import HomeFactCaption from './HomeFactCaption.vue';
+import HomeFactLibrary from './HomeFactLibrary.vue';
+import HomeFactBackgroundManager from './HomeFactBackgroundManager.vue';
 import { showAlert, showConfirm } from '../composables/dialog';
 
 const images = ref([]);
+const view = ref('facts');
 const loading = ref(false);
 const uploading = ref(false);
+const uploadRole = ref('rotating');
 const deletingName = ref(null);
 const savingName = ref(null);
 
@@ -94,6 +129,7 @@ async function uploadImage(event) {
 
     const formData = new FormData();
     formData.append('image', file);
+    formData.append('role', uploadRole.value);
     uploading.value = true;
 
     try {
@@ -157,6 +193,38 @@ async function toggleImage(image, event) {
     }
 }
 
+async function updateRole(image, event) {
+    const role = event.target.value;
+    savingName.value = image.name;
+
+    try {
+        await api.put(`/homepage-images/${encodeURIComponent(image.name)}`, { active: image.active, role });
+        image.role = role;
+    } catch (error) {
+        console.error('Failed to update homepage image type:', error);
+        event.target.value = image.role || 'rotating';
+        await showAlert({ title: 'Update Failed', message: 'Could not change this image type.' });
+    } finally {
+        savingName.value = null;
+    }
+}
+
+async function updateFactText(image, event) {
+    const factText = event.target.value.trim();
+    savingName.value = image.name;
+
+    try {
+        await api.put(`/homepage-images/${encodeURIComponent(image.name)}`, { active: image.active, fact_text: factText });
+        image.fact_text = factText;
+    } catch (error) {
+        console.error('Failed to update daily fact:', error);
+        event.target.value = image.fact_text || '';
+        await showAlert({ title: 'Update Failed', message: 'Could not save this daily fact.' });
+    } finally {
+        savingName.value = null;
+    }
+}
+
 function formatSize(bytes) {
     if (!bytes) return '0 KB';
 
@@ -177,11 +245,27 @@ onMounted(fetchImages);
     color: #fff;
 }
 
+.home-image-tabs {
+    display: flex;
+    gap: .5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
 .manager-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+}
+
+.upload-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: .5rem;
 }
 
 .image-grid {
@@ -198,8 +282,14 @@ onMounted(fetchImages);
 }
 
 .image-preview {
+    position: relative;
+    container-type: inline-size;
     aspect-ratio: 16 / 9;
     background: var(--app-glass);
+}
+
+.fact-editor {
+    width: 100%;
 }
 
 .image-preview img {
@@ -210,6 +300,7 @@ onMounted(fetchImages);
 
 .image-meta {
     display: flex;
+    flex-direction: column;
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
@@ -227,9 +318,10 @@ onMounted(fetchImages);
 }
 
 .image-actions {
+    width: 100%;
     display: flex;
-    align-items: flex-end;
-    flex-direction: column;
+    align-items: center;
+    flex-wrap: wrap;
     gap: 0.5rem;
 }
 
