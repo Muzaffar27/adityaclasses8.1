@@ -1,7 +1,7 @@
 <template>
   <div v-if="embedded" :title="title" :loading="loading"><slot /></div>
   <section v-else class="main-layout-wrapper" :class="{ 'learning-background': ['dashboard', 'profile'].includes(route.name) }">
-    <header class="smooth-header">
+    <header class="smooth-header" :class="{ 'admin-header': auth.isAdmin }">
       <div class="header-inner">
 
         <div class="header-side-left">
@@ -13,14 +13,28 @@
           </transition>
 
           <nav v-if="auth.isLoggedIn" class="header-quick-nav" aria-label="Primary navigation">
-            <router-link v-if="route.name !== 'dashboard'" :to="{ name: 'dashboard' }" class="header-nav-link"
+            <router-link v-if="!['dashboard', 'home', 'tutorSpace'].includes(route.name)" :to="{ name: 'dashboard' }" class="header-nav-link"
               active-class="is-active" aria-label="Dashboard" title="Dashboard">
               <Squares2X2Icon class="h-icon" /><span>Dashboard</span>
             </router-link>
             <router-link v-if="route.name === 'dashboard'" :to="{ name: 'home' }" class="header-nav-link" aria-label="Home" title="Home">
               <HomeIcon class="h-icon" /><span>Home</span>
             </router-link>
-            <router-link v-if="!auth.isStudent" :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
+            <div v-if="auth.isAdmin" class="student-access-control" :class="{ 'is-expanded': studentAccessVisible }">
+              <button type="button" class="header-nav-link student-access-toggle" :aria-expanded="studentAccessVisible"
+                :aria-label="studentAccessVisible ? 'Hide Student Access' : 'Show Student Access'"
+                :title="studentAccessVisible ? 'Hide Student Access' : 'Show Student Access'" @click="toggleStudentAccess">
+                <KeySolidIcon v-if="studentAccessVisible" class="h-icon" aria-hidden="true" />
+                <KeyIcon v-else class="h-icon" aria-hidden="true" />
+              </button>
+              <Transition name="access-shortcut">
+                <router-link v-if="studentAccessVisible" :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link admin-access-link"
+                  exact-active-class="is-active" aria-label="Student Access" title="Student Access">
+                  <UserGroupIcon class="h-icon" aria-hidden="true" />
+                </router-link>
+              </Transition>
+            </div>
+            <router-link v-else-if="!auth.isStudent" :to="{ name: 'studentAccess' }" class="header-nav-link student-access-link"
               exact-active-class="is-active" aria-label="Student Access" title="Student Access">
               <KeyIcon class="h-icon" /><span>Student Access</span>
             </router-link>
@@ -72,18 +86,31 @@
 </template>
 
 <script setup>
-import { AcademicCapIcon, ArrowLeftIcon, HomeIcon, KeyIcon, Squares2X2Icon } from "@heroicons/vue/24/outline";
+import { AcademicCapIcon, ArrowLeftIcon, HomeIcon, KeyIcon, Squares2X2Icon, UserGroupIcon } from "@heroicons/vue/24/outline";
+import { KeyIcon as KeySolidIcon } from "@heroicons/vue/24/solid";
 import Loader from "./Loader.vue";
 import PwaInstallButton from "./PwaInstallButton.vue";
 import StudentTestPaperNotice from "./StudentTestPaperNotice.vue";
 import { useRoute, useRouter } from "vue-router";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useAuthStore } from "@/stores/auth";
 
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 const logoUrl = '/menu_logo.png';
+const studentAccessVisible = ref(false);
+const studentAccessPreference = computed(() => auth.isAdmin ? `student-access-visible:${auth.user.id}` : null);
+
+watch(studentAccessPreference, key => {
+  studentAccessVisible.value = Boolean(key && localStorage.getItem(key) === 'true');
+}, { immediate: true });
+
+function toggleStudentAccess() {
+  if (!studentAccessPreference.value) return;
+  studentAccessVisible.value = !studentAccessVisible.value;
+  localStorage.setItem(studentAccessPreference.value, String(studentAccessVisible.value));
+}
 
 const props = defineProps({
   title: String,
@@ -297,6 +324,91 @@ function enterAdmin() {
   border-color: rgba(94, 234, 212, 0.3);
   color: #ccfbf1;
   white-space: nowrap;
+}
+
+.student-access-control {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  background-color: #222a37;
+  background-image: linear-gradient(115deg, transparent 32%, rgba(203, 213, 225, 0.13) 50%, transparent 68%);
+  background-size: 230% 100%;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 13px;
+  padding: 2px;
+  box-shadow: inset 0 1px 0 rgba(226, 232, 240, 0.07);
+  transition: background-color 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
+  animation: student-access-sheen 5s ease-in-out infinite alternate;
+}
+
+.student-access-control.is-expanded {
+  background-color: #3b2a17;
+  background-image: linear-gradient(115deg, transparent 28%, rgba(251, 191, 36, 0.23) 50%, transparent 72%);
+  border-color: rgba(251, 191, 36, 0.48);
+  box-shadow: inset 0 1px 0 rgba(253, 230, 138, 0.14), 0 0 14px rgba(245, 158, 11, 0.15);
+}
+
+@keyframes student-access-sheen {
+  0%, 12% { background-position: 100% 50%; }
+  88%, 100% { background-position: 0% 50%; }
+}
+
+@keyframes student-access-key-reveal {
+  from { transform: scale(0.82) rotate(-12deg); opacity: 0.55; }
+  to { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.student-access-toggle {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.student-access-toggle .h-icon {
+  color: #94a3b8;
+  transition: color 0.35s ease;
+  animation: student-access-key-reveal 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.is-expanded .student-access-toggle .h-icon { color: #fbbf24; }
+.admin-access-link {
+  justify-content: center;
+  width: 36px;
+  max-width: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  overflow: hidden;
+}
+.admin-access-link .h-icon { color: #fef3c7; }
+
+.student-access-control .header-nav-link:hover,
+.student-access-control .header-nav-link:focus-visible,
+.student-access-control .header-nav-link.is-active {
+  background: rgba(148, 163, 184, 0.15);
+  border-color: rgba(148, 163, 184, 0.4);
+}
+
+.student-access-control.is-expanded .header-nav-link:hover,
+.student-access-control.is-expanded .header-nav-link:focus-visible,
+.student-access-control.is-expanded .header-nav-link.is-active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fef3c7;
+}
+
+.access-shortcut-enter-active,
+.access-shortcut-leave-active { transition: opacity 0.28s ease, max-width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), padding 0.28s ease; }
+.access-shortcut-enter-from,
+.access-shortcut-leave-to { opacity: 0; max-width: 0; padding-inline: 0 !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .student-access-control, .student-access-toggle .h-icon,
+  .access-shortcut-enter-active, .access-shortcut-leave-active { transition: none; }
+  .student-access-control, .student-access-toggle .h-icon { animation: none; }
 }
 
 .header-nav-link:hover,
@@ -559,5 +671,34 @@ function enterAdmin() {
   .header-center { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
   .header-side-left { grid-column: 1; grid-row: 2; flex-wrap: wrap; }
   .header-side-right { grid-column: 2; grid-row: 2; flex-wrap: wrap; }
+}
+
+@media (max-width: 900px) {
+  .admin-header .header-inner { height: auto; min-height: 60px; }
+  .admin-header .header-side-left { flex-wrap: wrap; min-width: 0; }
+  .admin-header .header-quick-nav { display: contents; }
+  .admin-header .header-nav-link span,
+  .admin-header .tutor-space-btn span { display: none; }
+  .admin-header .header-nav-link,
+  .admin-header .tutor-space-btn {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0 !important;
+  }
+  .admin-header .tutor-space-icon { display: block; width: 20px; height: 20px; }
+  .admin-header .admin-toggle-bar { margin-right: 0 !important; }
+  .admin-header .header-side-right { gap: 4px; flex-wrap: wrap; }
+  .admin-header .student-access-control { padding: 0; }
+}
+
+@media (max-width: 319px) {
+  .admin-header .header-nav-link,
+  .admin-header .tutor-space-btn { width: 32px; height: 32px; min-height: 32px; }
 }
 </style>
