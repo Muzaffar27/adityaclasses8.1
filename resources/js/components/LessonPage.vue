@@ -29,11 +29,13 @@
                             <h2 class="topic-name">{{ group.topic }}</h2>
                         </div>
                         <span v-if="group.isCompleted" class="topic-completed-tick" aria-hidden="true"><CheckIcon /></span>
-                        <div class="topic-practice-zone" @click.stop>
+                        <div class="topic-practice-zone"
+                            :data-practice-state="group.practice ? (group.practice.resume ? 'resume' : group.practice.completed ? 'again' : 'start') : undefined"
+                            @click.stop>
                             <router-link v-if="group.practice" class="topic-practice"
                                 :to="{ name: 'topicPractice', query: { pool: group.practice.id } }">
                                 <PencilSquareIcon aria-hidden="true" />
-                                <span>{{ group.practice.resume ? 'Resume practice' : 'Start practice' }}</span>
+                                <span>{{ group.practice.resume ? 'Resume practice' : group.practice.completed ? 'Practice again' : 'Start practice' }}</span>
                             </router-link>
                             <button v-else type="button" class="topic-practice" disabled :title="practiceUnavailable">
                                 <PencilSquareIcon aria-hidden="true" />
@@ -1288,11 +1290,11 @@ function getVimeoThumbnail(url) {
     --topic-height: 56px;
     --diagonal: var(--topic-height);
     --topic-outline: #6b819f;
-    --practice-outline: #9b80a4;
+    --practice-outline: #64748b;
     --topic-surface: linear-gradient(115deg, #8297b82b, #5874a00a 85%);
-    --practice-surface: linear-gradient(135deg, #b48dab30, #876e9c13);
+    --practice-surface: linear-gradient(135deg, #64748b24, #64748b0a);
     --topic-ink: #e4edf8;
-    --practice-ink: #ebcbe7;
+    --practice-ink: #a2acc1;
 }
 
 .topic-header-row,

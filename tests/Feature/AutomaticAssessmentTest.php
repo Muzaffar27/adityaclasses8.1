@@ -149,6 +149,9 @@ class AutomaticAssessmentTest extends TestCase
         $this->putJson("$revisionUrl/answers", ['revision' => 0, 'answers' => $revisionAnswers])->assertOk();
         $revisionResult = $this->postJson("$revisionUrl/submit", ['revision' => 1])->assertOk()
             ->assertJsonPath('attempt.score', '15.00')->json();
+        $this->getJson('/api/test-papers?view=past&per_page=1')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('summary.submitted', 2)->assertJsonPath('summary.average_score', 97)
+            ->assertJsonPath('summary.timed', 2);
         $this->getJson('/api/student/dashboard')->assertOk()
             ->assertJsonPath('stats.tests_attempted', 2)->assertJsonPath('stats.average_score', 97)
             ->assertJsonPath('topic_performance.0.topics.0.topic', 'A')

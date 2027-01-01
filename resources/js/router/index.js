@@ -13,7 +13,8 @@ import LessonManagePage from "../components/Lesson/LessonManagePage.vue";
 
 const routes = [
     { path: '/test-papers', name: 'testPapers', component: () => import('../components/TestPapersPage.vue'), meta: { requiresAuth: true } },
-    { path: '/test-papers/practice', name: 'topicPractice', component: () => import('../components/TopicPracticePage.vue'), meta: { requiresAuth: true } },
+    { path: '/test-papers/practice', name: 'topicPractice', component: () => import('../components/TopicPracticePage.vue'), meta: { requiresAuth: true },
+        beforeEnter: to => to.query.pool || to.query.attempt ? true : { name: 'myCourses' } },
     { path: '/test-papers/demo', name: 'testPaperDemo', component: () => import('../components/TestPaperDemo.vue'), meta: { requiresAuth: true } },
     { path: '/test-papers/:paper', name: 'testPaper', component: () => import('../components/TestPapersPage.vue'), meta: { requiresAuth: true } },
     {

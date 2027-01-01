@@ -25,6 +25,7 @@ try {
         let data = {};
         if (url.pathname === '/api/me') data = { user: { id: 9001, name: 'Dashboard preview', role: 'student' } };
         if (url.pathname === '/api/student/dashboard') data = { student: { name: 'Dashboard preview' }, stats: {}, courses: [] };
+        if (url.pathname === '/api/myCourses') data = [];
         if (url.pathname === '/api/test-papers/attention') data = { total: unfinished().length, next: unfinished()[0] || null };
         if (url.pathname === '/api/test-papers') {
             if (failList) return route.abort('failed');
@@ -39,9 +40,12 @@ try {
     await page.clock.install();
     const reminder = page.getByRole('status', { name: 'Test paper reminder' });
     await page.goto(origin + '/test-papers');
+    await page.getByRole('heading', { name: 'My test papers' }).waitFor();
+    assert.equal(await reminder.count(), 0);
+    await page.goto(origin + '/profile');
     await reminder.getByRole('link').waitFor();
     assert.equal(await reminder.getByRole('link').getAttribute('href'), '/test-papers/' + papers[0].id);
-    assert.equal(await reminder.evaluate(el => getComputedStyle(el).borderRadius), '14px');
+    assert.ok((await reminder.boundingBox()).height <= 70);
     await page.goto(origin + '/dashboard');
     const card = page.getByRole('article', { name: 'Test papers' });
     await card.getByRole('link', { name: 'Start Mathematics test paper', exact: true }).waitFor();

@@ -16,30 +16,29 @@
                         </div>
                     </header>
                 </template>
-                <header v-else class="page-heading">
+                <header v-else class="page-heading student-paper-heading">
                     <div class="heading-title">
                         <span class="heading-icon"><ClipboardDocumentListIcon aria-hidden="true" /></span>
-                        <h1>Test papers</h1>
+                        <div><h1>My test papers</h1><p>Find your next test and review your results.</p></div>
                     </div>
                     <div class="actions">
-                        <router-link v-if="!studentId" class="toolbar-button" :to="{ name: 'topicPractice' }">Practise a topic</router-link>
-                        <router-link class="toolbar-button" :to="{ name: 'testPaperDemo' }">Maths keypad demo</router-link>
-                        <button type="button" class="toolbar-button" :disabled="loading || busy || saving || dirty.size > 0" @click="load">
-                            <ArrowPathIcon aria-hidden="true" /> Refresh
+                        <button type="button" class="toolbar-button refresh-papers" aria-label="Refresh papers" title="Refresh papers" :disabled="loading || busy || saving || dirty.size > 0" @click="load">
+                            <ArrowPathIcon aria-hidden="true" />
                         </button>
                     </div>
                 </header>
-                <div v-if="staff && !managedAccount" class="owner-bar">
-                    <router-link class="toolbar-button" :to="{ name: 'tutorSpace', query: { tool: 'testPapers', ...(studentId ? { student: studentId } : {}) } }">
-                        {{ studentId ? 'Back to account statistics' : 'Find account papers' }}
-                    </router-link>
-                </div>
                 <p v-if="notice" class="notice" role="status">{{ notice }}</p>
             </template>
             <p v-if="error" class="error page-error" role="alert">{{ error }} <button type="button" @click="load">Try again</button></p>
 
-            <div v-if="!viewingPaper" class="papers-workspace" :class="{ 'staff-workspace': staff && !managedAccount, 'managed-workspace': managedAccount }">
-                <section class="saved-papers panel-surface" aria-labelledby="saved-heading" :aria-busy="loading">
+            <div v-if="!viewingPaper" class="papers-workspace" :class="{ 'managed-workspace': managedAccount }">
+                <section v-if="!managedAccount && studentSummary" class="paper-overview" aria-label="Your test progress">
+                    <div class="overview-metric"><span class="overview-icon submitted-icon"><ClipboardDocumentCheckIcon aria-hidden="true" /></span><div><small>Submitted tests</small><strong>{{ studentSummary.submitted ?? '—' }}</strong><small v-if="studentSummary.practice_submitted">{{ studentSummary.practice_submitted }} topic {{ studentSummary.practice_submitted === 1 ? 'test' : 'tests' }}</small></div></div>
+                    <div class="overview-metric" title="Average mark for assigned test papers"><span class="overview-icon mark-icon"><ChartBarIcon aria-hidden="true" /></span><div><small>Average paper mark</small><strong>{{ studentSummary.average_score == null ? '—' : `${studentSummary.average_score}%` }}</strong></div></div>
+                    <div class="overview-metric" title="Average time from starting to submitting, including breaks"><span class="overview-icon time-icon"><ClockIcon aria-hidden="true" /></span><div><small>Avg. completion time</small><strong>{{ studentSummary.average_seconds == null ? '—' : formatAverageTime(studentSummary.average_seconds) }}</strong></div></div>
+                    <p v-if="studentSummary.timed" class="overview-note">Time includes breaks · {{ studentSummary.timed }} timed {{ studentSummary.timed === 1 ? 'paper' : 'papers' }}</p>
+                </section>
+                <section class="saved-papers panel-surface" :class="{ 'student-paper-list': !managedAccount }" aria-labelledby="saved-heading" :aria-busy="loading">
                     <div v-if="managedAccount" class="history-heading"><h2 id="saved-heading">Paper history</h2><span class="muted">{{ paperTotal }} {{ paperTotal === 1 ? 'paper' : 'papers' }}</span></div>
                     <div v-if="managedAccount" class="history-filters" aria-label="Paper filters">
                         <select v-model="paperGrade" aria-label="Filter papers by grade"><option value="">All grades</option><option v-for="value in paperGrades" :key="value">{{ value }}</option></select>
@@ -48,12 +47,25 @@
                         <select v-model="paperStatus" aria-label="Filter papers by status"><option value="">All statuses</option><option v-for="state in paperStatuses" :key="state" :value="state">{{ statusLabel(state) }}</option></select>
                         <button v-if="hasPaperFilters" type="button" @click="clearPaperFilters">Clear filters</button>
                     </div>
-                    <div v-if="!managedAccount" class="history-heading"><h2 id="saved-heading">Your papers</h2><span class="muted">{{ paperTotal }} tests · {{ practiceSubmitted }} completed topic {{ practiceSubmitted === 1 ? 'test' : 'tests' }}</span></div>
+                    <template v-if="!managedAccount">
+                        <div class="student-list-heading">
+                            <h2 id="saved-heading">Your papers</h2>
+                            <select v-if="studentSubjects.length > 1" v-model="studentSubject" aria-label="Filter papers by subject">
+                                <option value="">All subjects</option>
+                                <option v-for="subject in studentSubjects" :key="subject" :value="subject">{{ subject }}</option>
+                            </select>
+                        </div>
+                        <nav class="paper-views" aria-label="Filter papers by status">
+                            <button v-for="view in studentViews" :key="view.id" type="button" :aria-pressed="studentView === view.id" @click="studentView = view.id">
+                                {{ view.label }}<span v-if="studentSummary">{{ studentSummary[view.id] }}</span>
+                            </button>
+                        </nav>
+                    </template>
                     <p v-if="loading" class="empty" role="status">Loading papers…</p>
                     <p v-else-if="!papers.length && !error" class="empty">
                         {{ staff && studentId
                             ? (hasPaperFilters ? 'No papers match these filters.' : 'No papers have been saved for this account yet.')
-                            : 'No papers yet. A paper appears after three completed topics when enough questions are approved.' }}
+                            : studentEmptyMessage }}
                     </p>
                     <div v-else-if="papers.length && managedAccount" class="history-list">
                         <button v-for="item in papers" :key="item.id" class="history-row" type="button" :disabled="busy" @click="openPaper(item.id)">
@@ -70,26 +82,30 @@
                             <span class="history-open">{{ item.status === 'marked' ? 'View results' : 'View paper' }} <ArrowRightIcon aria-hidden="true" /></span>
                         </button>
                     </div>
-                    <div v-else-if="papers.length" class="paper-grid">
-                        <button v-for="item in papers" :key="item.id" class="paper-card" type="button" :disabled="busy" @click="openHistoryItem(item)">
-                            <span class="paper-card-top">
-                                <span class="paper-grade">{{ item.grade }}</span>
-                                <span class="paper-state" :data-state="item.status">{{ statusLabel(item.status) }}</span>
-                            </span>
-                            <span class="paper-subject">{{ item.subject }}</span>
-                            <span v-if="item.kind === 'practice'" class="paper-topic">Topic test · {{ item.topics?.[0] || 'Practice' }}</span>
-                            <strong v-if="item.kind === 'practice' && item.attempt?.score != null">{{ Number(item.attempt.score) }} / {{ Number(item.attempt.total_marks) }}</strong>
-                            <small v-if="item.kind === 'practice' && paperDate(item)" class="muted">{{ paperDate(item) }}</small>
-                            <span v-if="item.purpose === 'revision' || item.purpose === 'follow_up'" class="muted">
-                                {{ item.purpose === 'revision' ? 'Revision paper' : 'Follow-up paper' }}
-                            </span>
-                            <span class="paper-card-footer">
-                                <span v-if="item.version > 1" class="muted">Version {{ item.version }}</span>
-                                <span class="paper-card-action">
-                                    {{ paperAction(item) }} <ArrowRightIcon aria-hidden="true" />
-                                </span>
-                            </span>
-                        </button>
+                    <div v-else-if="papers.length" class="student-paper-sections">
+                        <section v-for="section in studentPaperSections" :key="section.id" class="student-paper-section" :aria-labelledby="`student-papers-${section.id}`">
+                            <h3 :id="`student-papers-${section.id}`">{{ section.label }}</h3>
+                            <div class="student-paper-rows">
+                                <button v-for="item in section.papers" :key="item.id" type="button" class="student-paper-row" :data-state="item.status" :disabled="busy" @click="openHistoryItem(item)">
+                                    <span class="student-paper-icon">
+                                        <CheckCircleIcon v-if="item.status === 'marked'" aria-hidden="true" />
+                                        <ClockIcon v-else-if="item.status === 'started' || item.status === 'awaiting_review' || item.status === 'submitted'" aria-hidden="true" />
+                                        <ClipboardDocumentListIcon v-else aria-hidden="true" />
+                                    </span>
+                                    <span class="student-paper-identity">
+                                        <strong>{{ item.subject }}</strong>
+                                        <small>{{ item.grade ? `${item.grade} · ` : '' }}{{ paperPurpose(item.purpose) }}<template v-if="item.version > 1"> · Version {{ item.version }}</template></small>
+                                        <small v-if="item.kind === 'practice' && item.topics?.length">{{ topicName(item.topics[0]) }}</small>
+                                        <small v-if="paperDate(item)" class="student-paper-date">{{ paperDate(item) }}<template v-if="item.attempt?.submitted_at && item.attempt?.duration_seconds != null"> · {{ formatAverageTime(item.attempt.duration_seconds) }}</template></small>
+                                    </span>
+                                    <span class="student-paper-result">
+                                        <span class="paper-state" :data-state="item.status">{{ studentStatus(item.status) }}</span>
+                                        <strong v-if="item.status === 'marked' && item.attempt?.score != null && Number(item.attempt.total_marks) > 0" class="student-paper-score">{{ Number(item.attempt.score) }}/{{ Number(item.attempt.total_marks) }} <small>{{ Math.round(Number(item.attempt.score) / Number(item.attempt.total_marks) * 100) }}%</small></strong>
+                                        <span class="student-paper-action">{{ paperAction(item) }} <ArrowRightIcon aria-hidden="true" /></span>
+                                    </span>
+                                </button>
+                            </div>
+                        </section>
                     </div>
                     <nav v-if="lastPage > 1" class="paper-pagination" aria-label="Saved paper pages">
                         <button type="button" :disabled="page <= 1 || loading || busy" @click="changePage(-1)">Previous</button>
@@ -160,7 +176,7 @@
                         </div>
                     </details>
                     <details v-if="!managedAccount" class="panel-surface timing-panel" @toggle="loadTimingOnOpen">
-                        <summary>Average completion time <ChevronDownIcon aria-hidden="true" /></summary>
+                        <summary>Class average completion time <ChevronDownIcon aria-hidden="true" /></summary>
                         <p class="muted">Time from Start answering to submission, including breaks.</p>
                         <p v-if="timingLoading" role="status">Loading completion times…</p>
                         <p v-else-if="timingError" class="error" role="alert">{{ timingError }} <button type="button" @click="loadTiming">Retry</button></p>
@@ -342,7 +358,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClipboardDocumentListIcon, ClockIcon, Cog6ToothIcon, LockClosedIcon, LockOpenIcon, XMarkIcon } from '@heroicons/vue/24/outline';
+import { ArrowLeftIcon, ArrowPathIcon, ArrowRightIcon, ChartBarIcon, CheckCircleIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClipboardDocumentCheckIcon, ClipboardDocumentListIcon, ClockIcon, Cog6ToothIcon, LockClosedIcon, LockOpenIcon, XMarkIcon } from '@heroicons/vue/24/outline';
 import { showConfirm, showAlert } from '../composables/dialog';
 import Layout from './common/Layout.vue';
 import WorkingQuestion from './common/WorkingQuestion.vue';
@@ -363,7 +379,20 @@ const studentName = ref(''), grades = ref([]), subjects = ref([]), papers = ref(
 const studentId = computed(() => staff.value && typeof route.query.student === 'string' && /^[1-9]\d*$/.test(route.query.student) ? route.query.student : '');
 const managedAccount = computed(() => staff.value && Boolean(studentId.value));
 const paperGrade = ref(''), paperSubject = ref(''), paperTopic = ref(''), paperStatus = ref('');
-const paperFilterOptions = ref([]), paperTotal = ref(0), practiceSubmitted = ref(0);
+const paperFilterOptions = ref([]), paperTotal = ref(0);
+const studentView = ref('all'), studentSubject = ref(''), studentSummary = ref(null), studentSubjects = ref([]);
+const studentViews = [{ id: 'all', label: 'All' }, { id: 'current', label: 'To do' }, { id: 'past', label: 'History' }];
+const isCurrentPaper = item => ['available', 'started'].includes(item.status);
+const studentPaperSections = computed(() => [
+    { id: 'current', label: 'To do', papers: papers.value.filter(isCurrentPaper) },
+    { id: 'past', label: 'Previous papers', papers: papers.value.filter(item => !isCurrentPaper(item)) },
+].filter(section => section.papers.length));
+const studentEmptyMessage = computed(() => {
+    if (studentSubject.value) return 'No papers match this subject and view.';
+    if (studentView.value === 'current') return 'You’re all caught up. New papers will appear here.';
+    if (studentView.value === 'past') return 'Your completed and submitted papers will appear here.';
+    return 'Your first test appears after three completed topics. You can practise a topic in the meantime.';
+});
 const sortedOptions = values => [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 const paperGrades = computed(() => sortedOptions(paperFilterOptions.value.map(row => row.grade)));
 const paperSubjects = computed(() => sortedOptions(paperFilterOptions.value.filter(row => !paperGrade.value || row.grade === paperGrade.value).map(row => row.subject)));
@@ -433,9 +462,11 @@ let imageGeneration = 0, listGeneration = 0, paperGeneration = 0;
 const statusLabel = status => ({ pending: 'Waiting to prepare', available: 'Ready to open', started: 'Started', submitted: 'Submitted', awaiting_review: 'Awaiting review', marked: 'Marked', cancelled: 'Cancelled', issued: 'Paper ready', waiting_topics: 'Waiting for three new topics', waiting_questions: 'More approved questions are needed', waiting_curriculum: 'Lesson changes need tutor review', waiting_access: 'Course access needs attention', waiting_staff: 'A tutor must reactivate this course', waiting_retry: 'Waiting to retry', disabled: 'Paused', error: 'Check failed — retry needed' }[status] || status);
 function paperAction(item) {
     if (staff.value && studentId.value) return 'View paper';
-    if (item.status === 'started') return 'Resume paper';
-    return item.status === 'available' ? 'Open paper' : 'View paper';
+    if (item.status === 'started') return 'Resume';
+    if (item.status === 'available') return 'Start';
+    return item.status === 'marked' ? 'View results' : 'View paper';
 }
+const studentStatus = status => ({ available: 'Ready', started: 'In progress', submitted: 'Awaiting marks', awaiting_review: 'Awaiting marks', marked: 'Marked', generated: 'Preparing' }[status] || statusLabel(status));
 const gradeName = id => grades.value.find(g => g.id === id)?.name || 'Grade';
 const subjectName = id => subjects.value.find(s => s.id === id)?.name || 'Subject';
 const message = e => Object.values(e.response?.data?.errors || {}).flat()[0] || e.response?.data?.message || 'Could not load this information. Please try again.';
@@ -444,7 +475,13 @@ function formatElapsedTime(seconds) {
     const minutes = Math.floor(seconds % 3600 / 60);
     return [hours && `${hours} hr`, minutes && `${minutes} min`, `${seconds % 60} sec`].filter(Boolean).join(' ');
 }
-const paperPurpose = purpose => ({ revision: 'Revision', follow_up: 'Follow-up' }[purpose] || 'Test paper');
+function formatAverageTime(seconds) {
+    if (seconds < 60) return `${seconds}s`;
+    const minutes = Math.round(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+const paperPurpose = purpose => ({ revision: 'Revision', follow_up: 'Follow-up', topic_practice: 'Topic test' }[purpose] || 'Test paper');
 const dateFormatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Indian/Mauritius' });
 function paperDate(item) {
     const timestamp = item.attempt?.submitted_at || item.attempt?.started_at || item.available_at;
@@ -485,7 +522,7 @@ watch(studentId, () => {
 });
 async function loadLists() {
     const generation = ++listGeneration;
-    const params = { page: page.value, ...(studentId.value ? { student_id: Number(studentId.value), grade: paperGrade.value || undefined, subject: paperSubject.value || undefined, topic: paperTopic.value || undefined, status: paperStatus.value || undefined } : { view: 'all', include_practice: 1 }) };
+    const params = { page: page.value, ...(studentId.value ? { student_id: Number(studentId.value), grade: paperGrade.value || undefined, subject: paperSubject.value || undefined, topic: paperTopic.value || undefined, status: paperStatus.value || undefined } : { view: studentView.value, subject: studentSubject.value || undefined, include_practice: 1 }) };
     const [list, automatic] = await Promise.allSettled([
         api.get(managedAccount.value ? '/admin/test-papers' : '/test-papers', { params }),
         managedAccount.value ? api.get('/admin/automatic-test-papers', { params: { student_id: Number(studentId.value) } }) : Promise.resolve(null),
@@ -497,7 +534,10 @@ async function loadLists() {
         lastPage.value = list.value.data.last_page;
         paperFilterOptions.value = list.value.data.filter_options || [];
         paperTotal.value = list.value.data.total ?? papers.value.length;
-        practiceSubmitted.value = list.value.data.summary?.practice_submitted ?? 0;
+        if (!managedAccount.value) {
+            studentSummary.value = list.value.data.summary || null;
+            studentSubjects.value = list.value.data.subjects || [];
+        }
     } else error.value = message(list.reason);
     automationError.value = automatic.status === 'rejected' ? message(automatic.reason) : '';
     if (automatic.status === 'fulfilled') enrolments.value = automatic.value?.data.data || [];
@@ -686,6 +726,15 @@ watch([paperGrade, paperSubject, paperTopic, paperStatus], async () => {
     await loadLists();
     if (generation === listGeneration) loading.value = false;
 });
+watch([studentView, studentSubject], async () => {
+    if (managedAccount.value || viewingPaper.value) return;
+    page.value = 1;
+    error.value = '';
+    loading.value = true;
+    const generation = listGeneration + 1;
+    await loadLists();
+    if (generation === listGeneration) loading.value = false;
+});
 async function changePage(delta) { page.value += delta; loading.value = true; await loadLists(); loading.value = false; }
 watch(() => route.params.paper, id => {
     starting.value = false;
@@ -766,7 +815,7 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 .history-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 12px; background: #818cf824; color: #a5b4fc; }
 .history-icon svg { width: 23px; height: 23px; }
 .history-icon[data-state="marked"] { background: #34d39922; color: #86efac; }
-.history-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 12px; }
+.history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .history-heading .muted { font-size: .8rem; }
 .history-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px; margin-bottom: 14px; }
 .history-filters select { width: 100%; min-width: 0; }
@@ -843,33 +892,36 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
     gap: 6px;
     text-decoration: none;
 }
-.toolbar-button svg, .paper-card-action svg, .timing-panel summary svg {
+.toolbar-button svg, .timing-panel summary svg {
     width: 17px;
     height: 17px;
     flex-shrink: 0;
 }
 
-.owner-bar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px 14px;
-    margin-top: 12px;
-    padding: 10px clamp(12px, 2vw, 18px);
-    border: 1px solid var(--paper-line);
-    border-radius: 14px;
-    background: var(--app-panel);
-}
-.owner-bar strong, .course-fields label { color: var(--paper-accent); font-size: .875rem; font-weight: 650; }
-.owner-bar .toolbar-button { margin-inline-start: auto; }
+.course-fields label { color: var(--paper-accent); font-size: .875rem; font-weight: 650; }
 .papers-page select { background: var(--app-base); color-scheme: dark; }
 .papers-page select option { background: var(--app-panel); }
 
 .papers-workspace, .staff-tools { display: grid; align-items: start; gap: clamp(12px, 1.7vw, 22px); }
 .papers-workspace { grid-template-columns: minmax(0, 1fr); margin-top: 14px; }
 .staff-tools { grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 900px) {
-    .staff-workspace { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.paper-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.overview-metric { display: flex; align-items: center; gap: 10px; padding: 11px 12px; min-width: 0; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-panel); }
+.overview-metric > div { min-width: 0; }
+.overview-metric small { display: block; color: var(--app-muted); font-size: .76rem; line-height: 1.25; overflow-wrap: anywhere; }
+.overview-metric strong { display: block; margin-top: 4px; color: var(--app-text); font-size: 1.25rem; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.overview-icon { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; }
+.overview-icon svg { width: 20px; height: 20px; }
+.submitted-icon { background: #818cf825; color: #c7d2fe; }
+.mark-icon { background: #34d39925; color: #86efac; }
+.time-icon { background: #38bdf822; color: #7dd3fc; }
+.overview-note { grid-column: 1 / -1; color: var(--app-muted); font-size: .72rem; margin: 0; }
+@media (max-width: 540px) {
+    .paper-overview { gap: 5px; }
+    .overview-metric { padding: 8px 6px; align-items: flex-start; }
+    .overview-icon { display: none; }
+    .overview-metric small { font-size: .67rem; }
+    .overview-metric strong { font-size: 1rem; }
 }
 
 .panel-surface {
@@ -880,38 +932,50 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
     background: var(--app-panel);
     box-shadow: var(--app-shadow);
 }
-.paper-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
-    gap: 12px;
-    margin-top: 14px;
+.student-paper-heading { background: var(--app-panel); border-color: var(--app-border); padding: clamp(12px, 2vw, 20px); }
+.student-paper-heading .heading-title p { color: var(--app-muted); font-size: .82rem; margin: 4px 0 0; }
+.student-paper-heading .heading-icon { background: #818cf828; color: #c7d2fe; border-color: #818cf84d; }
+.student-paper-heading .refresh-papers { width: 44px; padding: 0; flex: 0 0 44px; }
+.student-list-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.student-list-heading select { min-width: 0; max-width: 100%; }
+.paper-views { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--app-inset); margin-bottom: 16px; }
+.papers-page .paper-views button { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 6px 4px; border-color: transparent; background: transparent; color: var(--app-muted); min-width: 0; font-size: .85rem; }
+.paper-views button span { min-width: 21px; padding: 2px 4px; border-radius: 6px; color: inherit; background: #818cf820; font-size: .72rem; font-variant-numeric: tabular-nums; }
+.papers-page .paper-views button[aria-pressed="true"] { border-color: #818cf85c; background: #818cf829; color: #e0e7ff; }
+.student-paper-sections { display: grid; gap: 20px; }
+.student-paper-section h3 { margin: 0 0 8px; font-size: .92rem; font-weight: 750; color: var(--app-muted); }
+.student-paper-rows { display: grid; gap: 6px; }
+.papers-page .student-paper-row { display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(0, auto); align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; min-height: 72px; border-color: var(--app-border); background: var(--app-glass); }
+.papers-page .student-paper-row:hover:enabled { background: var(--app-glass-hover); border-color: #818cf866; }
+.student-paper-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #818cf825; color: #c7d2fe; }
+.student-paper-icon svg { width: 21px; height: 21px; }
+.student-paper-row[data-state="marked"] .student-paper-icon { background: #34d39922; color: #86efac; }
+.student-paper-row[data-state="started"] .student-paper-icon { background: #fbbf2422; color: #fcd34d; }
+.student-paper-row[data-state="available"] .student-paper-icon { background: #38bdf822; color: #7dd3fc; }
+.student-paper-identity { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
+.student-paper-identity strong { font-size: 1rem; font-weight: 750; line-height: 1.3; }
+.student-paper-identity small { color: var(--app-muted); font-size: .75rem; font-weight: 500; line-height: 1.35; }
+.student-paper-result { display: grid; justify-items: end; gap: 4px; min-width: 0; text-align: right; }
+.student-paper-result .paper-state { font-size: .72rem; text-align: center; }
+.student-paper-score { color: #86efac; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.student-paper-score small { color: var(--app-muted); font-size: .7rem; margin-left: 3px; }
+.student-paper-action { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--paper-accent); font-size: .77rem; }
+.student-paper-action svg { width: 14px; height: 14px; flex-shrink: 0; }
+.student-paper-row[data-state="available"] .student-paper-action, .student-paper-row[data-state="started"] .student-paper-action { color: #bae6fd; font-weight: 750; }
+@media (max-width: 540px) {
+    .student-paper-heading .heading-title p { display: none; }
+    .student-paper-heading .actions { gap: 6px; }
+    .student-paper-heading .actions > .toolbar-button { font-size: .75rem; padding: 6px 8px; }
+    .student-paper-heading .actions > .refresh-papers { flex: 0 0 44px; }
+    .papers-page .student-paper-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 91px); padding: 9px 8px; gap: 7px; }
+    .student-paper-icon { width: 30px; height: 30px; border-radius: 8px; }
+    .student-paper-icon svg { width: 17px; height: 17px; }
+    .student-paper-identity strong { font-size: .88rem; }
+    .student-paper-identity small { font-size: .7rem; }
+    .student-paper-result .paper-state { font-size: .66rem; padding: 3px 5px; }
+    .student-paper-score { font-size: .85rem; }
+    .student-paper-action { font-size: .7rem; }
 }
-.papers-page .paper-card {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-    min-width: 0;
-    min-height: 118px;
-    padding: 12px 14px;
-    border-color: var(--paper-line);
-    border-radius: 14px;
-    background: linear-gradient(145deg, #23314c, #1b2840);
-    text-align: start;
-}
-.papers-page .paper-card:hover:enabled { background: linear-gradient(145deg, #2b3d60, #21314d); }
-.paper-card-top, .paper-card-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 10px;
-}
-.paper-card-footer { margin-top: auto; }
-.paper-subject { font-size: 1.14rem; font-weight: 760; line-height: 1.2; overflow-wrap: anywhere; }
-.paper-topic { overflow-wrap: anywhere; }
-.paper-grade, .paper-card-action { color: var(--paper-accent); }
-.paper-card-action { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
 .paper-state {
     display: inline-block;
     max-width: 100%;
@@ -1030,282 +1094,10 @@ onMounted(() => { window.addEventListener('beforeunload', warnUnsaved); load(); 
 @media (max-width: 540px) {
     .page-heading > .actions { flex: 1 0 100%; }
     .page-heading > .actions > * { flex: 1 0 auto; }
-    .owner-bar { display: grid; }
-    .owner-bar .toolbar-button { justify-self: start; margin-inline-start: 0; }
     .course-fields { grid-template-columns: minmax(0, 1fr); }
     .papers-page select { font-size: 1rem; }
 }
 </style>
 <style scoped>
-.papers-page.paper-reader { width: 100%; max-width: 1280px; margin-inline: auto; padding: 4px 0 16px; }
-.paper { color: var(--app-text); }
-.reader-header, .paper .question {
-    max-width: none; padding: clamp(12px, 2vw, 24px); border: 1px solid var(--app-border);
-    border-radius: var(--app-radius); background: var(--app-panel); box-shadow: var(--app-shadow);
-}
-.reader-header {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px;
-    padding: 12px clamp(14px, 2.5vw, 28px);
-    background: linear-gradient(120deg, #3b192d, #231c30 75%); border-color: #f472b64d;
-}
-.reader-header.reader-results { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; padding: 10px 14px; background: var(--app-header); border-color: var(--app-border); border-radius: 12px; color: var(--app-text); scroll-margin-top: 85px; }
-.reader-results .reader-heading { grid-column: 2; gap: 6px; }
-.reader-results .reader-meta, .reader-results .reader-note { color: var(--app-muted); }
-.reader-header.reader-results h1 { color: var(--app-text); font-size: 1.2rem; }
-.paper .reader-results .back-link { min-width: 40px; min-height: 40px; justify-content: center; color: var(--app-accent); border: 1px solid var(--app-border); border-radius: 8px; }
-.reader-results .paper-state[data-state="marked"] { background: #173c36; border-color: #2e6556; color: #a7e9c9; }
-.reader-heading { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
-.reader-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.reader-header h1 { margin: 2px 0 0; color: #fff2fa; font-size: clamp(1.35rem, 3vw, 2rem); font-weight: 740; line-height: 1.15; letter-spacing: -.03em; }
-.reader-header.reader-active { grid-template-columns:auto minmax(0,1fr) auto; gap:7px 10px; align-items:center;
-    background:var(--app-panel); border-color:var(--app-border); padding:10px 12px 8px; scroll-margin-top:85px; }
-.reader-active .reader-heading { grid-column:2; }
-.reader-active .reader-title { display:flex; flex-wrap:wrap; align-items:baseline; gap:1px 8px; }
-.reader-active h1 { order:-1; font-size:1.05rem; line-height:1.25; color:var(--app-text); margin:0; }
-.reader-active .reader-meta { color:var(--app-muted); font-size:.76rem; }
-.paper .reader-header .back-link { display:inline-flex; align-items:center; gap:6px; }
-.reader-header .back-link svg { width:17px; height:17px; }
-.paper .reader-active .back-link { min-width:44px; min-height:44px; padding:4px; justify-content:center; }
-.reader-meta, .paper .question h3 { color: #f9a8d4; font-weight: 700; }
-.reader-meta { font-size: .8125rem; }
-.reader-heading .paper-state { flex: none; }
-.reader-header > .primary-action { grid-row: 1; grid-column: 2; }
-.reader-note { grid-column: 1 / -1; margin: 0; color: #e6cad9; font-size: .875rem; }
-.reader-stats { grid-column: 1 / -1; display: flex; align-items: stretch; flex-wrap: wrap; gap: 8px; }
-.time-summary { padding: 10px 14px; border: 1px solid #f9a8d438; border-radius: 12px; background: #170d2070; }
-.reader-results .reader-stats { gap: 0; }
-.score-summary { flex: 1 1 auto; display: flex; align-items: center; gap: 14px; padding: 2px 0; }
-.score-stamp { position: relative; isolation: isolate; flex: none; display: grid; place-content: center; text-align: center; min-width: 104px; min-height: 70px; padding: 10px 9px; color: #ff8b96; transform: rotate(-4deg); }
-.score-stamp::before { content: ''; position: absolute; z-index: -1; inset: 2px 1px 2px; border: 2px solid #ff7d8a; border-right-width: 1.5px; border-radius: 49% 46% 45% 48% / 48% 53% 46% 52%; transform: rotate(-7deg); }
-.score-stamp::after { content: ''; position: absolute; inset: 5px -2px 0 5px; border: 1px solid #ff7d8a66; border-left-color: transparent; border-bottom-color: transparent; border-radius: 50%; transform: rotate(5deg); pointer-events: none; }
-.score-caption { font-size: .65rem; font-weight: 700; }
-.score-stamp > strong { color: #ff8b96; font-family: 'Segoe Print', 'Comic Sans MS', cursive; font-size: clamp(1.55rem, 4.5vw, 2.1rem); line-height: 1.2; font-weight: 700; white-space: nowrap; }
-.score-stamp > strong span { color: inherit; font-size: .83em; }
-.score-comment { min-width: 0; display: grid; gap: 3px; }
-.score-comment > strong { color: var(--app-text); font-size: 1.05rem; line-height: 1.2; }
-.score-comment p { color: var(--app-muted); font-size: .79rem; line-height: 1.3; margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-.score-percent { color: var(--app-text); font-weight: 750; }
-.score-correct { color: #a7e9c9; }
-.score-mistakes { color: #ffb2b9; }
-.score-time svg { width: 14px; height: 14px; }
-.time-summary { flex: 0 1 auto; display: flex; align-items: center; gap: 10px; }
-.time-summary span { color: #e4c7dc; font-size: .8rem; font-weight: 600; }
-.time-summary strong { color: #fff2fa; font-variant-numeric: tabular-nums; }
-.topic-feedback progress { display: block; width: 100%; height: 6px; margin: 3px 0 0; border: 0; border-radius: 20px; overflow: hidden; }
-.time-summary svg { width: 1.2rem; height: 1.2rem; flex: none; color: #eebcdd; }
-.time-summary div { display: grid; gap: 3px; }
-.time-summary strong { font-size: .95rem; }
-.paper button { background: var(--app-raised); color: var(--app-text); border-color: var(--app-border); font-weight: 650; }
-.paper .back-link { justify-self: start; padding: 0 3px; background: transparent; border: 0; color: #fbcfe8; }
-.paper .primary-action { background: #f9a8d4; color: #40152c; }
-.paper button:hover:enabled { filter: brightness(1.12); }
-.page-summary,.reader-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.page-summary { margin: 18px 0 10px; scroll-margin-top: 85px; }
-.page-summary h2 { font-weight: 700; }
-.page-summary span,.reader-nav span { color: var(--app-muted); font-size: .875rem; }
-.paper .question { margin: 0 0 12px; }
-.question-prompt { min-width: 0; }
-.topic-feedback { margin: 12px 0 8px; }
-.topic-feedback h2 { margin: 0 0 5px; font-size: .9rem; font-weight: 750; }
-.topic-feedback ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0; list-style: none; margin: 0; padding: 0; border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-glass); overflow: hidden; }
-.topic-feedback li {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px;
-    padding: 6px 10px; border-inline-end: 1px solid var(--app-border); overflow-wrap: anywhere;
-}
-.topic-feedback li:last-child { border-inline-end: 0; }
-.topic-feedback li.focus-topic { background: #ef8b9810; box-shadow: inset 2px 0 #ff8594; }
-.topic-heading { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
-.topic-heading > strong { min-width: 0; color: var(--app-text); font-size: .82rem; font-weight: 720; }
-.focus-label { color: #ffabb5; font-size: .68rem; font-weight: 650; }
-.topic-feedback progress { grid-column: 1 / -1; grid-row: 2; height: 4px; margin: 0; color: #8fcab8; background: var(--app-inset); }
-.topic-feedback progress::-webkit-progress-bar { background: var(--app-inset); }
-.topic-feedback progress::-webkit-progress-value { background: currentColor; }
-.topic-feedback progress::-moz-progress-bar { background: currentColor; }
-.focus-topic progress { color: #ff8594; }
-.topic-count { grid-column: 2; grid-row: 1; color: var(--app-muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
-.review-tools.with-results { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; margin: 6px 0; }
-.review-tools.with-results h2 { font-size: .9rem; font-weight: 750; margin: 0; }
-.review-tools.with-results :deep(.student-help) { grid-column: 2; margin: 0; max-width: 100%; }
-.review-tools.with-results :deep(.student-help:has(.inbox)) { grid-column: 1 / -1; }
-.review-tools.with-results :deep(.student-help .feedback) { padding: 4px 8px; min-height: 40px; font-size: .75rem; }
-.result-picker { grid-column: 1 / -1; }
-.result-numbers { display: flex; flex-wrap: wrap; gap: 4px; }
-.paper .result-numbers button { min-width: 44px; min-height: 44px; padding: 3px 6px; display: inline-flex; gap: 3px; align-items: center; justify-content: center; border: 1px solid var(--app-border); border-radius: 7px; background: var(--app-glass); color: var(--app-text); font-variant-numeric: tabular-nums; }
-.result-numbers button > span { line-height: 1; }
-.result-numbers .question-result-icon { display: block; flex: none; width: 16px; height: 16px; color: #85d9b1; stroke-width: 2.5; }
-.paper .result-numbers button[data-result="incorrect"] { background: #ec84951b; border-color: #ef85976b; color: #ffb3bf; }
-.result-numbers button[data-result="incorrect"] .question-result-icon { color: #ff8594; }
-.paper .question.corrected-question { margin-bottom: 6px; padding: 10px 14px; border-radius: 10px; background: var(--app-panel); border-color: var(--app-border); color: var(--app-text); box-shadow: none; scroll-margin-top: 85px; }
-.paper .question.corrected-question :deep(.prompt-bar h3) { margin: 0; color: var(--app-accent); line-height: 1.25; }
-.corrected-question :deep(.prompt-bar) { margin-bottom: 3px; }
-.corrected-question :deep(.inline-math) { padding-block: 5px 8px; overflow-y: hidden; scrollbar-width: thin; }
-.result-label { display: inline-flex; align-items: center; gap: 4px; color: #ff9ca7; font-size: .75rem; font-weight: 700; line-height: 1.25; }
-.corrected-question[data-result="correct"] .result-label { color: #85d9b1; }
-.pen-mark { display: block; flex: none; width: 20px; height: 20px; stroke-width: 2.5; }
-.answer-review { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 8px; min-width: 0; margin-top: 5px; padding: 4px 0 0; border-top: 1px solid var(--app-border); overflow-wrap: anywhere; }
-.answer-review h4 { margin: 0; color: var(--app-muted); font-size: .76rem; font-weight: 650; line-height: 1.25; }
-.answer-review p { margin: 0; }
-.paper .answer-review :deep(.maths-entry) { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-.paper .answer-review :deep(.maths-entry:focus-within) { outline: 2px solid #f9a8d4; outline-offset: 2px; }
-.paper .answer-review :deep(.maths-entry math-field) { min-height: 0; padding: 2px 0; background: transparent; color: var(--app-text); font-size: 1.14rem; }
-.unanswered-response { font-size: .85rem; color: var(--app-muted); font-style: italic; }
-.answer-correction { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; padding: 2px 9px; border-inline-start: 2px solid #ff8594; border-radius: 4px; background: #ff859410; color: #ffb3bf; }
-.answer-correction strong { color: #ffb3bf; font-size: .8rem; }
-.answer-correction p { display: flex; flex-wrap: wrap; align-items: center; min-height: 40px; gap: 3px 8px; line-height: 1.25; }
-.answer-correction p > span { display: inline-flex; align-items: center; font-size: 1.1rem; font-weight: 600; line-height: 1.25; }
-.answer-review details { min-width: 0; margin: 0; padding: 0; color: var(--app-text); }
-.answer-correction details[open] { flex-basis: 100%; }
-.answer-review summary { display: flex; align-items: center; gap: 5px; width: fit-content; min-height: 40px; margin: 0; padding: 0; list-style: none; cursor: pointer; color: #ffb3bf; font-weight: 650; font-size: .79rem; line-height: 1.25; }
-.answer-review summary::-webkit-details-marker { display: none; }
-.answer-review .disclosure-icon { display: block; flex: none; width: 14px; height: 14px; stroke-width: 2.25; }
-.answer-review details[open] > summary .disclosure-icon { transform: rotate(90deg); }
-.submitted-working { grid-column: 1 / -1; }
-.structured-response { white-space: pre-wrap; overflow-wrap: anywhere; color: #172a44; }
-.submitted-working summary { color: var(--app-accent); }
-.answer-review ul { list-style: disc; margin: .4rem 0 0 1.25rem; }
-.answer-review li { margin-bottom: .3rem; }
-@media (max-width: 640px) {
-    .reader-header.reader-results { gap: 5px 8px; padding: 8px 10px; }
-    .reader-results .reader-meta { font-size: .72rem; }
-    .score-stamp { min-width: 96px; min-height: 64px; }
-    .score-summary { gap: 12px; }
-    .topic-feedback ul { grid-template-columns: 1fr; }
-    .topic-feedback li { border-inline-end: 0; border-bottom: 1px solid var(--app-border); }
-    .topic-feedback li:last-child { border-bottom: 0; }
-    .paper .question.corrected-question { padding: 8px 10px; }
-}
-@media (min-width: 740px) {
-    .reader-header.reader-results { grid-template-columns: auto minmax(0, 1fr) auto; }
-    .reader-results .reader-stats { grid-column: 3; grid-row: 1; }
-}
-@media (min-width: 900px) {
-    .paper .question:not(.answer-workspace):has(.answer-editor, .answer-review) {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        align-items: start;
-        gap: clamp(16px, 2vw, 28px);
-    }
-    .paper .question :deep(.answer-editor) { margin-top: 0; }
-    .answer-review { margin-top: 0; padding: 0 0 0 12px; border-top: 0; border-inline-start: 1px solid var(--app-border); }
-}
-.paper .question h3 { font-size: .875rem; margin-bottom: .875rem; }
-.paper .question :deep(.instructions) { color: var(--app-muted); margin-bottom: .5rem; }
-.paper .question :deep(.question-text) { color: var(--app-text); margin: 0; font-weight: 550; }
-.paper .question :deep(.question-maths) { color: var(--app-text); }
-.paper .question.corrected-question :deep(.instructions) { margin-bottom: 3px; font-size: .83rem; }
-.paper .question.corrected-question :deep(.question-maths) { padding-block: 4px; }
-.paper:has(.corrected-question) .page-summary { margin: 10px 0 6px; }
-.paper:has(.corrected-question) .page-summary h2 { font-size: .92rem; }
-.diagram img { background: white; border-radius: 8px; margin-top: 10px; }
-.reader-nav { margin: 20px 0; }
-.reader-nav.reader-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 8px; align-items: stretch; }
-.reader-actions button { min-height: 44px; padding: 8px 4px; font-size: .875rem; white-space: nowrap; }
-.progress-label { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:2px 8px; }
-.paper .reader-active button.submit-compact { grid-column:3; min-height:44px; display:flex; align-items:center; justify-content:center; gap:4px; padding:7px 10px; white-space:nowrap; font-size:.78rem; }
-.submit-compact svg { width:16px; height:16px; color:#f9c4e5; flex:none; }
-.paper-writing-actions { display:flex; gap:5px; width:100%; }
-.paper-writing-actions button { flex:1; min-height:44px; display:flex; align-items:center; justify-content:center; gap:5px; font-weight:700; }
-.paper-writing-actions button[aria-pressed="true"] { color:#ffce85; background:#53351f; }
-.answer-workspace :deep(.ink-tools.paper-tools) { background:#202e4a; border-color:#405476; }
-.answer-workspace :deep(.paper-tools .paper-writing-actions) { display:contents; }
-.answer-workspace :deep(.paper-tools button) {
-    background:linear-gradient(170deg,#35496c,#243451);
-    border-color:#53688c; color:#edf2ff; border-radius:7px;
-    height:46px; min-height:46px; font-size:10px; padding:2px 0;
-    box-shadow:inset 0 1px 0 #ffffff18,0 2px 0 #121c30;
-}
-.answer-workspace :deep(.paper-tools button[aria-pressed="true"]) {
-    background:#425d88; color:#fff; border-color:#8ca9e0;
-}
-.answer-workspace :deep(.paper-tools .paper-writing-actions button[aria-pressed="true"]) {
-    background:#55391e; color:#ffce85; border-color:#e7a65d;
-}
-.paper-writing-actions button.writing-submit, .paper button.submit-compact {
-    position:relative; isolation:isolate; overflow:hidden;
-    --submit-orbit:0deg;
-    background:conic-gradient(from var(--submit-orbit),#623d5b 0deg,#623d5b 225deg,#b05895 280deg,#ff9cdb 318deg,#fff1fa 335deg,#e5a1d0 350deg,#623d5b 360deg);
-    border:0; border-radius:9px; color:#fff1fa; font-weight:750;
-    box-shadow:0 2px 0 #211b31,0 3px 6px #03081070;
-    animation:submit-comet 2s linear infinite;
-}
-.paper-writing-actions button.writing-submit::before, .paper button.submit-compact::before {
-    content:""; position:absolute; z-index:-1; inset:2px; border-radius:7px; pointer-events:none;
-    background:linear-gradient(145deg,#633853,#382641 60%,#2f2538);
-    box-shadow:inset 0 1px #ffffff22,inset 0 -2px #211b31;
-}
-.paper-writing-actions .writing-submit:not(:disabled)::after, .paper .submit-compact:not(:disabled)::after {
-    content:""; position:absolute; z-index:-1; inset:2px; border-radius:7px; pointer-events:none;
-    background:radial-gradient(ellipse at 30% 0,#df8dc751,transparent 65%);
-    animation:submit-core 2s ease-in-out infinite;
-}
-@property --submit-orbit { syntax:"<angle>"; initial-value:0deg; inherits:false; }
-@keyframes submit-comet { to { --submit-orbit:360deg; } }
-@keyframes submit-core { 0%,100% { opacity:.15; } 50% { opacity:1; } }
-.paper-writing-actions button.writing-submit:disabled, .paper button.submit-compact:disabled { animation:none; }
-@media (prefers-reduced-motion:reduce) {
-    .paper-writing-actions button.writing-submit, .paper button.submit-compact,
-    .paper-writing-actions .writing-submit::after, .paper .submit-compact::after { animation:none; }
-}
-.paper-writing-actions .writing-submit:active, .paper .submit-compact:active { transform:translateY(2px); box-shadow:inset 0 1px 2px #211b31; }
-.paper-writing-actions .writing-submit svg { color:#f9c4e5; }
-.paper-writing-actions svg { width:19px; height:19px; }
-.reader-active > .student-help, .reader-save-error { grid-column:1 / -1; border-top:1px solid var(--app-border); padding-top:5px; }
-.submission-progress p { margin:0; font-size:.78rem; }
-.submission-progress .save-status { font-size:.72rem; color:var(--app-muted); }
-.submission-progress progress {
-    display: block;
-    width: 100%;
-    height: 4px;
-    margin-top: 4px;
-    accent-color: #f9a8d4;
-    border:0;
-    border-radius:20px;
-    overflow:hidden;
-    background:#3c4a64;
-    color:#f9a8d4;
-}
-.submission-progress progress::-webkit-progress-bar { background:#3c4a64; }
-.submission-progress progress::-webkit-progress-value { background:#f9a8d4; }
-.submission-progress progress::-moz-progress-bar { background:#f9a8d4; }
-.reader-save-error .error { margin:0 0 6px; }
-.paper button:focus-visible { outline-color: #f9a8d4; }
-.paper .question :deep(math-field) { --placeholder-color: #526479; }
-.paper .error { color: #fda4af; }
-.paper .question :deep(.response-sheet) { color-scheme: light; }
-.submission-progress { grid-column:1 / -1; min-width:0; }
-.submission-progress strong { font-size:.9rem; }
-.submission-progress .save-status { display:flex; align-items:center; gap:4px; }
-.save-status svg { width: 16px; height: 16px; color: #65c9a4; }
-.paper .draft-action { border-color: #a78ba4; }
-.question-picker { grid-column:1 / -1; min-width:0; }
-.answered-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#65c9a4; }
-.question-numbers { display:grid; grid-template-columns:repeat(auto-fit,minmax(40px,1fr)); gap:5px; padding:2px; scrollbar-width:none; }
-.question-numbers::-webkit-scrollbar { display:none; }
-.question-numbers button { min-height:42px; padding:4px; font-variant-numeric:tabular-nums; border-radius:8px; }
-.question-numbers button.answered { background:#24493f; color:#b9f0d9; border-color:#5d9a83; }
-.question-numbers button[aria-current] { background:#f9a8d4; color:#40152c; outline:1px solid #f9a8d4; outline-offset:1px; }
-.page-summary { margin: 12px 0 8px; }
-.page-summary.question-anchor { height:0; min-height:0; padding:0; margin:8px 0 0; border:0; }
-.page-summary button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; }
-.page-summary button svg { width: 16px; height: 16px; }
-@media(max-width:660px) {
-    .reader-header.reader-active { padding:6px 8px; gap:5px 6px; }
-    .reader-active .reader-title { flex-direction:column; align-items:flex-start; }
-    .reader-active h1 { font-size:.95rem; }
-    .paper .reader-active button.submit-compact { padding:6px 7px; font-size:.72rem; }
-    .submit-compact svg { display:none; }
-    .paper .question-numbers { display:flex; gap:4px; overflow-x:auto; padding:2px 2px 3px; }
-    .question-numbers button { flex:0 0 44px; min-height:44px; }
-}
-@media (min-width: 1100px) {
-    .reader-header { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 24px; }
-    .reader-heading { grid-column: 2; }
-    .reader-header > .primary-action { grid-column: 3; }
-}
-@media(max-width:640px) {
-    .question-numbers { grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); }
-    .reader-nav { margin: 12px 0; }
-    .page-summary button { padding-inline: 8px; }
-}
-
 </style>
+<style scoped src="./common/test-reader.css"></style>

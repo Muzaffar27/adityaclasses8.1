@@ -247,6 +247,8 @@ class TopicPractice
         $drafts = DB::table('topic_practice_tests')->where('student_id', $user->id)
             ->whereIn('pool', array_keys($groups))->whereNull('results')
             ->orderByDesc('created_at')->orderByDesc('id')->get(['pool', 'questions'])->groupBy('pool');
+        $completed = DB::table('topic_practice_tests')->where('student_id', $user->id)
+            ->whereIn('pool', array_keys($groups))->whereNotNull('results')->distinct()->pluck('pool')->flip();
         $topics = [];
         foreach ($groups as $pool => $group) {
             $items = $group['items'];
@@ -262,7 +264,7 @@ class TopicPractice
                 }
             }
             unset($group['items']);
-            $topics[] = ['id' => $pool, 'size' => $size, 'resume' => $resume] + $group;
+            $topics[] = ['id' => $pool, 'size' => $size, 'resume' => $resume, 'completed' => $completed->has($pool)] + $group;
         }
         return $topics;
     }

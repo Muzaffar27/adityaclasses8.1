@@ -51,11 +51,16 @@ class TopicPracticeController extends Controller
     {
         $user = $request->user();
         abort_unless(in_array($user->role, ['student', 'tutor', 'admin'], true), 403);
-        $scope = $request->validate(['grade_id' => 'required_with:subject_id|integer', 'subject_id' => 'required_with:grade_id|integer']);
+        $scope = $request->validate(['grade_id' => 'required_with:subject_id|integer', 'subject_id' => 'required_with:grade_id|integer',
+            'pool' => 'sometimes|string|regex:/^[a-f0-9]{64}$/']);
         $pools = isset($scope['grade_id'], $scope['subject_id'])
-            ? \App\Models\Lesson::where($scope)->where('is_active', true)->whereNotNull('topic')->distinct()->pluck('topic')
+            ? \App\Models\Lesson::where('grade_id', $scope['grade_id'])->where('subject_id', $scope['subject_id'])
+                ->where('is_active', true)->whereNotNull('topic')->distinct()->pluck('topic')
                 ->map(fn ($topic) => TopicPractice::pool($scope['grade_id'], $scope['subject_id'], $topic))->all()
             : null;
+        if (isset($scope['pool'])) {
+            $pools = $pools === null ? [$scope['pool']] : array_intersect($pools, [$scope['pool']]);
+        }
         return $this->json(['topics' => $practice->availableTopics($user, $pools)]);
     }
 
@@ -77,11 +82,16 @@ class TopicPracticeController extends Controller
             $seen = [];
             foreach ($history as $past) {
                 $questions = json_decode($past->questions, true);
-                if (!$past->results && !array_diff(array_keys($questions), array_keys($items))) return $this->payload($past);
+                if (!$past->results) {
+                    if (!array_diff_key($questions, $items)) return $this->payload($past);
+                    continue;
+                }
                 foreach ($questions as $id => $_) $seen[$id] = ($seen[$id] ?? 0) + 1;
             }
             $user->requireGradeForNewTest();
             $ids = array_keys($items);
+            // Prefer unused questions, then the least-used questions in subsequent rounds.
+            // Once a round is exhausted, all equally used questions are shuffled again.
             shuffle($ids);
             usort($ids, fn ($a, $b) => ($seen[$a] ?? 0) <=> ($seen[$b] ?? 0));
             $questions = [];
@@ -96,10 +106,12 @@ class TopicPracticeController extends Controller
     private function payload(object $test)
     {
         $questions = array_values(json_decode($test->questions, true));
+        $lesson = \App\Models\Lesson::find($questions[0]['lesson'] ?? null, ['grade_id', 'subject_id']);
         return $this->json(['id' => $test->id, 'revision' => $test->revision, 'questions' => array_column($questions, 'content'),
             'answers' => $test->answers ? json_decode($test->answers, true) : array_fill(0, count($questions), ['answer' => '', 'working' => '']),
             'results' => $test->results ? json_decode($test->results, true) : null,
-            'pool' => $test->pool, 'topic_name' => $questions[0]['topic'] ?? 'Topic practice']);
+            'pool' => $test->pool, 'topic_name' => $questions[0]['topic'] ?? 'Topic practice',
+            'grade_id' => $lesson?->grade_id, 'subject_id' => $lesson?->subject_id]);
     }
 
     public function show(Request $request, string $id)
@@ -116,6 +128,7 @@ class TopicPracticeController extends Controller
         $user = $request->user();
         abort_unless(in_array($user->role, ['student', 'tutor', 'admin'], true), 403);
         $input = $request->validate(['revision' => 'required|integer|min:0', 'submit' => 'required|boolean',
+            'confirm_incomplete' => 'sometimes|boolean',
             'answers' => 'required|array|min:5|max:10', 'answers.*' => 'array:answer,working,working_ink',
             'answers.*.answer' => 'present|nullable|string|max:1000', 'answers.*.working' => 'present|nullable|string|max:8000',
             'answers.*.working_ink' => ['sometimes', 'nullable', new Handwriting]]);
@@ -137,12 +150,14 @@ class TopicPracticeController extends Controller
                 $answers[] = ['answer' => $answer, 'working' => (string) $response['working'],
                     'working_ink' => empty($ink['strokes']) && empty($ink['pages']) ? null : $ink];
                 if (!$input['submit']) continue;
-                if (str_starts_with($question['rule'], 'factor_')) {
-                    $correct = $maths->practiceTermMatches($answer, $question['answer']);
-                    abort_if($correct === null, 422, 'Enter one term such as 6xy for question '.($i + 1).'.');
+                if (!$maths->completeFinalAnswer($answer)) {
+                    abort_unless($input['confirm_incomplete'] ?? false, 422, 'Confirm submission with unanswered questions.');
+                    $correct = false;
+                } elseif (str_starts_with($question['rule'], 'factor_')) {
+                    $correct = $maths->practiceTermMatches($answer, $question['answer']) === true;
                 } else {
-                    abort_unless($maths->numericResponse($answer), 422, 'Enter a number or fraction for question '.($i + 1).'.');
-                    $correct = $maths->matchesFinalAnswer($answer, ['final_answer' => $question['answer'], 'answer_form' => $question['form']]);
+                    $correct = $maths->numericResponse($answer)
+                        && $maths->matchesFinalAnswer($answer, ['final_answer' => $question['answer'], 'answer_form' => $question['form']]);
                 }
                 $results[] = $correct ? ['correct' => true] : ['correct' => false, 'answer' => $question['answer'], 'working' => $question['working']];
             }

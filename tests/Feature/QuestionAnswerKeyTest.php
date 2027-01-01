@@ -528,9 +528,15 @@ class QuestionAnswerKeyTest extends TestCase
             ->assertJsonPath('topics.0.size', 5)->assertJsonPath('topics.0.resume', false)
             ->assertJsonMissingPath('topics.0.items');
         $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.id', $pool)
-            ->assertJsonPath('practice_links.0.resume', false)->assertJsonMissingPath('practice_links.0.items');
+            ->assertJsonPath('practice_links.0.resume', false)->assertJsonPath('practice_links.0.completed', false)
+            ->assertJsonMissingPath('practice_links.0.items');
         $this->getJson("$practice/topics?$courseQuery")->assertOk()->assertJsonPath('topics.0.id', $pool);
+        $this->getJson("$practice/topics?pool=$pool")->assertOk()->assertJsonCount(1, 'topics')
+            ->assertJsonPath('topics.0.id', $pool)->assertJsonMissingPath('topics.0.items');
+        $this->getJson("$practice/topics?pool=".str_repeat('0', 64))->assertOk()->assertJsonCount(0, 'topics');
         $test = $this->postJson($start)->assertOk()->assertJsonCount(5, 'questions')->assertJsonMissingPath('questions.0.answer')->json();
+        $this->assertSame($this->input['grade_id'], $test['grade_id']);
+        $this->assertSame($this->input['subject_id'], $test['subject_id']);
         $url = "$practice/".$test['id'];
         Sanctum::actingAs($this->tutor);
         $this->postJson($review, ['ids'=>array_slice($ids, 5), 'decision'=>'approved'])->assertOk();
@@ -552,6 +558,8 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson($start)->assertJsonPath('answers.0.answer','0')->assertJsonPath('answers.0.working_ink', $ink);
         Sanctum::actingAs(User::factory()->create(['role'=>'student']));
         $this->putJson($url,$body)->assertNotFound();
+        $this->getJson("$practice/topics?pool=$pool")->assertOk()->assertJsonCount(0, 'topics');
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links', []);
         $this->postJson($start)->assertForbidden();
         Sanctum::actingAs($this->student);
         $body['revision'] = 1;
@@ -579,9 +587,16 @@ class QuestionAnswerKeyTest extends TestCase
         $this->getJson('/api/test-papers?include_practice=1&view=all')->assertOk()->assertJsonCount(0,'data');
         Sanctum::actingAs($this->student);
         $seen = $test['questions'];
-        $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 10)->assertJsonPath('topics.0.resume', false);
+        $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 10)->assertJsonPath('topics.0.resume', false)
+            ->assertJsonPath('topics.0.completed', true);
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.resume', false)
+            ->assertJsonPath('practice_links.0.completed', true);
         foreach ([10, 10, 5] as $unseen) {
             $next = $this->postJson($start)->assertOk()->assertJsonCount(10, 'questions')->assertJsonCount(10, 'answers')->json();
+            $this->assertNotSame($test['id'], $next['id']);
+            $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.resume', true)
+                ->assertJsonPath('practice_links.0.completed', true);
+            $this->postJson($start)->assertJsonPath('id', $next['id']);
             foreach (array_slice($next['questions'], 0, $unseen) as $question) {
                 $this->assertNotContains($question, $seen);
                 $seen[] = $question;
@@ -591,6 +606,26 @@ class QuestionAnswerKeyTest extends TestCase
             $this->putJson("$practice/".$next['id'], ['revision'=>0, 'submit'=>true,
                 'answers'=>array_fill(0, 10, ['answer'=>'0','working'=>''])])->assertOk()->assertJsonCount(10, 'results');
         }
+        $secondRound = array_slice($next['questions'], 5);
+        foreach ([10, 10, 5] as $unseen) {
+            $next = $this->postJson($start)->assertOk()->assertJsonCount(10, 'questions')->assertJsonPath('results', null)->json();
+            foreach (array_slice($next['questions'], 0, $unseen) as $question) {
+                $this->assertNotContains($question, $secondRound);
+                $secondRound[] = $question;
+            }
+            $this->putJson("$practice/".$next['id'], ['revision'=>0, 'submit'=>true,
+                'answers'=>array_fill(0, 10, ['answer'=>'0','working'=>''])])->assertOk();
+        }
+        $this->assertCount(30, $secondRound);
+        $this->getJson($url)->assertOk()->assertJsonPath('results.0.correct', false);
+        $partial = $this->postJson($start)->assertOk()->json();
+        $partialAnswers = $partial['answers'];
+        $partialAnswers[0]['answer'] = app(ExactMathAnswerService::class)->suggest($partial['questions'][0])['answer']['final_answer'];
+        $submission = ['revision'=>0, 'submit'=>true, 'answers'=>$partialAnswers];
+        $this->putJson("$practice/".$partial['id'], $submission)->assertUnprocessable();
+        $this->putJson("$practice/".$partial['id'], $submission + ['confirm_incomplete'=>true])
+            ->assertOk()->assertJsonPath('results.0.correct', true)->assertJsonPath('results.1.correct', false)
+            ->assertJsonPath('results.9.correct', false)->assertJsonCount(10, 'results');
         $this->assertSame(15, QuestionReview::count());
         $this->assertSame(0, TestPaper::count());
         Sanctum::actingAs($this->tutor);

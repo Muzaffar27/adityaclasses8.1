@@ -1,20 +1,24 @@
 <template>
-    <aside v-if="message" class="announcement-banner" aria-label="Announcement" role="status">
+    <aside v-if="message" class="announcement-banner" :class="{ 'announcement-short': canCollapse && !expanded, 'is-preview': preview }" aria-label="Announcement" role="status">
         <span class="ann-icon" aria-hidden="true">📢</span>
-        <div>
+        <div class="announcement-copy">
             <strong v-if="message.title">{{ message.title }}</strong>
             <p v-if="message.body">{{ message.body }}</p>
         </div>
+        <button v-if="canCollapse" class="announcement-toggle" type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? 'Less' : 'More' }}</button>
     </aside>
 </template>
 
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import api from '../../api';
 
 const props = defineProps({ preview: Object });
 const current = ref(null);
 const message = computed(() => props.preview ?? current.value);
+const expanded = ref(false);
+const canCollapse = computed(() => !props.preview && !!message.value?.body && (message.value.body.length > 90 || message.value.body.includes('\n')));
+watch(() => message.value?.body, () => { expanded.value = false; });
 let timer, deadline, request;
 
 function checkExpiry() {
@@ -75,6 +79,14 @@ onBeforeUnmount(() => {
     overflow-wrap: anywhere;
 }
 .ann-icon { flex: none; font-size: 18px; margin-top: 2px; }
+.announcement-copy { flex: 1; min-width: 0; }
 .announcement-banner strong { color: inherit; font-weight: 600; }
 .announcement-banner p { margin: 2px 0 0; white-space: pre-wrap; color: #d97706; font-size: .73rem; }
+.announcement-toggle { display: none; flex: none; min-height: 44px; border: 0; border-radius: 8px; padding: 4px 8px; background: #f59e0b1a; color: #fcd34d; font: inherit; font-weight: 700; cursor: pointer; }
+@media (max-width: 600px) {
+    .announcement-banner:not(.is-preview) { align-items: center; gap: 7px; margin-bottom: 8px; padding: 5px 8px; border-radius: 10px; }
+    .announcement-banner:not(.is-preview) .ann-icon { font-size: 15px; }
+    .announcement-toggle { display: inline-flex; align-items: center; }
+    .announcement-short .announcement-copy p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
 </style>
