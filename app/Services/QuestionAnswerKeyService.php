@@ -143,6 +143,55 @@ class QuestionAnswerKeyService
         return ['action' => 'review'];
     }
 
+    /** Upgrade only when every reviewed answer agrees with an independent solution in the required form. */
+    public function verifiedAutomaticUpgrade(array $content, array $answer): ?array
+    {
+        if (($answer['marking_method'] ?? null) !== 'tutor_review' || (float) ($answer['marks'] ?? 0) !== 1.0) return null;
+        $suggestion = $this->maths->suggest($content);
+        if (!($suggestion['supported'] ?? false)) return null;
+        if (!empty($content['diagrams']) && ($suggestion['generator'] ?? null) !== VerifiedDiagramAnswerRules::VERSION) return null;
+        $verified = ($suggestion['answer']['marking_method'] ?? null) === 'exact_numeric' ? $suggestion['answer']
+            : (new AutomaticAlgebraAnswer($this->maths))->verifiedKey($content, $suggestion);
+        if (!$verified) return null;
+        if (($verified['answer_form'] ?? '') === 'verified_proof') {
+            return (new VerifiedProofAnswerRules())->matchesReviewed($content, $answer, $verified) ? array_replace($verified, ['marks'=>'1.00']) : null;
+        }
+        if (($verified['answer_form'] ?? '') === 'progression_proof') {
+            return (new ProgressionProofRules())->matchesReviewed($content, $answer, $verified) ? array_replace($verified, ['marks'=>'1.00']) : null;
+        }
+        if (($verified['answer_form'] ?? '') === 'graph_sketch') {
+            $graphs=new GraphSketchAnswerRules();
+            foreach ([$answer['final_answer'], ...($answer['accepted_answers'] ?? [])] as $reference) {
+                if (!$graphs->matchesReference($reference,$verified['final_answer'])) return null;
+            }
+            return array_replace($verified,['marks'=>'1.00']);
+        }
+        $comparison = $verified['marking_method'] === 'exact_numeric' && $verified['answer_form'] !== 'approximate_numeric' ? array_replace($verified, ['answer_form' => 'equivalent_numeric']) : $verified;
+        foreach ([$answer['final_answer'], ...($answer['accepted_answers'] ?? [])] as $accepted) {
+            if (!$this->maths->matchesReviewedAnswer($accepted, $comparison, $suggestion['reviewed_variable'] ?? null)) return null;
+        }
+        return array_replace($verified, ['marks' => '1.00']);
+    }
+
+    /** Keep the reviewed version and reject stale plans or newer tutor drafts. */
+    public function upgradeApprovedAutomatic(User $actor, string $id, string $expectedHash, string $expectedKey): ?QuestionAnswerKey
+    {
+        $this->authorize($actor);
+        return DB::transaction(function () use ($actor, $id, $expectedHash, $expectedKey) {
+            QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
+            $question = $this->currentQuestion($id);
+            if (!hash_equals($this->contentHash($question['content']), $expectedHash)) return null;
+            $latest = QuestionAnswerKey::where('question_id', $id)->orderByDesc('version')->lockForUpdate()->first();
+            if (!$latest || $latest->id !== $expectedKey || $latest->status !== 'approved' || !$latest->approved_at
+                || !hash_equals($latest->question_content_hash, $expectedHash)) return null;
+            $answer = $this->verifiedAutomaticUpgrade($question['content'], $latest->answer);
+            if ($answer === null) return null;
+            $request = hash('sha256', self::AUTO_APPROVAL_GENERATOR.':upgrade:'.$latest->id.':'.$expectedHash);
+            $new = $this->create($actor, $question, $answer, $request, self::AUTO_APPROVAL_GENERATOR);
+            return $this->approve($actor, $new->id, $expectedHash);
+        }, 3);
+    }
+
     /** Recheck current source and draft under lock; preserve old versions and reviewed history. */
     public function applyOneMarkPlan(User $actor, string $id, string $expectedHash, string $expectedDraft): ?array
     {
@@ -254,8 +303,9 @@ class QuestionAnswerKeyService
         $data = Validator::make($answer, ['final_answer' => 'required|string|max:2000', 'accepted_answers' => 'present|array|max:20',
             'accepted_answers.*' => 'required|string|max:200', 'working' => 'required|array|min:1|max:40', 'working.*' => 'required|string|max:2000',
             'marks' => ['present', 'nullable', 'numeric', 'min:0.01', 'max:1000', 'regex:/^\d+(?:\.\d{1,2})?$/D'],
-            'marking_method' => 'required|in:exact_numeric,tutor_review',
-            'answer_form' => 'required|in:equivalent_numeric,lowest_terms_fraction,decimal,tutor_review', 'unit' => 'present|nullable|string|max:30',
+            'marking_method' => 'required|in:exact_numeric,exact_symbolic,tutor_review',
+            'answer_form' => 'required|in:equivalent_numeric,lowest_terms_fraction,decimal,approximate_numeric,tutor_review,'.implode(',', AutomaticAlgebraAnswer::FORMS), 'unit' => 'present|nullable|string|max:30',
+            'unit_optional' => 'sometimes|boolean',
             'rubric' => 'present|array|max:20', 'rubric.*.description' => 'required|string|max:500',
             'rubric.*.marks' => ['required', 'numeric', 'min:0.01', 'max:1000', 'regex:/^\d+(?:\.\d{1,2})?$/D']])->validate();
         foreach (['accepted_answers', 'working', 'rubric'] as $field) {
@@ -273,6 +323,36 @@ class QuestionAnswerKeyService
     {
         $suggestion = $this->maths->suggest($content);
         try {
+            if ($answer['marking_method'] === 'exact_symbolic') {
+                $verified = (new AutomaticAlgebraAnswer($this->maths))->verifiedKey($content, $suggestion);
+                if (!$verified || $answer['answer_form'] !== $verified['answer_form'] || ($answer['unit'] ?? null) !== ($verified['unit'] ?? null)
+                    || (bool) ($answer['unit_optional'] ?? false) !== (bool) ($verified['unit_optional'] ?? false)) {
+                    throw new DomainException('The question does not have a verified solution in this automatic marking form.');
+                }
+                if ($answer['answer_form'] === 'graph_sketch') {
+                    $graphs = new GraphSketchAnswerRules();
+                    foreach ([$answer['final_answer'], ...$answer['accepted_answers']] as $reference) {
+                        if (!$graphs->matchesReference($reference,$verified['final_answer'])) throw new DomainException('The graph reference must agree with the verified source.');
+                    }
+                    return ['method'=>'exact_algebra_agrees','solver_version'=>$suggestion['generator'],'human_approval_required'=>true];
+                }
+                $keyComparison = $answer['answer_form'] === 'pi_multiple' ? array_replace($verified, ['unit_optional' => true]) : $verified;
+                $savedComparison = $answer['answer_form'] === 'pi_multiple' ? array_replace($answer, ['unit_optional' => true]) : $answer;
+                foreach ([$answer['final_answer'], ...$answer['accepted_answers']] as $accepted) {
+                    if (!$this->maths->matchesFinalAnswer($accepted, $keyComparison)) throw new DomainException('The proposed answer disagrees with the verified solution or required form.');
+                }
+                if (!$this->maths->matchesFinalAnswer($answer['final_answer'], $savedComparison)
+                    || !$this->maths->matchesFinalAnswer($verified['final_answer'], $savedComparison)) throw new DomainException('The final answer must contain the complete verified marking form.');
+                return ['method' => 'exact_algebra_agrees', 'solver_version' => $suggestion['generator'], 'human_approval_required' => true];
+            }
+            if (($answer['unit_optional'] ?? false) && ($answer['marking_method'] !== 'exact_numeric'
+                || empty($answer['unit']) || !($suggestion['answer']['unit_optional'] ?? false)
+                || $suggestion['answer']['unit'] !== $answer['unit'])) {
+                throw new DomainException('A unit may be optional only when the verified question specifies the target unit.');
+            }
+            if ($answer['answer_form'] === 'approximate_numeric' && (($suggestion['answer']['answer_form'] ?? null) !== 'approximate_numeric' || $answer['unit'] !== $suggestion['answer']['unit'])) {
+                throw new DomainException('A rounded measurement requires a verified approximate source calculation.');
+            }
             $final = $answer['marking_method'] === 'exact_numeric' ? $this->maths->literal($answer['final_answer']) : null;
             if ($final && !$this->maths->acceptsForm($answer['final_answer'], $answer['answer_form'])) throw new DomainException('Final answer does not meet its required answer form.');
             if (!$final && $answer['answer_form'] !== 'tutor_review') throw new DomainException('Tutor-reviewed answers need the tutor_review answer form and rubric guidance.');

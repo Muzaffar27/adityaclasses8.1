@@ -106,8 +106,17 @@ Route::post('/registration', [\App\Http\Controllers\CourseRegistrationController
     ->middleware('throttle:6,1')->name('registration.store');
 
 Route::get('/{any}', function () {
+    $initialGrades = null;
+    if (in_array(request()->path(), ['/', 'home', 'login', 'register'], true)) {
+        try {
+            $initialGrades = app(\App\Http\Controllers\GradeController::class)->availableGrades();
+        } catch (\Throwable $error) {
+            report($error);
+        }
+    }
+
     return response()
-        ->view('welcome')
+        ->view('welcome', ['initialGrades' => $initialGrades])
         ->header('Cache-Control', 'no-cache, no-store, must-revalidate')
         ->header('Pragma', 'no-cache')
         ->header('Expires', '0');

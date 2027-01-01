@@ -1,12 +1,12 @@
 <template>
     <section v-if="available || hasInk || $slots.working" class="handwriting-pad" :class="{ 'active-pad': writing }" :aria-label="`${label} handwriting area`">
-            <div v-if="writing" class="ink-tools">
+            <div v-if="writing" class="ink-tools" :class="{ 'paper-tools': $slots['paper-actions'] }">
                 <button type="button" :aria-pressed="!erasing && !typing" @click="selectPen(false)"><PencilIcon /><span>Pen</span></button>
                 <button type="button" :aria-pressed="erasing && !typing" @click="selectPen(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m4 13 9-9 7 7-9 9H8l-4-4a2 2 0 0 1 0-3Z"/><path d="m8 9 7 7M11 20h10"/></svg><span>Eraser</span></button>
                 <button type="button" :disabled="!history.length && !strokes.length" @click="undo"><ArrowUturnLeftIcon /><span>Undo</span></button>
                 <slot name="tools" />
                 <div class="page-tools">
-                    <button type="button" class="page-tool" aria-label="Previous writing page" :disabled="pageIndex === 0" @click="changePage(pageIndex - 1)"><ChevronLeftIcon /><span>Prev</span></button>
+                    <button v-if="!$slots['paper-actions']" type="button" class="page-tool" aria-label="Previous writing page" :disabled="pageIndex === 0" @click="changePage(pageIndex - 1)"><ChevronLeftIcon /><span>Prev</span></button>
                     <button type="button" class="page-tool add-page" aria-label="Add writing page" title="Add writing page"
                         :disabled="pageCount >= maxPages" @click="addPage">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
@@ -14,10 +14,11 @@
                             <path d="M11.5 4H16l4 4v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-7.5M16 4v4h4" />
                             <path d="M3 6.5h7M6.5 3v7M10.5 13h6M10.5 16.5h6" />
                         </svg>
-                        <span>New</span>
+                        <span>{{ $slots['paper-actions'] ? 'Page +' : 'New' }}</span>
                     </button>
-                    <button type="button" class="page-tool" aria-label="Next writing page" :title="'Page ' + (pageIndex + 1) + ' of ' + pageCount" :disabled="pageIndex >= pageLayout.length - 1" @click="changePage(pageIndex + 1)"><ChevronRightIcon /><span>{{ pageIndex + 1 }}/{{ pageCount }}</span></button>
+                    <button v-if="!$slots['paper-actions']" type="button" class="page-tool" aria-label="Next writing page" :title="'Page ' + (pageIndex + 1) + ' of ' + pageCount" :disabled="pageIndex >= pageLayout.length - 1" @click="changePage(pageIndex + 1)"><ChevronRightIcon /><span>{{ pageIndex + 1 }}/{{ pageCount }}</span></button>
                 </div>
+                <slot name="paper-actions" />
             </div>
             <slot name="working" />
             <div v-if="!writing && pages.length > 1" class="ink-pages" aria-label="Working pages">
@@ -83,7 +84,6 @@ const message = ref('');
 const pageIndex = ref(0);
 const maxPages = 5;
 const blankPage = { strokes: [], blocks: [] };
-const visitedPages = ref(1);
 const visiblePages = ref([0]);
 let topPage = 0;
 const pages = computed(() => {
@@ -98,15 +98,15 @@ const currentPage = computed(() => pages.value[pageIndex.value] ?? blankPage);
 const strokes = computed(() => currentPage.value.strokes);
 const blocks = computed(() => currentPage.value.blocks);
 const hasInk = computed(() => pages.value.length > 1 || pages.value.some(page => page.strokes.length || page.blocks.length));
-const pageCount = computed(() => writing.value ? Math.max(pages.value.length, visitedPages.value) : pages.value.length);
+const pageCount = computed(() => pages.value.length);
 const savedExtents = computed(() => pages.value.map((page, index) => {
     if (props.modelValue?.v !== 4) return [1, 1];
     const last = props.modelValue.last;
     return workingExtent(page, last?.page === index ? last.y : 0);
 }));
 const pageLayout = computed(() => {
-    // Keep one blank sheet below the visited pages. Scrolling alone does not save it.
-    const count = writing.value ? Math.min(maxPages, pageCount.value + 1) : pageCount.value;
+    // Only render sheets that exist. Page + explicitly creates the next sheet.
+    const count = pageCount.value;
     const columns = Math.max(extraColumns.value, ...savedExtents.value.map(size => size[0]));
     return Array.from({ length: count }, (_, index) => {
         const extent = savedExtents.value[index] ?? [1, 1];
@@ -238,7 +238,6 @@ function selectPage(index) {
     const focused = document.activeElement;
     if (focused && pageSurface()?.contains(focused)) focused.blur();
     pageIndex.value = index;
-    if (writing.value) visitedPages.value = Math.max(visitedPages.value, index + 1);
     activeBlock.value = -1;
     message.value = '';
     offerPage.value = false;
@@ -374,7 +373,7 @@ async function placeLine(x, line, height) {
     if (rows > extent.value[1] || blocks.value.filter(block => block.value).length >= 20) {
         if (pageIndex.value >= pageLayout.value.length - 1) {
             activeBlock.value = -1;
-            message.value = 'Page limit reached.';
+            message.value = pageCount.value >= maxPages ? 'Page limit reached.' : 'Tap Page + to continue on a new sheet.';
             offerPage.value = true;
             return;
         }
@@ -520,10 +519,6 @@ function onScroll() {
     const surfaces = [...viewport.value.querySelectorAll('.page-surface')];
     const offset = visibleArea().offset;
     const index = surfaces.findLastIndex(page => page.offsetTop <= offset + 1);
-    // A direct jump to the end should reach the final answer. Entering a blank
-    // preview by drawing or by the page buttons can still create the next sheet.
-    if (documentScrolling.value && index >= pageCount.value
-        && window.scrollY + document.documentElement.clientHeight >= document.documentElement.scrollHeight - 2) return;
     if (index >= 0 && (index !== topPage || !visiblePages.value.includes(pageIndex.value))) selectPage(index);
     topPage = index;
 }
@@ -591,10 +586,17 @@ onBeforeUnmount(() => {
     .ink-tools .page-tools button{flex-direction:row;min-height:44px;height:44px}
 }
 @media (max-width: 375px) and (max-height: 650px) {
-    :global(body:has(.answer-keyboard.docked) .answer-workspace:has(.working-question.is-pinned) .ink-tools .page-tools) {
+    :global(body:has(.answer-keyboard.docked) .answer-workspace:has(.working-question.is-pinned) .ink-tools:not(.paper-tools) .page-tools) {
         display: none;
     }
 }
+.ink-tools.paper-tools {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.35fr);
+    gap: 3px;
+    padding: 4px;
+}
+.paper-tools .page-tools { display: contents; }
+.paper-tools .page-tools button { flex-direction: column; }
 .ink-tools button:disabled{opacity:.45;cursor:default}
 .ink-tools button:focus-visible{outline:3px solid #3975bc;outline-offset:2px}
 .pad-workspace{--paper-height:clamp(420px,72svh,720px);min-width:0;background:#e8eff7}

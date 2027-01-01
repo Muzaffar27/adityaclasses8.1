@@ -92,7 +92,6 @@ const props = defineProps({
   showBack: { type: Boolean, default: true }
 });
 
-const homeRoute = computed(() => auth.isStudent ? 'dashboard' : 'home');
 const showPwaInstallButton = computed(() => props.title === 'Home' || route.name === 'dashboard');
 
 const userInitials = computed(() => {
@@ -106,11 +105,11 @@ const userInitials = computed(() => {
 
 function goBack() {
   const canGoBack = window.history.state?.back;
-  canGoBack ? router.back() : router.replace({ name: homeRoute.value });
+  canGoBack ? router.back() : router.replace({ name: 'home' });
 }
 
 function goHome() {
-  router.push({ name: homeRoute.value });
+  router.push({ name: 'home' });
 }
 
 function goProfile() {

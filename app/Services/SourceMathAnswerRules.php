@@ -90,9 +90,19 @@ class SourceMathAnswerRules
         if (preg_match('/^(?:Solve the simultaneous equations:|Solve the following simultaneous equations using substitution method\.)$/i', $instruction)) {
             return $this->simultaneous($text, str_contains($instruction, 'substitution'));
         }
-        if (preg_match('/^Solve the inequality[.:]?$/i', $instruction)) return $this->inequality($expression);
+        if (preg_match('/^Solve the (?:following )?inequality[.:]?$/i', $instruction)) return $this->inequality($expression);
+        if ($instruction === 'Simplify and evaluate where possible.' && preg_match('/^\(([1-9]\d{0,2})([a-z]{1,3})\)\^([23])$/D', $expression, $match)) {
+            $variables = array_count_values(str_split($match[2]));
+            ksort($variables);
+            $answer = (string) ((int) $match[1] ** (int) $match[3]);
+            foreach ($variables as $variable => $count) $answer .= $variable.'^'.($count * (int) $match[3]);
+            return $this->symbolic($answer, 'Apply the power to the coefficient and every variable.');
+        }
+        if ($instruction === '' && preg_match('/^Write y\s*=\s*(.+?) in the form y\s*=\s*a\(x\s*[−-]\s*h\)²\s*\+\s*k\.$/uD', $text, $match)) {
+            return $this->completedSquare($match[1]);
+        }
         if (preg_match('/^Make ([a-z]) the subject of the formula\.$/i', $instruction, $match)) return $this->subject($expression, $match[1]);
-        if (preg_match('/^Solve the followings? equations?[.:]?$|^Solve the equation, giving your answers correct to 2 decimal places\.$/i', $instruction)) {
+        if (preg_match('/^Solve the (?:followings?|cubic) equations?[.:]?$|^Solve the equation, giving your answers correct to 2 decimal places\.$/i', $instruction)) {
             return $this->equation($expression, str_contains($instruction, '2 decimal places'));
         }
         return null;
@@ -103,9 +113,9 @@ class SourceMathAnswerRules
         $original = $this->polynomial->parse($expression);
         $gcd = BoundedPolynomial::coefficientGcd($original);
         if (!$gcd) return null;
-        if (preg_match('/^(.+?)\(([^()]*)\)\+(.+?)\(\2\)$/D', $expression, $m)) {
+        if (preg_match('/^(.+?)\(([^()]*)\)([+-])(.+?)\(\2\)$/D', $expression, $m)) {
             $bracket = $this->polynomial->parse($m[2]);
-            $remaining = BoundedPolynomial::add($this->polynomial->parse($m[1]), $this->polynomial->parse($m[3]));
+            $remaining = BoundedPolynomial::add($this->polynomial->parse($m[1]), $this->polynomial->parse($m[4]), $m[3] === '-' ? -1 : 1);
             if (!$remaining) return null;
             if (array_filter(array_keys($bracket + $remaining), fn ($term) => strlen($term) > 1)) return null;
             $coefficient = BoundedPolynomial::coefficientGcd($remaining);
@@ -116,7 +126,16 @@ class SourceMathAnswerRules
             $variables = BoundedPolynomial::variables($original);
             if (count($variables) !== 1) return null;
             $x = $variables[0];
-            if (count($original) <= 3 && ($original[$x.$x] ?? 0) === 1) {
+            if (isset($original[$x.$x.$x])) {
+                $roots = $this->cubicRoots($original, $x);
+                if ($roots === null) return null;
+                $denominators = array_product(array_column($roots, 1));
+                $leading = $original[$x.$x.$x];
+                if ($leading % $denominators !== 0) return null;
+                $scalar = intdiv($leading, $denominators);
+                $answer = $scalar === 1 ? '' : (string) $scalar;
+                foreach ($roots as [$n, $d]) $answer .= '('.BoundedPolynomial::format([$x => $d, '' => -$n]).')';
+            } elseif (count($original) <= 3 && ($original[$x.$x] ?? 0) === 1) {
                 $b = $original[$x] ?? 0; $c = $original[''] ?? 0;
                 $discriminant = $b ** 2 - 4 * $c;
                 if ($discriminant < 0) return null;
@@ -181,7 +200,13 @@ class SourceMathAnswerRules
         if (count($variables) !== 1) return null;
         $x = $variables[0];
         $a = $p[$x.$x] ?? 0; $b = $p[$x] ?? 0; $c = $p[''] ?? 0;
-        if (isset($p[$x.$x.$x])) return null;
+        if (isset($p[$x.$x.$x])) {
+            if ($rounded) return null;
+            $roots = $this->cubicRoots($p, $x);
+            if ($roots === null) return null;
+            $answer = implode(' or ', array_map(fn ($root) => $x.'='.$this->fraction(...$root), $roots));
+            return $this->symbolic($answer, 'Use the rational root theorem and check each root in the cubic. '.$answer.'.');
+        }
         if (!$a && $b) {
             $value = $this->fraction(-$c, $b);
             return $this->symbolic($x.'='.$value, 'Collect the variable terms: '.$b.$x.'='.(-$c).'. Divide by '.$b.' to obtain '.$x.'='.$value.'.');
@@ -209,11 +234,20 @@ class SourceMathAnswerRules
         if (count($lines) !== 2) return null;
         $p = $this->difference(BoundedPolynomial::normalize($lines[0]));
         $q = $this->difference(BoundedPolynomial::normalize($lines[1]));
-        if (array_diff(array_keys($p + $q), ['', 'x', 'y'])) return null;
+        if (array_diff(array_keys($p + $q), ['', 'x', 'y'])) {
+            if (!array_diff(array_keys($p), ['', 'x', 'y'])) return $this->quadraticSystem($q, $p);
+            if (!array_diff(array_keys($q), ['', 'x', 'y'])) return $this->quadraticSystem($p, $q);
+            return null;
+        }
         [$a, $b, $c] = [$p['x'] ?? 0, $p['y'] ?? 0, -($p[''] ?? 0)];
         [$d, $e, $f] = [$q['x'] ?? 0, $q['y'] ?? 0, -($q[''] ?? 0)];
         $det = $a * $e - $b * $d;
-        if (!$det) return null; // Degenerate/inconsistent source systems require verification of intent.
+        if (!$det) {
+            if (($a || $b) && $a === $d && $b === $e && $c !== $f) {
+                return $this->symbolic('No solution', 'The same linear expression cannot equal two different constants.');
+            }
+            return null;
+        }
         $x = $this->fraction($c * $e - $b * $f, $det);
         $y = $this->fraction($a * $f - $c * $d, $det);
         $answer = 'x='.$x.', y='.$y;
@@ -225,6 +259,54 @@ class SourceMathAnswerRules
         return $this->symbolic($answer, $working);
     }
 
+    private function quadraticSystem(array $quadratic, array $linear): ?array
+    {
+        if (array_diff(array_keys($quadratic), ['', 'x', 'y', 'xx', 'xy', 'yy'])
+            || max(array_map('abs', [...array_values($quadratic), ...array_values($linear), 0])) > 1000) return null;
+        [$a, $b, $c] = [$linear['x'] ?? 0, $linear['y'] ?? 0, -($linear[''] ?? 0)];
+        if (!$b) return null;
+        // Substitute y=(c-ax)/b and clear the denominator b².
+        $xx = $quadratic['xx'] ?? 0; $xy = $quadratic['xy'] ?? 0; $yy = $quadratic['yy'] ?? 0;
+        $x = $quadratic['x'] ?? 0; $y = $quadratic['y'] ?? 0; $constant = $quadratic[''] ?? 0;
+        $A = $xx*$b*$b - $xy*$a*$b + $yy*$a*$a;
+        $B = $xy*$c*$b - 2*$yy*$a*$c + $x*$b*$b - $y*$a*$b;
+        $C = $yy*$c*$c + $y*$c*$b + $constant*$b*$b;
+        if (!$A || max(abs($A), abs($B), abs($C)) > 100000000) return null;
+        $discriminant = $B*$B - 4*$A*$C;
+        if ($discriminant < 0) return null;
+        $root = (int) sqrt($discriminant);
+        if ($root*$root !== $discriminant) return null;
+        $pairs = [];
+        foreach (array_unique([-$B-$root, -$B+$root]) as $numerator) {
+            $denominator = 2*$A;
+            $pairs[] = '('.$this->fraction($numerator, $denominator).', '.$this->fraction($c*$denominator-$a*$numerator, $b*$denominator).')';
+        }
+        return $this->symbolic('(x, y) = '.implode(' or ', $pairs), 'Substitute the linear expression for y into the quadratic, solve the resulting equation and substitute each x into the linear equation.');
+    }
+
+    private function cubicRoots(array $terms, string $variable): ?array
+    {
+        $a = $terms[$variable.$variable.$variable] ?? 0;
+        $b = $terms[$variable.$variable] ?? 0;
+        $c = $terms[$variable] ?? 0;
+        $d = $terms[''] ?? 0;
+        if (!$a || max(abs($a), abs($b), abs($c), abs($d)) > 1000) return null;
+        $roots = [];
+        for ($denominator = 1; $denominator <= abs($a); $denominator++) {
+            if ($a % $denominator !== 0) continue;
+            for ($numerator = -max(1, abs($d)); $numerator <= max(1, abs($d)); $numerator++) {
+                if ($numerator && $d % $numerator !== 0) continue;
+                if (BoundedPolynomial::gcd($numerator, $denominator) !== 1) continue;
+                if ($a * $numerator ** 3 + $b * $numerator ** 2 * $denominator + $c * $numerator * $denominator ** 2 + $d * $denominator ** 3 === 0) {
+                    $roots[] = [$numerator, $denominator];
+                }
+            }
+        }
+        if (count($roots) !== 3) return null;
+        usort($roots, fn ($left, $right) => $left[0] * $right[1] <=> $right[0] * $left[1]);
+        return $roots;
+    }
+
     private function inequality(string $expression): ?array
     {
         if (!preg_match('/[<>≤≥]/u', $expression, $match)) return null;
@@ -233,6 +315,19 @@ class SourceMathAnswerRules
         $variables = BoundedPolynomial::variables($p);
         if (count($variables) !== 1) return null;
         $x = $variables[0];
+        if (isset($p[$x.$x]) && !array_diff(array_keys($p), ['', $x, $x.$x])) {
+            $a = $p[$x.$x]; $b = $p[$x] ?? 0; $c = $p[''] ?? 0;
+            if (!(($a > 0 && in_array($operator, ['<', '≤'], true)) || ($a < 0 && in_array($operator, ['>', '≥'], true)))) return null;
+            $discriminant = $b ** 2 - 4 * $a * $c;
+            if ($discriminant <= 0) return null;
+            $root = (int) sqrt($discriminant);
+            if ($root ** 2 !== $discriminant) return null;
+            $first = $this->fraction(-$b - $root, 2 * $a);
+            $second = $this->fraction(-$b + $root, 2 * $a);
+            if ($a < 0) [$first, $second] = [$second, $first];
+            $comparison = in_array($operator, ['≤', '≥'], true) ? '≤' : '<';
+            return $this->symbolic($first.$comparison.$x.$comparison.$second, 'Find the two roots and take the interval between them.');
+        }
         if (array_diff(array_keys($p), ['', $x]) || empty($p[$x])) return null;
         $a = $p[$x]; $b = -($p[''] ?? 0);
         if ($a < 0) $operator = ['<' => '>', '>' => '<', '≤' => '≥', '≥' => '≤'][$operator];
@@ -268,9 +363,23 @@ class SourceMathAnswerRules
         return $this->symbolic($answer, 'Collect terms containing '.$variable.' and divide by '.$denominator.'.'.$condition.' '.$answer.'.');
     }
 
+    private function completedSquare(string $expression): ?array
+    {
+        $terms = $this->polynomial->parse($expression);
+        if (array_diff(array_keys($terms), ['', 'x', 'xx'])) return null;
+        $a = $terms['xx'] ?? 0;
+        $b = $terms['x'] ?? 0;
+        $c = $terms[''] ?? 0;
+        if (!$a || !$b) return null;
+        $shift = $this->fraction($b, 2 * $a);
+        $constant = $this->fraction(4 * $a * $c - $b * $b, 4 * $a);
+        $answer = 'y='.($a === 1 ? '' : ($a === -1 ? '-' : $a)).'(x'.(str_starts_with($shift, '-') ? '' : '+').$shift.')^2'.(str_starts_with($constant, '-') ? '' : '+').$constant;
+        return $this->symbolic($answer, 'Complete the square using half the coefficient of x after factoring out '.$a.'; adjust the constant to preserve the original expression.');
+    }
+
     private function wordProblem(string $instruction, string $text): ?array
     {
-        $text = trim(preg_replace('/^\s*\d+\.\s*|^\s*\(\s*[a-z]\s*\)\s*/i', '', $text));
+        $text = trim(preg_replace('/^\s*\d+\.\s+|^\s*\(\s*[a-z]\s*\)\s*/i', '', $text));
         return $this->percentage($instruction, $text)
             ?? $this->probability($instruction, $text)
             ?? $this->mean($instruction, $text)
@@ -282,6 +391,9 @@ class SourceMathAnswerRules
 
     private function elementaryWorksheet(string $text): ?array
     {
+        if (preg_match('/^The shadow of a tree is ([1-9]\d{0,3}) meters long when the angle of elevation of the sun is 45°\. Find the height of the tree\.$/uD', $text, $match)) {
+            return $this->numeric((int) $match[1], 1, 'Height = shadow length × tan 45°, which equals the shadow length.', 'm');
+        }
         if (preg_match('/^Convert ([\d.,]+) (\S+) into (\S+)\.$/iD', $text, $m)) {
             $units = [
                 'km' => ['length', 1000, 1, 'km'], 'kilometres' => ['length', 1000, 1, 'km'],
@@ -337,6 +449,16 @@ class SourceMathAnswerRules
 
     private function percentage(string $instruction, string $text): ?array
     {
+        if ($instruction === 'Increase:') {
+            if (preg_match('/^Rs ([\d.,]+) by (\d{1,3})%$/D', $text, $m)) {
+                [$n, $d] = $this->amount($m[1]);
+                return $this->numeric($n * (100 + (int) $m[2]), $d * 100, 'Multiply the starting price by one plus the increase rate.', 'Rs');
+            }
+            if (preg_match('/^([\d.,]+) (kg|g|m|cm|L|ml) by (\d{1,3})%$/D', $text, $m)) {
+                [$n, $d] = $this->amount($m[1]);
+                return $this->numeric($n * (100 + (int) $m[3]), $d * 100, 'Multiply the original quantity by one plus the increase rate.', $m[2]);
+            }
+        }
         if (preg_match('/^Express the percentage as a fraction in its simplest form\.$/i', $instruction)
             && preg_match('/^(\d+)%$/D', $text, $m)) {
             return $this->numeric((int) $m[1], 100, $m[1].'/100; simplify the fraction.', null, 'lowest_terms_fraction');
@@ -437,6 +559,27 @@ class SourceMathAnswerRules
 
     private function geometry(string $instruction, string $text): ?array
     {
+        if ($instruction === '') {
+            if (preg_match('/^Find the volume of a triangular prism with (?:perpendicular base sides|triangle base) (\d+) (mm|cm|m)(?: and |, perpendicular triangle height )(\d+) \2 and prism length (\d+) \2\.$/D', $text, $m)) {
+                return $this->numeric((int) $m[1] * (int) $m[3] * (int) $m[4], 2, 'Volume = half the triangle base times its perpendicular height times the prism length.', $m[2].'³');
+            }
+            if (preg_match('/^Find the total surface area of a right triangular prism with triangular sides (\d+) (mm|cm|m), (\d+) \2 and (\d+) \2, and prism length (\d+) \2\.$/D', $text, $m)) {
+                $sides = [(int) $m[1], (int) $m[3], (int) $m[4]];
+                sort($sides);
+                if ($sides[0] <= 0 || $sides[0] ** 2 + $sides[1] ** 2 !== $sides[2] ** 2) return null;
+                return $this->numeric($sides[0] * $sides[1] + array_sum($sides) * (int) $m[5], 1, 'Add the two right-triangle faces and the three rectangular faces.', $m[2].'²');
+            }
+            if (preg_match('/^A cuboid has volume (\d+) (mm|cm|m)³\. Its length and width are (\d+) \2 and (\d+) \2 respectively\. Find its height\.$/uD', $text, $m)) {
+                return $this->numeric((int) $m[1], (int) $m[3] * (int) $m[4], 'Height = volume divided by the base area.', $m[2]);
+            }
+            if (preg_match('/^A square-base cuboid has volume (\d+) (mm|cm|m)³\. Its height is (\d+) \2\. Find the length of the cuboid\.$/uD', $text, $m)) {
+                $volume = (int) $m[1]; $height = (int) $m[3];
+                if (!$height || $volume % $height !== 0) return null;
+                $side = (int) sqrt($volume / $height);
+                if ($side ** 2 * $height !== $volume) return null;
+                return $this->numeric($side, 1, 'Divide the volume by the height and take the square root of the square base area.', $m[2]);
+            }
+        }
         if ($instruction === 'Exact Answers in Terms of π' && preg_match('/^(?:Find the exact|Calculate the) area of a sector with a (radius|diameter) of (\d+) cm and a central angle of (\d+)°,(?: leaving your answer)? in terms of π\.$/uD', $text, $m)) {
             $radius = (int) $m[2]; $angle = (int) $m[3];
             if ($radius <= 0 || $angle <= 0 || $angle > 360) return null;
@@ -492,6 +635,16 @@ class SourceMathAnswerRules
 
     private function conversion(string $instruction, string $text): ?array
     {
+        if (strcasecmp($instruction, 'Convert each of the following') === 0
+            && preg_match('/^([\d.]+)\s+(mm|cm|m|km)\s+(?:to|into)\s+(mm|cm|m|km)\.?$/iD', $text, $match)) {
+            $scale = ['mm' => 1, 'cm' => 10, 'm' => 1000, 'km' => 1000000];
+            $from = strtolower($match[2]); $to = strtolower($match[3]);
+            [$n, $d] = $this->amount($match[1]);
+            $result = $this->numeric($n * $scale[$from], $d * $scale[$to],
+                'Convert '.$match[1].' '.$from.' to '.$to.' using the length conversion factors.', $to);
+            $result['answer']['unit_optional'] = true;
+            return $result;
+        }
         if (!str_starts_with($instruction, '[')) return null;
         $rules = [
             ['/^A bag of rice weighs ([\d.,]+) kg\. How many grams is this\?$/D', 1000, 1, 'g'],
@@ -499,6 +652,7 @@ class SourceMathAnswerRules
             ['/^A bottle holds ([\d.,]+) L of juice\. How many millilitres is this\?$/D', 1000, 1, 'mL'],
             ['/^A cup contains ([\d.,]+) mL of milk\. Express this volume in litres\.$/D', 1, 1000, 'L'],
             ['/^A pen costs Rs ([\d.,]+)\. How many cents does it cost\?$/D', 100, 1, 'cents'],
+            ['/^Sam has ([\d.,]+) cents in his coin jar\. Write this amount in rupees\.$/D', 1, 100, 'Rs'],
             ['/^A song lasts ([\d.,]+) minutes\. How many seconds long is it\?$/D', 60, 1, 's'],
             ['/^Maya holds her breath for ([\d.,]+) seconds\. Express this time in minutes\.$/D', 1, 60, 'min'],
             ['/^A bus journey takes ([\d.,]+) minutes\. Express this time in hours\.$/D', 1, 60, 'h'],

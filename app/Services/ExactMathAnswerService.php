@@ -16,11 +16,35 @@ class ExactMathAnswerService
 
     public function suggest(array $content): array
     {
+        if (!empty($content['diagrams']) && ($reviewed = (new VerifiedDiagramAnswerRules($this))->suggest($content))) return $reviewed;
         if (!empty($content['diagrams']) && ($draft = $this->geometryDraft($content))) return $draft;
+        if ($choice = (new VerifiedChoiceAnswerRules())->suggest($content)) return $choice;
+        if ($shortAnswer = (new ReviewedShortAnswerRules())->suggest($content)) return $shortAnswer;
+        if ($accounting = (new AccountingAnswerRules())->suggest($content)) return $accounting;
+        if ($derivative = (new DerivativeAnswerRules())->suggest($content)) return $derivative;
+        if ($multipart = (new MultipartAnswerRules($this))->suggest($content)) return $multipart;
+        if ($remaining = (new RemainingWorksheetAnswerRules($this))->suggest($content)) return $remaining;
+        if ($progressionProof = (new ProgressionProofRules())->suggest($content)) return $progressionProof;
+        if ($graphSketch = (new GraphSketchAnswerRules())->suggest($content)) return $graphSketch;
+        if ($logarithmic = (new LogarithmicAnswerRules($this))->suggest($content)) return $logarithmic;
+        if ($structured = (new StructuredNumericAnswerRules($this))->suggest($content)) return $structured;
+        if ($exactForm = (new ExactFormAnswerRules($this))->suggest($content)) return $exactForm;
         $source = $content;
         $this->nodes = 0; $this->steps = [];
         try {
             $instruction = $content['instructions'] ?? '';
+            if (empty($content['diagrams']) && empty($content['text'])
+                && preg_match('/^Fractions to Percentages\s+Convert each fraction into a percentage:\s*$/iD', $instruction)
+                && ($content['math']['type'] ?? null) === 'expression' && count($content['math']['children'] ?? []) === 1
+                && ($content['math']['children'][0]['type'] ?? null) === 'fraction') {
+                $value = $this->multiply($this->node($content['math'], 0), [100, 1]);
+                $answer = 1000000 % $value[1] === 0
+                    ? rtrim(rtrim(number_format($value[0] / $value[1], 6, '.', ''), '0'), '.') : $this->format($value);
+                return ['supported' => true, 'generator' => self::VERSION, 'answer' => [
+                    'final_answer' => $answer, 'accepted_answers' => [$answer], 'working' => ['Multiply the fraction by 100 to express it as a percentage: '.$answer.'%.'],
+                    'marks' => null, 'marking_method' => 'exact_numeric', 'answer_form' => 'equivalent_numeric', 'unit' => '%', 'unit_optional' => true, 'rubric' => [],
+                ], 'exact_value' => ['numerator' => $value[0], 'denominator' => $value[1]]];
+            }
             if (empty($content['diagrams']) && !isset($content['math']) && is_string($content['text'] ?? null)
                 && preg_match('/^\s*(?:Evaluate|Calculate|Simplify|Work out)(?: the following)?\s*[:.]?\s*$/iu', $instruction)) {
                 $content['math'] = $this->arithmeticNodes($content['text']);
@@ -198,6 +222,7 @@ class ExactMathAnswerService
         $text = trim($text);
         $value = $this->literal($text);
         if ($form === 'equivalent_numeric') return true;
+        if ($form === 'approximate_numeric') return true;
         if ($form === 'decimal') return (bool) preg_match('/^-?\d+(?:\.\d+)?$/D', $text);
         if ($form !== 'lowest_terms_fraction') return false;
         if ($text === $this->format($value)) return true;
@@ -209,6 +234,10 @@ class ExactMathAnswerService
     public function completeFinalAnswer(string $answer): bool
     {
         $answer = trim($answer);
+        if (str_starts_with($answer, 'G1|')) {
+            $drawing = (new GraphSketchAnswerRules())->decode($answer);
+            return $drawing !== null && !empty($drawing[0]);
+        }
         if (str_starts_with($answer, '\(') && str_ends_with($answer, '\)')) {
             $answer = substr($answer, 2, -2);
         }
@@ -223,6 +252,7 @@ REGEX;
     public function compareFinalAnswer(string $response, array $key): ?bool
     {
         if (!$this->completeFinalAnswer($response)) return null;
+        if (($key['marking_method'] ?? null) === 'exact_symbolic') return (new AutomaticAlgebraAnswer($this))->compare($response, $key);
         if ($this->matchesFinalAnswer($response, $key)) return true;
         // A verified symbolic key can still require a tutor to assess a different form of the answer.
         if (($key['marking_method'] ?? null) === 'tutor_review') return null;
@@ -237,16 +267,25 @@ REGEX;
 
     public function matchesFinalAnswer(string $response, array $key): bool
     {
+        if (($key['marking_method'] ?? null) === 'exact_symbolic') return (new AutomaticAlgebraAnswer($this))->compare($response, $key) === true;
         $response = $this->answerText($response);
         $unit = $this->answerText($key['unit'] ?? '');
+        if (preg_match('/^(?:mm|cm|m|km)[²³]$/uD', $unit)) {
+            $response = preg_replace_callback('/(mm|cm|m|km)\^([23]|\{[23]\})$/D', fn ($match) => $match[1].(trim($match[2], '{}') === '2' ? '²' : '³'), $response);
+        }
+        if ($unit === '°' && ($key['answer_form'] ?? null) === 'approximate_numeric') {
+            $response = preg_replace('/\s*(?:degrees?|deg)$/iD', '°', $response);
+        }
         if ($unit !== '') {
             if (str_ends_with($response, $unit)) $response = rtrim(substr($response, 0, -strlen($unit)));
             elseif ($unit === 'Rs' && str_starts_with($response, $unit)) $response = ltrim(substr($response, strlen($unit)));
-            else return false;
+            elseif (!($key['unit_optional'] ?? false)) return false;
         }
         if ($response === '') return false;
+        if (preg_match('/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/D', $response)) $response = str_replace(',', '', $response);
 
         $form = $key['answer_form'] ?? 'tutor_review';
+        if ($form === 'approximate_numeric') return $this->matchesRoundedMeasurement($response, $key['final_answer']);
         $numericForm = in_array($form, ['equivalent_numeric', 'lowest_terms_fraction', 'decimal'], true);
         foreach ([$key['final_answer'], ...($key['accepted_answers'] ?? [])] as $accepted) {
             $expected = $this->answerText($accepted);
@@ -259,6 +298,52 @@ REGEX;
             } catch (DomainException) {
                 if (!$numericForm && ($response === $expected || $this->equivalentMonomials($response, $expected))) return true;
             }
+        }
+        return false;
+    }
+
+    /** A published tutor key may include both an exact value and its rounded presentation. */
+    public function matchesReviewedAnswer(string $answer, array $key, ?string $variable = null): bool
+    {
+        if ($this->matchesFinalAnswer($answer, $key)) return true;
+        if (($key['unit'] ?? null) === 'm' && preg_match('/^The height of the tree is (\d+(?:\.\d+)?) meters\.$/iD', trim($answer), $height)) {
+            return $this->matchesFinalAnswer($height[1].' m', $key);
+        }
+        if (($key['answer_form'] ?? null) !== 'approximate_numeric') return false;
+        $answer = trim($answer);
+        if ($variable !== null && preg_match('/^'.preg_quote($variable, '/').'\s*(?:=|≈)\s*(.+)$/uD', $answer, $labelled)) {
+            $answer = $labelled[1];
+            if (preg_match('/^([\d.]+)\s*sin\s*([\d.]+)°\s*\/\s*sin\s*([\d.]+)°\s*≈\s*(.+)$/uD', $answer, $formula)) {
+                $denominator = sin(deg2rad((float) $formula[3]));
+                if (!$denominator) return false;
+                $calculated = (float) $formula[1] * sin(deg2rad((float) $formula[2])) / $denominator;
+                if (!$this->matchesFinalAnswer(number_format($calculated, 6, '.', '').' '.$key['unit'], $key)) return false;
+                $answer = $formula[4];
+            }
+        }
+        $answer = preg_replace('/\s+using the given approximation$/iD', '', $answer);
+        $parts = preg_split('/\s*≈\s*|\s+\((?:about|approximately)\s+([^()]+)\)$/u', $answer, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        return $parts && count($parts) <= 2 && !array_filter($parts, fn ($part) => !$this->matchesFinalAnswer(trim($part), $key));
+    }
+
+    private function matchesRoundedMeasurement(string $response, string $expected): bool
+    {
+        try {
+            $actual = $this->literal($response);
+            $target = $this->literal($expected);
+            if ($actual === $target) return true;
+            if (!$target[0]) return false;
+            $value = $target[0] / $target[1];
+            $magnitude = (int) floor(log10(abs($value)));
+            // Accept the correctly rounded answer to at least three significant figures.
+            for ($digits = 3; $digits <= 6; $digits++) {
+                $places = $digits - 1 - $magnitude;
+                if ($places > 6) continue;
+                $rounded = number_format(round($value, $places), max(0, $places), '.', '');
+                if ($actual === $this->literal($rounded)) return true;
+            }
+        } catch (DomainException) {
+            return false;
         }
         return false;
     }
@@ -286,6 +371,15 @@ REGEX;
             return true;
         } catch (DomainException) {
             return false;
+        }
+    }
+
+    public function rationalResponse(string $response): ?array
+    {
+        try {
+            return $this->literal($this->answerText($response));
+        } catch (DomainException) {
+            return null;
         }
     }
 
@@ -427,6 +521,37 @@ REGEX;
         }
         if (count($this->steps) > 40) throw new DomainException('Too many working steps.');
         return $result;
+    }
+
+    public function scientificOperation(string $expression): ?string
+    {
+        $operand = '([+-]?\d+(?:\.\d+)?)\*10\^([+-]?\d{1,2})';
+        $expression = preg_replace('/\(('.$operand.')\)/', '$1', $expression);
+        if (!preg_match('/^'.$operand.'([+\-*\/])'.$operand.'$/D', $expression, $match)) return null;
+        $a = $this->rationalResponse($match[1]);
+        $b = $this->rationalResponse($match[4]);
+        if (!$a || !$b) return null;
+        $p = (int) $match[2];
+        $q = (int) $match[5];
+        try {
+            if ($match[3] === '*') { $value = $this->multiply($a, $b); $exponent = $p + $q; }
+            elseif ($match[3] === '/') { $value = $this->multiply($a, $this->rational($b[1], $b[0])); $exponent = $p - $q; }
+            else {
+                $exponent = min($p, $q);
+                if (abs($p - $q) > 8) return null;
+                $a = $this->multiply($a, [10 ** ($p - $exponent), 1]);
+                $b = $this->multiply($b, [($match[3] === '-' ? -1 : 1) * 10 ** ($q - $exponent), 1]);
+                $value = $this->add($a, $b);
+            }
+            if (!$value[0]) return null;
+            while (abs($value[0]) >= 10 * $value[1]) { $value = $this->multiply($value, [1, 10]); $exponent++; }
+            while (abs($value[0]) < $value[1]) { $value = $this->multiply($value, [10, 1]); $exponent--; }
+            if (abs($exponent) > 99 || 1000000 % $value[1] !== 0) return null;
+            $decimal = rtrim(rtrim(number_format($value[0] / $value[1], 6, '.', ''), '0'), '.');
+            return $decimal.'×10^'.$exponent;
+        } catch (DomainException) {
+            return null;
+        }
     }
 
     private function add(array $a, array $b): array

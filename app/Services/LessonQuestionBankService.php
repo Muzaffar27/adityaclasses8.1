@@ -109,7 +109,11 @@ class LessonQuestionBankService
             ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         if ($sources->isEmpty()) return [];
 
-        $current = app(QuestionReviewService::class)->currentQuestions(sourceIds: $sources->keys()->all());
+        $reviews = app(QuestionReviewService::class);
+        $counts = $reviews->unresolvedExtractionCounts($sources->all());
+        $sources = $sources->filter(fn ($source) => array_sum($counts[$source->id]) > 0);
+        if ($sources->isEmpty()) return [];
+        $current = $reviews->currentQuestions(sourceIds: $sources->keys()->all());
         $statuses = QuestionReview::whereIn('id', array_keys($current))->pluck('status', 'id');
         $positions = $blocked = [];
         foreach ($current as $id => $question) {

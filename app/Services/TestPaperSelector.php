@@ -42,6 +42,8 @@ class TestPaperSelector
         foreach ($candidates as &$ids) {
             $ids = array_keys($ids); sort($ids);
             if ($randomize) $ids = $this->randomOrder($ids);
+            // Published variations supplement the original approved questions only when necessary.
+            usort($ids, fn ($a, $b) => (int) !empty($pool[$a]['practice']) <=> (int) !empty($pool[$b]['practice']));
         }
         unset($ids);
         // Try the fairest feasible quota first; matching can move shared questions to another topic.
@@ -53,8 +55,10 @@ class TestPaperSelector
             }
         }
         if ($randomize) $quotas = $this->randomOrder($quotas);
-        usort($quotas, fn ($a, $b) => array_sum(array_map(fn ($n) => ($n - 5) ** 2, $a))
-            <=> array_sum(array_map(fn ($n) => ($n - 5) ** 2, $b)));
+        $starterCounts = array_map(fn ($ids) => count(array_filter($ids, fn ($id) => empty($pool[$id]['practice']))), $candidates);
+        $shortage = fn ($quota) => array_sum(array_map(fn ($i) => max(0, $quota[$i] - $starterCounts[$i]), range(0, 2)));
+        usort($quotas, fn ($a, $b) => ($shortage($a) <=> $shortage($b)) ?: (array_sum(array_map(fn ($n) => ($n - 5) ** 2, $a))
+            <=> array_sum(array_map(fn ($n) => ($n - 5) ** 2, $b))));
         foreach ($quotas as $quota) {
             $slots = [];
             foreach ($quota as $index => $number) for ($i = 0; $i < $number; $i++) $slots[] = $index;

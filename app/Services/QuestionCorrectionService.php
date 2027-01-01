@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Lesson;
 use App\Models\LessonQuestionSource;
+use App\Models\QuestionAnswerKey;
 use App\Models\QuestionCorrection;
 use App\Models\QuestionReview;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -19,8 +21,46 @@ class QuestionCorrectionService
         array $localCropHashes = [], bool $checkOpenDrafts = false,
     ): QuestionReview
     {
-        $content = $this->validateContent($content);
         $diagrams = $localCropHashes ? ['diagrams' => $this->localSourceCrops($localCropHashes)] : [];
+        return $this->createSourceDraft($sourceId, $revision, $page, $label, $content, $reviewer, $diagrams, $checkOpenDrafts);
+    }
+
+    /** Import a source-reviewed exercise and its answer atomically, with verified local crop files. */
+    public function recoverVerifiedExtraction(User $actor, int $sourceId, string $issueId, int $revision, string $sourceHash, string $label,
+        array $content, array $answer, array $cropHashes = []): QuestionReview
+    {
+        $keys = app(QuestionAnswerKeyService::class);
+        $keys->authorize($actor);
+        $reviews = app(QuestionReviewService::class);
+        return DB::transaction(function () use ($actor, $sourceId, $issueId, $revision, $sourceHash, $label, $content, $answer, $cropHashes, $keys, $reviews) {
+            $source = LessonQuestionSource::whereKey($sourceId)->lockForUpdate()->firstOrFail();
+            abort_unless($source->revision === $revision && hash_equals($sourceHash, $source->source_sha256 ?? ''), 409, 'The PDF changed.');
+            $issue = collect($reviews->currentExtractionIssues(sourceIds: [$sourceId], includeResolved: true))->firstWhere('id', $issueId);
+            abort_unless($issue, 409, 'The extraction report changed.');
+            $origin = $issue['origins'][0];
+            if ($issue['status'] === 'rejected') {
+                abort_unless(rtrim(trim($label), '.') === rtrim(trim($origin['label']), '.'), 409, 'The question label changed.');
+            }
+            $diagrams = $cropHashes ? ['diagrams' => $this->verifiedSourceCrops($cropHashes)] : [];
+            $draft = $this->createSourceDraft($source->id, $revision, $origin['page'], $label, $content, $actor->id, $diagrams, true);
+            $question = $draft->status === 'approved' ? $draft : $reviews->decide($draft->id, true, $draft->revision, $actor->id, 'Verified against the original question PDF.');
+            $current = $keys->currentQuestion($question->id);
+            $hash = $keys->contentHash($current['content']);
+            $existing = $keys->approvedFor([$question->id => $current])[$question->id] ?? null;
+            if ($existing) {
+                abort_unless($existing->answer === $keys->validateAnswer($answer), 409, 'A different reviewed answer already exists.');
+                return $question;
+            }
+            $key = $keys->draft($actor, $question->id, hash('sha256', 'verified-extraction-recovery:'.$question->id.':'.$hash), $hash, $answer, 'independent-content-review-v1');
+            $keys->approve($actor, $key->id, $hash);
+            return $question;
+        }, 3);
+    }
+
+    private function createSourceDraft(int $sourceId, int $revision, int $page, string $label, array $content, int $reviewer,
+        array $diagrams, bool $checkOpenDrafts): QuestionReview
+    {
+        $content = $this->validateContent($content);
         $label = trim($label);
         $normalise = fn (string $value) => mb_strtolower(rtrim(preg_replace('/\s+/u', '', $value), '.'));
         abort_if($normalise($label) === '', 422, 'Enter the question number or label from the PDF.');
@@ -77,8 +117,13 @@ class QuestionCorrectionService
 
     private function localSourceCrops(array $hashes): array
     {
-        abort_unless(app()->environment(['local', 'testing']) && array_is_list($hashes) && count($hashes) <= 12,
-            422, 'Local drafts accept up to 12 source crops.');
+        abort_unless(app()->environment(['local', 'testing']), 422, 'Source crop drafts are local only.');
+        return $this->verifiedSourceCrops($hashes);
+    }
+
+    private function verifiedSourceCrops(array $hashes): array
+    {
+        abort_unless(array_is_list($hashes) && count($hashes) <= 12, 422, 'A source draft accepts up to 12 source crops.');
         $disk = Storage::disk('local');
         return array_map(function ($hash) use ($disk) {
             abort_unless(is_string($hash) && preg_match('/^[a-f0-9]{64}$/D', $hash), 422, 'Invalid source crop hash.');
@@ -134,15 +179,57 @@ class QuestionCorrectionService
 
     public function flag(string $id, int $revision, int $reviewer, ?string $reason, ?array $current = null): QuestionReview
     {
+        return $this->flagCurrent($id, $revision, $reviewer, $reason, $current);
+    }
+
+    /** Recover source-verified characters lost from an already approved transcription. */
+    public function repairApprovedTranscription(User $actor, string $id, string $expectedHash, string $expectedKey, array $content, array $answer): QuestionReview
+    {
+        abort_unless(in_array($actor->role, ['admin', 'tutor'], true), 403, 'Tutor access is required.');
+        $keys = app(QuestionAnswerKeyService::class);
+        return DB::transaction(function () use ($actor, $id, $expectedHash, $expectedKey, $content, $answer, $keys) {
+            $original = QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
+            $current = $keys->currentQuestion($id);
+            $old = $current['content'];
+            $latest = QuestionAnswerKey::where('question_id', $id)->orderByDesc('version')->lockForUpdate()->firstOrFail();
+            abort_unless($latest->id === $expectedKey && $latest->status === 'approved' && $latest->approved_at
+                && hash_equals($expectedHash, $keys->contentHash($old)) && hash_equals($expectedHash, $latest->question_content_hash),
+                409, 'The question or its reviewed answer changed.');
+            $fixed = $this->validateContent($content);
+            $text = $old['text'] ?? '';
+            $parts = explode('?', $text);
+            $pattern = implode('[²³⁴⁵⁶⁷⁸⁹θπ≠±−]{1,2}', array_map(fn ($part) => preg_quote($part, '~'), $parts));
+            abort_unless(count($parts) > 1 && empty($old['math']) && $fixed !== $old
+                && ($fixed['instructions'] ?? '') === ($old['instructions'] ?? '')
+                && preg_match('~^'.$pattern.'$~uD', $fixed['text'] ?? '') === 1,
+                422, 'Only verified missing mathematical characters can be restored.');
+            $flag = $this->flagCurrent($id, $original->revision, $actor->id, 'Restore mathematical characters verified against the original PDF.', [$id => $current], $expectedKey);
+            $replacement = $this->correct($id, $flag->revision, $fixed, $actor->id, true);
+            $verified = $keys->currentQuestion($replacement->id);
+            $hash = $keys->contentHash($verified['content']);
+            $key = $keys->draft($actor, $replacement->id, hash('sha256', 'source-character-repair-v1:'.$id.':'.$hash), $hash, $answer, 'independent-content-review-v1');
+            $keys->approve($actor, $key->id, $hash);
+            return $replacement;
+        }, 3);
+    }
+
+    private function flagCurrent(string $id, int $revision, int $reviewer, ?string $reason, ?array $current, ?string $approvedRepairKey = null): QuestionReview
+    {
         abort_unless($this->available(), 503, 'Apply the question-correction migration first.');
         if ($current === null) {
             $review = QuestionReview::findOrFail($id);
             $current = app(QuestionReviewService::class)->currentQuestions(array_values(array_unique(array_column($review->origins, 'source_id'))));
         }
-        return DB::transaction(function () use ($id, $revision, $reviewer, $reason, $current) {
+        return DB::transaction(function () use ($id, $revision, $reviewer, $reason, $current, $approvedRepairKey) {
             $review = QuestionReview::whereKey($id)->lockForUpdate()->firstOrFail();
             if ($review->status === 'needs_correction' && QuestionCorrection::find($id)) return $review;
-            abort_unless($review->revision === $revision && in_array($review->status, ['pending', 'review_again'], true) && isset($current[$id]), 409, 'This question changed. Reload before flagging.');
+            $canCorrect = in_array($review->status, ['pending', 'review_again'], true);
+            if ($review->status === 'approved') {
+                $canCorrect = Schema::hasTable('question_answer_keys')
+                    && !QuestionAnswerKey::where('question_id', $id)->whereNotNull('approved_at')->exists();
+                if ($approvedRepairKey !== null) $canCorrect = true;
+            }
+            abort_unless($review->revision === $revision && $canCorrect && isset($current[$id]), 409, 'This question changed or has an approved answer history. Reload before flagging.');
             $question = $current[$id];
             $sources = LessonQuestionSource::whereIn('id', array_column($question['origins'], 'source_id'))->orderBy('id')->lockForUpdate()->get();
             $fresh = app(QuestionReviewService::class)->currentQuestions($sources->pluck('id')->all());

@@ -132,6 +132,24 @@ class ExactMathAnswerTest extends TestCase
         $this->assertFalse($maths->matchesFinalAnswer('2', ['final_answer' => '2 cm', 'unit' => 'cm']));
     }
 
+    public function test_explicit_conversion_targets_are_verified_and_allow_the_stated_unit(): void
+    {
+        $maths = new ExactMathAnswerService();
+        $conversion = $maths->suggest(['instructions' => 'Convert each of the following', 'text' => '7.5 m to cm'])['answer'];
+        $this->assertSame('750', $conversion['final_answer']);
+        $this->assertTrue($conversion['unit_optional']);
+        $this->assertTrue($maths->compareFinalAnswer('750', $conversion));
+        $this->assertTrue($maths->compareFinalAnswer('750 cm', $conversion));
+        $this->assertFalse($maths->compareFinalAnswer('750 m', $conversion));
+        $this->assertFalse($maths->compareFinalAnswer('500', $conversion));
+        $percent = $maths->suggest(['instructions' => "Fractions to Percentages\nConvert each fraction into a percentage:",
+            'math' => ['type' => 'expression', 'children' => [$this->f('3', '8')]]])['answer'];
+        $this->assertSame('37.5', $percent['final_answer']);
+        $this->assertTrue($maths->compareFinalAnswer('37.5%', $percent));
+        $this->assertTrue($maths->compareFinalAnswer('37.5', $percent));
+        $this->assertFalse($maths->compareFinalAnswer('0.375', $percent));
+    }
+
     public function test_precedence_brackets_unary_signs_and_mixed_numbers(): void
     {
         $result = $this->solve([$this->n('5'), $this->op('×'), $this->n('4'), $this->op('-'), $this->op('('),

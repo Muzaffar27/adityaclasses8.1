@@ -51,16 +51,83 @@
                         <label>Total marks <input v-model="form.marks" type="number" inputmode="decimal" min="0.01" max="1000" step="0.01" /></label>
                         <label>Unit <span class="answer-hint">Optional</span><input v-model="form.unit" maxlength="30" /></label>
                         <label>Marking method
-                            <select v-model="form.marking_method">
+                            <select v-model="form.marking_method" @change="changeMarkingMethod">
                                 <option value="tutor_review">Tutor marking</option>
                                 <option value="exact_numeric">Exact numeric answer</option>
+                                <option value="exact_symbolic">Exact algebraic answer</option>
                             </select>
                         </label>
+                        <label v-if="form.marking_method === 'exact_symbolic'">Required answer form
+                            <select v-model="form.answer_form">
+                                <option value="variable_values">Variable values</option>
+                                <option value="inequality">Inequality</option>
+                                <option value="expanded_polynomial">Expanded and simplified polynomial</option>
+                                <option value="factorised_polynomial">Factorised polynomial</option>
+                                <option value="index_form">Index form</option>
+                                <option value="standard_form">Standard form</option>
+                                <option value="simplified_surd">Simplified surd</option>
+                                <option value="rearranged_formula">Rearranged formula</option>
+                                <option value="gradient_direction">Gradient and direction</option>
+                                <option value="monomial">Single algebraic term</option>
+                                <option value="multiple_choice">Multiple choice</option>
+                                <option value="labelled_numbers">Labelled numerical answers</option>
+                                <option value="proportionality">Proportionality and equation</option>
+                                <option value="rounded_values">Variable values to two decimal places</option>
+                                <option value="expanded_binomial">Expanded binomial</option>
+                                <option value="ascending_binomial">Binomial terms in ascending order</option>
+                                <option value="pi_multiple">Exact multiple of π</option>
+                                <option value="statistics_summary">Mode, mean and median</option>
+                                <option value="double_entry">Debit and credit accounts</option>
+                                <option value="ledger_entry">Cash or bank ledger entry</option>
+                                <option value="completed_square">Completed square</option>
+                                <option value="polygon_name">Polygon name</option>
+                                <option value="measurement_pair">Two measured lengths</option>
+                                <option value="angle_values">Angle values in degrees</option>
+                                <option value="labelled_counts">Labelled counts</option>
+                                <option value="labelled_ratios">Labelled ratios</option>
+                                <option value="reciprocal_power">Reciprocal power</option>
+                                <option value="exact_measurement_pair">Two exact measured lengths</option>
+                                <option value="expanded_area">Expanded area expression</option>
+                                <option value="labelled_quantities">Labelled quantities with units</option>
+                                <option value="quantity_pair">Two quantities with units</option>
+                                <option value="inverse_function">Inverse function</option>
+                                <option value="function_parts">Multi-part function answers</option>
+                                <option value="logarithmic_values">Logarithmic solutions</option>
+                                <option value="derivative_expression">Equivalent derivative</option>
+                                <option value="rounded_angle_values">Rounded angle solutions</option>
+                                <option value="sine_parameters">Sine curve parameters</option>
+                                <option value="cosine_parameters">Cosine curve parameters</option>
+                                <option value="grouped_statistics">Grouped data class and mean</option>
+                                <option value="labelled_results">Labelled multi-part results</option>
+                                <option value="named_results">Named numerical values</option>
+                                <option value="number_set">Unordered numerical answers</option>
+                                <option value="log_multiple">Multiple of ln 2</option>
+                                <option value="progression_power">Progression power expression</option>
+                                <option value="pi_interval">Exact radian interval</option>
+                                <option value="asset_depreciation">Asset depreciation by year</option>
+                                <option value="two_year_depreciation">Equal annual depreciation</option>
+                                <option value="spinner_table">Complete possibility table and probabilities</option>
+                                <option value="cosine_readings">Curve parameters and related values</option>
+                                <option value="cubic_readings">Cubic equation and solution intervals</option>
+                                <option value="gp_divergence">Geometric progression and convergence</option>
+                                <option value="trial_balance">Complete trial balance</option>
+                                <option value="income_statement">Complete income statement</option>
+                                <option value="financial_position">Statement of financial position</option>
+                                <option value="cash_account">Complete cash or bank account</option>
+                                <option value="three_column_cash_book">Three-column cash book</option>
+                                <option value="reviewed_short_answer">Verified short answer with tutor fallback</option>
+                                <option value="verified_proof">Complete verified identity proof</option>
+                                <option value="progression_proof">Progression proof and numerical answers</option>
+                                <option value="graph_sketch">Drawn graph and requested values</option>
+                            </select>
+                        </label>
+                        <label v-if="(form.marking_method === 'exact_numeric' || form.answer_form === 'pi_multiple') && form.unit"><span><input v-model="form.unit_optional" type="checkbox" /> Allow answer without unit</span></label>
                         <label v-if="form.marking_method === 'exact_numeric'">Required answer form
                             <select v-model="form.answer_form">
                                 <option value="equivalent_numeric">Any equivalent numeric form</option>
                                 <option value="lowest_terms_fraction">Fraction in lowest terms</option>
                                 <option value="decimal">Decimal</option>
+                                <option value="approximate_numeric">Measurement to at least 3 significant figures</option>
                             </select>
                         </label>
                     </div>
@@ -134,9 +201,16 @@ function fields(answer) {
         marks: answer?.marks ?? '1',
         unit: answer?.unit ?? '',
         marking_method: answer?.marking_method ?? 'tutor_review',
-        answer_form: answer?.marking_method === 'exact_numeric' ? answer.answer_form : 'equivalent_numeric',
+        answer_form: answer?.marking_method && answer.marking_method !== 'tutor_review' ? answer.answer_form : 'equivalent_numeric',
+        unit_optional: answer?.unit_optional ?? false,
         rubric: answer?.rubric.map(row => ({ ...row })) ?? [],
     };
+}
+
+function changeMarkingMethod() {
+    form.value.answer_form = form.value.marking_method === 'exact_symbolic' ? 'variable_values' : 'equivalent_numeric';
+    if (form.value.marking_method !== 'exact_numeric') form.value.unit_optional = false;
+    if (form.value.marking_method === 'exact_symbolic') form.value.unit = '';
 }
 
 function showKey(key = null) {
@@ -234,16 +308,17 @@ function save() {
 }
 
 function draftPayload() {
-    const numeric = form.value.marking_method === 'exact_numeric';
+    const automatic = form.value.marking_method !== 'tutor_review';
     const answer = {
         ...form.value,
         final_answer: form.value.final_answer.trim(),
         working: lines('working'),
         accepted_answers: lines('accepted_answers'),
-        answer_form: numeric ? form.value.answer_form : 'tutor_review',
+        answer_form: automatic ? form.value.answer_form : 'tutor_review',
         marks: form.value.marks === '' ? null : form.value.marks,
         unit: form.value.unit.trim() || null,
-        rubric: numeric ? [] : form.value.rubric.map(row => ({ ...row })),
+        unit_optional: (form.value.marking_method === 'exact_numeric' || form.value.answer_form === 'pi_multiple') && form.value.unit_optional,
+        rubric: automatic ? [] : form.value.rubric.map(row => ({ ...row })),
     };
     const signature = JSON.stringify(answer);
     if (pendingSave?.signature !== signature) pendingSave = { signature, id: crypto.randomUUID() };

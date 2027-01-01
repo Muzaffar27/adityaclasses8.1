@@ -591,6 +591,96 @@ class QuestionReviewTest extends TestCase
         $this->assertCount(1, app(QuestionReviewService::class)->approvedQuestions($this->lesson->grade_id, $this->lesson->subject_id));
     }
 
+    public function test_an_approved_question_without_answer_history_can_be_corrected(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->queue();
+        $this->decision(true)->assertOk();
+        $original = QuestionReview::findOrFail($this->fingerprint);
+        $revision = $this->postJson('/api/admin/question-reviews/' . $this->fingerprint . '/flag', [
+            'revision' => $original->revision, 'reason' => 'Missing context from the next PDF page',
+        ])->assertOk()->assertJsonPath('status', 'needs_correction')->json('revision');
+        $replacement = $this->putJson('/api/admin/question-corrections/' . $this->fingerprint, [
+            'revision' => $revision, 'content' => ['text' => 'Opening balance: 2. Calculate the closing balance.'], 'approve' => true,
+        ])->assertOk()->assertJsonPath('status', 'approved')->json('id');
+        $this->assertSame($original->content, $original->fresh()->content);
+        $this->assertSame('needs_correction', $original->fresh()->status);
+        $this->assertNotNull($original->fresh()->approved_at);
+        $this->assertSame('resolved', QuestionCorrection::sole()->status);
+        $this->assertSame([$replacement], array_column(app(QuestionReviewService::class)->approvedQuestions($this->lesson->grade_id, $this->lesson->subject_id), 'id'));
+    }
+
+    public function test_an_approved_question_with_approved_answer_history_cannot_be_flagged(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->queue();
+        $this->decision(true)->assertOk();
+        $review = QuestionReview::findOrFail($this->fingerprint);
+        $keys = app(\App\Services\QuestionAnswerKeyService::class);
+        $key = $keys->draft(auth()->user(), $review->id, hash('sha256', 'existing-answer'), $keys->contentHash($review->content), [
+            'final_answer' => '2', 'accepted_answers' => [], 'working' => ['The value is 2.'], 'marks' => '1.00',
+            'marking_method' => 'exact_numeric', 'answer_form' => 'equivalent_numeric', 'unit' => null, 'rubric' => [],
+        ]);
+        $keys->approve(auth()->user(), $key->id, $keys->contentHash($review->content));
+        $this->postJson('/api/admin/question-reviews/' . $review->id . '/flag', ['revision' => $review->revision])->assertStatus(409);
+        $this->assertSame('approved', $review->fresh()->status);
+        $this->assertSame(0, QuestionCorrection::count());
+        $this->assertSame(1, \App\Models\QuestionAnswerKey::where('question_id', $review->id)->count());
+    }
+
+    public function test_verified_character_repair_preserves_an_approved_correction_and_its_key(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->queue();
+        $actor = auth()->user();
+        $corrections = app(QuestionCorrectionService::class);
+        $reviews = app(QuestionReviewService::class);
+        $keys = app(\App\Services\QuestionAnswerKeyService::class);
+        $flag = $corrections->flag($this->fingerprint, 1, $actor->id, 'Source transcription');
+        $malformed = ['instructions' => 'Solve the following simultaneous equations using substitution method.', 'text' => "x+y=5\n(y+1)?+(x+1)?=25"];
+        $old = $corrections->correct($flag->id, $flag->revision, $malformed, $actor->id, true);
+        $oldHash = $keys->contentHash($old->content);
+        $answer = ['final_answer' => '(x, y) = (2, 3) or (3, 2)', 'accepted_answers' => [], 'working' => ['Both pairs satisfy the original equations.'],
+            'marks' => '1.00', 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'unit' => null,
+            'rubric' => [['description' => 'Both correct pairs.', 'marks' => '1.00']]];
+        $oldKey = $keys->draft($actor, $old->id, hash('sha256', 'old-key'), $oldHash, $answer);
+        $oldKey = $keys->approve($actor, $oldKey->id, $oldHash);
+        $fixed = array_replace($malformed, ['text' => str_replace('?', '²', $malformed['text'])]);
+        $automatic = $keys->verifiedAutomaticUpgrade($fixed, $answer);
+        self::assertNotNull($automatic);
+        $replacement = $corrections->repairApprovedTranscription($actor, $old->id, $oldHash, $oldKey->id, $fixed, $automatic);
+        self::assertSame($fixed, $replacement->content);
+        self::assertSame($malformed, $old->fresh()->content);
+        self::assertSame('approved', $oldKey->fresh()->status);
+        self::assertSame($oldKey->answer, $oldKey->fresh()->answer);
+        self::assertSame([$replacement->id], array_column($reviews->approvedQuestions($old->grade_id, $old->subject_id), 'id'));
+        self::assertSame('exact_symbolic', $keys->approvedFor([$replacement->id => $keys->currentQuestion($replacement->id)])[$replacement->id]->answer['marking_method']);
+    }
+
+    public function test_correcting_an_approved_question_preserves_unapproved_answer_drafts(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->queue();
+        $this->decision(true)->assertOk();
+        $review = QuestionReview::findOrFail($this->fingerprint);
+        $keys = app(\App\Services\QuestionAnswerKeyService::class);
+        $hash = $keys->contentHash($review->content);
+        $draft = $keys->draft(auth()->user(), $review->id, hash('sha256', 'draft-before-correction'), $hash, [
+            'final_answer' => '2', 'accepted_answers' => [], 'working' => ['The value is 2.'], 'marks' => '1.00',
+            'marking_method' => 'exact_numeric', 'answer_form' => 'equivalent_numeric', 'unit' => null, 'rubric' => [],
+        ]);
+        $revision = $this->postJson('/api/admin/question-reviews/' . $review->id . '/flag', [
+            'revision' => $review->revision, 'reason' => 'Missing superscript verified against source',
+        ])->assertOk()->json('revision');
+        $replacement = $this->putJson('/api/admin/question-corrections/' . $review->id, [
+            'revision' => $revision, 'content' => ['text' => 'Evaluate 2².'], 'approve' => true,
+        ])->assertOk()->assertJsonPath('status', 'approved')->json('id');
+        $this->assertSame('draft', $draft->fresh()->status);
+        $this->assertSame($draft->answer, $draft->fresh()->answer);
+        $this->assertSame([$replacement], array_column(app(QuestionReviewService::class)->approvedQuestions($this->lesson->grade_id, $this->lesson->subject_id), 'id'));
+        $this->postJson('/api/admin/question-answer-keys/' . $draft->id . '/approve', ['question_content_hash' => $hash])->assertConflict();
+    }
+
     public function test_save_and_approve_reuses_an_unchanged_saved_draft(): void
     {
         $this->flagQuestion();
@@ -820,6 +910,85 @@ class QuestionReviewTest extends TestCase
         $this->processed([$this->fingerprint]);
         Storage::disk('local')->put($this->source->pdf_path, 'changed PDF');
         $this->getJson('/api/admin/question-reviews?status=skipped')->assertJsonPath('total', 0);
+    }
+
+    public function test_verified_extraction_resolution_preserves_raw_report_and_reopens_on_change(): void
+    {
+        (require database_path('migrations/2026_12_29_000001_create_question_extraction_resolutions.php'))->up();
+        [$bank, $key] = $this->coverageBank();
+        $this->source->update(['skipped_count' => 1, 'rejected_count' => 23]);
+        $issue = $this->getJson('/api/admin/question-reviews?status=skipped')->json('data.0');
+        $url = '/api/admin/question-reviews/issues/' . $issue['id'] . '/resolve';
+        $payload = ['revision' => $issue['coverage']['source_revision'], 'reason' => 'Visually verified cover page.'];
+        $this->postJson($url, [...$payload, 'revision' => $payload['revision'] + 1])->assertConflict();
+        $this->postJson($url, $payload)->assertOk()->assertJsonPath('status', 'resolved');
+        $this->postJson($url, $payload)->assertOk();
+        $this->assertDatabaseCount('question_extraction_resolutions', 1);
+        $this->getJson('/api/admin/question-reviews?status=skipped')->assertJsonPath('total', 0);
+        $this->getJson('/api/admin/question-reviews?status=rejected')->assertJsonPath('total', 23);
+        $this->getJson('/api/admin/question-reviews?review_scope=starter&starter_view=overview')->assertJsonPath('lessons.0.extraction_issues', 23);
+        $this->assertSame(1, $this->source->fresh()->skipped_count);
+        $this->getJson('/api/admin/lessons/' . $this->lesson->id . '/question-bank')->assertJsonPath('sources.0.skipped_count', 0);
+        $bank['sources'][$key]['skipped_pages'][0]['raw_text'] = 'A different question.';
+        Storage::disk('local')->put('structured/bank.json', json_encode($bank));
+        $this->getJson('/api/admin/question-reviews?status=skipped')->assertJsonPath('total', 1);
+        $this->getJson('/api/admin/question-reviews?review_scope=starter&starter_view=overview')->assertJsonPath('lessons.0.extraction_issues', 24);
+        $this->source->increment('revision');
+        $this->postJson($url, $payload)->assertConflict();
+        Sanctum::actingAs(User::factory()->create(['role' => 'student']));
+        $this->postJson($url, $payload)->assertForbidden();
+    }
+
+    public function test_recovered_extraction_resolution_requires_approved_question_on_the_page(): void
+    {
+        (require database_path('migrations/2026_12_29_000001_create_question_extraction_resolutions.php'))->up();
+        $this->coverageBank();
+        $this->queue();
+        $this->decision(true)->assertOk();
+        $issue = $this->getJson('/api/admin/question-reviews?status=skipped')->json('data.0');
+        $url = '/api/admin/question-reviews/issues/' . $issue['id'];
+        $revision = $issue['coverage']['source_revision'];
+        $payload = ['revision' => $revision, 'reason' => 'Recovered the question on the skipped page.'];
+        $this->postJson($url . '/resolve', [...$payload, 'recovered_question_id' => $this->fingerprint])->assertConflict();
+        $draft = $this->postJson($url . '/draft', ['revision' => $revision, 'label' => '1'])->assertOk()->json('id');
+        $replacement = $this->putJson('/api/admin/question-corrections/' . $draft, [
+            'revision' => 1, 'content' => ['text' => 'Solve x + 1 = 6.'], 'approve' => true,
+        ])->assertOk()->json('id');
+        $this->postJson($url . '/resolve', [...$payload, 'recovered_question_id' => $replacement])->assertOk();
+        $this->getJson('/api/admin/question-reviews?status=skipped')->assertJsonPath('total', 0);
+        $this->assertDatabaseHas('question_extraction_resolutions', ['question_id' => $replacement, 'disposition' => 'recovered']);
+        QuestionReview::findOrFail($replacement)->update(['status' => 'needs_correction']);
+        $this->getJson('/api/admin/question-reviews?status=skipped')->assertJsonPath('total', 1);
+    }
+
+    public function test_verified_extraction_recovers_multiple_questions_and_approved_keys_on_one_page(): void
+    {
+        (require database_path('migrations/2026_11_12_000002_create_question_answer_keys.php'))->up();
+        $this->coverageBank();
+        $reviews = app(QuestionReviewService::class);
+        $corrections = app(QuestionCorrectionService::class);
+        $keys = app(\App\Services\QuestionAnswerKeyService::class);
+        $issue = collect($reviews->currentExtractionIssues())->firstWhere('status', 'skipped');
+        $actor = auth()->user();
+        $source = $this->source->fresh();
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a02cAAAAASUVORK5CYII=');
+        $crop = hash('sha256', $png);
+        Storage::disk('local')->put("structured/diagrams/{$crop}.png", $png);
+        $answer = ['final_answer' => '2', 'accepted_answers' => [], 'working' => ['Read the marked value.'], 'marks' => '1.00',
+            'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'unit' => null,
+            'rubric' => [['description' => 'Correct value.', 'marks' => '1.00']]];
+        $ids = [];
+        foreach (['8', '9'] as $label) {
+            $content = ['instructions' => '', 'text' => "Question {$label}: read the marked value."];
+            $question = $corrections->recoverVerifiedExtraction($actor, $source->id, $issue['id'], $source->revision, $source->source_sha256, $label, $content, $answer, [$crop]);
+            self::assertSame($question->id, $corrections->recoverVerifiedExtraction($actor, $source->id, $issue['id'], $source->revision, $source->source_sha256, $label, $content, $answer, [$crop])->id);
+            self::assertSame('approved', $question->status);
+            self::assertSame($crop, $question->content['diagrams'][0]['sha256']);
+            self::assertCount(1, $keys->approvedFor([$question->id => $keys->currentQuestion($question->id)]));
+            $ids[] = $question->id;
+        }
+        self::assertCount(2, array_unique($ids));
+        self::assertSame(2, \App\Models\QuestionAnswerKey::count());
     }
 
     public function test_lessons_with_no_extracted_questions_remain_available_in_coverage_filters(): void

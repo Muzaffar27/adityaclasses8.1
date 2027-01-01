@@ -6,7 +6,7 @@ class ScienceFoundationPracticeQuestions
 {
     public function supports(string $rule): bool
     {
-        return in_array($rule, ['physics_measurement', 'physics_motion', 'chemistry_states', 'chemistry_air', 'chemistry_atoms'], true);
+        return in_array($rule, ['physics_measurement', 'physics_motion', 'chemistry_states', 'chemistry_air', 'chemistry_atoms', 'chemistry_language'], true);
     }
 
     public function question(string $rule, int $n): array
@@ -17,7 +17,44 @@ class ScienceFoundationPracticeQuestions
             'chemistry_atoms' => $this->atoms($n),
             'chemistry_states' => $this->choice($this->states(), $n),
             'chemistry_air' => $this->choice($this->air(), $n),
+            'chemistry_language' => $this->choice($this->language(), $n),
         };
+    }
+
+    private function language(): array
+    {
+        return [
+            ['What is the chemical symbol for sodium?', 'Na', 'S', 'N', 'So'],
+            ['What is the chemical symbol for potassium?', 'K', 'P', 'Po', 'Pt'],
+            ['What is the chemical symbol for calcium?', 'Ca', 'C', 'Cl', 'Cu'],
+            ['What is the chemical symbol for magnesium?', 'Mg', 'Mn', 'M', 'Ma'],
+            ['What is the chemical symbol for iron?', 'Fe', 'I', 'Ir', 'F'],
+            ['What is the chemical symbol for copper?', 'Cu', 'Co', 'C', 'Ca'],
+            ['What is the chemical symbol for silver?', 'Ag', 'Si', 'S', 'Al'],
+            ['What is the chemical symbol for chlorine?', 'Cl', 'C', 'Cr', 'Ca'],
+            ['What is the chemical symbol for sulfur?', 'S', 'Si', 'Sr', 'Sc'],
+            ['What is the chemical symbol for nitrogen?', 'N', 'Na', 'Ne', 'Ni'],
+            ['What is the usual valency of hydrogen in simple compounds?', '1', '2', '3', '4'],
+            ['What is the usual valency of oxygen in simple compounds?', '2', '1', '3', '4'],
+            ['What is the usual valency of sodium in ionic compounds?', '1', '2', '3', '4'],
+            ['What is the usual valency of magnesium in ionic compounds?', '2', '1', '3', '4'],
+            ['What is the usual valency of aluminium in ionic compounds?', '3', '1', '2', '4'],
+            ['What is the usual valency of carbon in methane?', '4', '1', '2', '3'],
+            ['What is the valency of chlorine in sodium chloride?', '1', '2', '3', '4'],
+            ['What is the formula of magnesium chloride?', 'MgCl₂', 'MgCl', 'Mg₂Cl', 'MgCl₃'],
+            ['What is the formula of calcium oxide?', 'CaO', 'Ca₂O', 'CaO₂', 'Ca₂O₃'],
+            ['What is the formula of aluminium oxide?', 'Al₂O₃', 'AlO', 'AlO₂', 'Al₃O₂'],
+            ['What is the formula of water?', 'H₂O', 'HO', 'H₂O₂', 'HO₂'],
+            ['What is the formula of elemental hydrogen gas?', 'H₂', 'H', 'H₃', 'He'],
+            ['What is the formula of elemental oxygen gas under ordinary conditions?', 'O₂', 'O', 'O₃', 'O₄'],
+            ['What is the formula of elemental nitrogen gas?', 'N₂', 'N', 'N₃', 'Ne'],
+            ['What is the formula of elemental chlorine gas?', 'Cl₂', 'Cl', 'Cl₃', 'C₂'],
+            ['What is the formula of elemental fluorine gas?', 'F₂', 'F', 'F₃', 'Fe'],
+            ['What is the formula of elemental bromine molecules?', 'Br₂', 'Br', 'Br₃', 'B₂'],
+            ['What is the formula of elemental iodine molecules?', 'I₂', 'I', 'I₃', 'In'],
+            ['How many atoms make up one diatomic molecule?', '2', '1', '3', '4'],
+            ['Which element exists as individual atoms in its usual gaseous state?', 'Helium', 'Hydrogen', 'Nitrogen', 'Oxygen'],
+        ];
     }
 
     private function measurement(int $n): array

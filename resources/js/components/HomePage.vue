@@ -56,17 +56,16 @@
       </div>
 
       <!-- RIGHT: Grades -->
-      <div v-if="loading">
-        <Loader />
-      </div>
-
-      <div v-else class="learning-right">
+      <div class="learning-right">
         <p class="section-label section-secondary mb-3">Browse by Grade</p>
-        <div class="grade-grid">
-          <div class="grade-pill is-clickable" v-for="grade in grades" :key="grade" @click="selectGrade(grade)">
+        <div v-if="grades.length" class="grade-grid">
+          <button type="button" class="grade-pill is-clickable" v-for="grade in grades" :key="grade.id" @click="selectGrade(grade)">
             {{ grade.name }}
-          </div>
+          </button>
         </div>
+        <Loader v-else-if="cache.loading" />
+        <button v-else-if="!cache.gradesLoaded" type="button" class="grade-pill" @click="cache.fetchAllMetadata()">Retry loading grades</button>
+        <p v-else class="has-text-grey-light is-size-7">No grades available.</p>
       </div>
     </div>
 
@@ -202,7 +201,6 @@ const cache = useCacheStore();
 const auth = useAuthStore();
 
 const { grades } = storeToRefs(cache);
-const loading = ref(false);
 
 const selectedDemoVideo = ref(null);
 const isDemoPlaying = ref(false);
@@ -321,36 +319,22 @@ function hideBrokenImage(event) {
   event.target.style.display = "none";
 }
 
-onMounted(async () => {
-  loading.value = true;
+onMounted(() => {
+  cache.fetchAllMetadata();
 
-  try {
-    await cache.fetchAllMetadata();
+  api.get("/homepage-content").then(({ data }) => {
+    homepageContent.value = mergeHomepageContent(data);
+  }).catch(error => {
+    console.error("Failed to load homepage content:", error);
+  });
 
-    try {
-      const contentRes = await api.get("/homepage-content");
-      homepageContent.value = mergeHomepageContent(contentRes.data);
-    } catch (error) {
-      console.error("Failed to load homepage content:", error);
-      homepageContent.value = mergeHomepageContent();
-    }
-
-    try {
-      const imagesRes = await api.get("/homepage-images");
-      homepageImages.value = (imagesRes.data || [])
-        .filter(image => image.active)
-        .map(image => ({
-          src: image.url,
-          alt: image.name,
-        }));
-    } catch (error) {
-      console.error("Failed to load homepage images:", error);
-      homepageImages.value = [];
-    }
-
-  } finally {
-    loading.value = false;
-  }
+  api.get("/homepage-images").then(({ data }) => {
+    homepageImages.value = (data || [])
+      .filter(image => image.active)
+      .map(image => ({ src: image.url, alt: image.name }));
+  }).catch(error => {
+    console.error("Failed to load homepage images:", error);
+  });
 });
 
 </script>

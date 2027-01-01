@@ -33,7 +33,7 @@ defineProps({
     answered: { type: Boolean, default: undefined },
     disabled: Boolean,
 });
-defineEmits(['answer']);
+const emit = defineEmits(['answer', 'pin-change']);
 const prompt = ref(null);
 const pinned = ref(false);
 let workspace;
@@ -44,12 +44,19 @@ function measure() {
 }
 async function togglePin() {
     pinned.value = !pinned.value;
+    emit('pin-change', pinned.value);
     await nextTick();
     measure();
 }
+async function viewAndTogglePin() {
+    await togglePin();
+    if (pinned.value) prompt.value.scrollIntoView({ block: 'start' });
+}
+defineExpose({ viewAndTogglePin });
 onMounted(() => {
     workspace = prompt.value.closest('article');
     pinned.value = Boolean(workspace?.classList.contains('answer-workspace') && window.matchMedia('(min-width: 1100px)').matches);
+    emit('pin-change', pinned.value);
     observer.observe(prompt.value);
 });
 onBeforeUnmount(() => {

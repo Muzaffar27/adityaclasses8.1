@@ -42,6 +42,10 @@ export const templates = {
 };
 
 export function completeFinalAnswer(value = '') {
+    if (value.startsWith('G1|')) {
+        const parts = value.split('|');
+        return parts.length >= 3 && parts[1].split(';').some(stroke => /^c(?:[0-9a-z]{4}){2,180}$/.test(stroke));
+    }
     const compact = value.trim().replace(/^\\\((.*)\\\)$/s, '$1')
         .replace(/\\(?:left|right|[ ;,!])|\s/g, '');
     return !!compact && !/\\placeholder\b|\(\)|\[\]|\\\{\\\}|\\(?:frac|dfrac|tfrac|sqrt)\{\}|\\(?:frac|dfrac|tfrac)(?:\{[^{}]+\}|\d)\{\}|[_^]\{\}|^\{\}$/.test(compact);

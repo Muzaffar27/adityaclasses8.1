@@ -130,8 +130,9 @@ class QuestionReviewController extends Controller
             'id' => $issue['id'], 'kind' => $issue['status'], ...$issue['origins'][0], 'rect' => $issue['coverage']['rect'],
         ])->values() : [];
         if ($starterView) {
+            $unresolvedCounts = $service->unresolvedExtractionCounts($currentSources);
             $issuesByLesson = collect($currentSources)->groupBy('lesson_id')
-                ->map(fn ($sources) => $sources->sum('rejected_count') + $sources->sum('skipped_count'));
+                ->map(fn ($sources) => $sources->sum(fn ($source) => array_sum($unresolvedCounts[$source->id])));
             foreach ($lessons as $lesson) {
                 $lesson->setAttribute('approved_total', $shortlists[$lesson->id]['approved_total'] ?? 0);
                 $lesson->setAttribute('pending_total', $shortlists[$lesson->id]['pending_total'] ?? 0);
@@ -303,6 +304,16 @@ class QuestionReviewController extends Controller
         $input = $request->validate(['revision' => 'required|integer|min:1', 'label' => 'nullable|string|max:80']);
         $issue = $service->draftFromExtractionIssue($id, $input['revision'], $request->user()->id, $input['label'] ?? null);
         return response()->json(['id' => $issue->question_id, 'status' => $issue->status]);
+    }
+
+    public function resolveIssue(Request $request, string $id, QuestionReviewService $service)
+    {
+        $this->authorizeStaff($request);
+        abort_unless(preg_match('/^[a-f0-9]{64}$/', $id), 404);
+        $input = $request->validate(['revision' => 'required|integer|min:1', 'reason' => 'required|string|max:1000',
+            'recovered_question_id' => ['nullable', 'string', 'regex:/^[a-f0-9]{64}$/']]);
+        $service->resolveExtractionIssue($id, $input['revision'], $request->user(), $input['reason'], $input['recovered_question_id'] ?? null);
+        return response()->json(['id' => $id, 'status' => 'resolved']);
     }
 
     public function decide(Request $request, string $id, QuestionReviewService $service)

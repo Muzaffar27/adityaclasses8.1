@@ -2,7 +2,7 @@
 
 namespace Tests\Unit;
 
-use App\Services\{ExactMathAnswerService, GenerationReport, PracticeQuestionValidation};
+use App\Services\{ExactMathAnswerService, GenerationReport, IndependentTopicPractice, PracticeQuestionValidation};
 use PHPUnit\Framework\TestCase;
 
 class PracticeQuestionValidationTest extends TestCase
@@ -43,5 +43,28 @@ class PracticeQuestionValidationTest extends TestCase
         self::assertSame('13', $result['answer']['final_answer']);
         self::assertFalse($maths->suggest(['instructions' => 'Calculate', 'text' => '2 / 0'])['supported']);
         self::assertFalse($maths->suggest(['instructions' => 'Calculate', 'text' => '2 + system()'])['supported']);
+    }
+
+    public function test_extended_topic_candidates_are_independently_validated(): void
+    {
+        $maths = new ExactMathAnswerService();
+        $validator = new PracticeQuestionValidation($maths, new GenerationReport($maths));
+        $practice = new IndependentTopicPractice();
+        $lesson = (object) ['id' => 1, 'topic' => 'Test'];
+        foreach (['matrix', 'similarity', 'quadratic_formula', 'probability', 'locus', 'statistics', 'vectors',
+            'circle_angles', 'transforms', 'solids', 'polygons', 'integration', 'geometric', 'permutation',
+            'combination', 'counting', 'complex', 'differential', 'iteration', 'normal_score', 'binomial_mean',
+            'waiting_time', 'discrete', 'continuous', 'sampling', 'test_statistic', 'light', 'math_revision',
+            'additional_revision', 'reproduction', 'chemistry_language'] as $rule) {
+            $stems = [];
+            foreach ($practice->rows('test', compact('lesson', 'rule')) as $row) {
+                $snapshot = $row['snapshot'];
+                $text = $snapshot['content']['text'];
+                $stems[explode(' Enter the correct option number.', $text)[0]] = true;
+                self::assertContains($validator->inspect($snapshot)['status'], ['verified', 'option_consistent'], $text);
+                self::assertSame('invalid', $validator->inspect(array_replace($snapshot, ['answer' => '999999999']))['status'], $text);
+            }
+            self::assertGreaterThanOrEqual(30, count($stems), $rule);
+        }
     }
 }

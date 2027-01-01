@@ -22,6 +22,7 @@ class IndependentTopicPractice
                 $subject === 'Chemistry' && TopicWorkOrder::number($lesson->topic) === 1 && $lesson->grade?->name === 'Grade 10' => 'chemistry_states',
                 $subject === 'Chemistry' && TopicWorkOrder::number($lesson->topic) === 1 => 'chemistry_air',
                 $subject === 'Chemistry' && TopicWorkOrder::number($lesson->topic) === 2 => 'chemistry_atoms',
+                $subject === 'Chemistry' && $lesson->grade?->name === 'Grade 9' && $topic === 'Topic 3 (Language of Chemistry)' => 'chemistry_language',
                 $subject === 'Mathematics' && str_starts_with(strtolower($topic), 'decimal numbers') => str_contains($topic, '+') ? 'decimal_arithmetic' : 'decimal_multiply_divide',
                 $subject === 'Mathematics' && strcasecmp($topic, 'Bodmas') === 0 => 'bodmas',
                 $subject === 'Pure Mathematics' && $topic === 'Indices' => 'indices',

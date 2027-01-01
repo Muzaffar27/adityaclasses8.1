@@ -2,16 +2,16 @@
     <section class="management">
         <header class="heading">
             <span class="heading-icon"><ClipboardDocumentListIcon /></span>
-            <div><h1>Test Papers</h1><p>Find a learning account, explore their results and manage their papers.</p></div>
+            <div><h1>Test Papers</h1><p>Student papers and assessment results</p></div>
         </header>
         <div class="workspace">
             <aside class="directory" aria-label="Find an account">
-                <div class="directory-heading"><h2>Accounts</h2><button v-if="ownAccount" class="self-button" type="button" @click="selectStudent(ownAccount)">My account</button></div>
+                <div class="directory-heading"><h2>Learning accounts</h2><button v-if="ownAccount" class="self-button" type="button" @click="selectStudent(ownAccount)">My account</button></div>
                 <div class="account-filters">
                     <label class="search"><MagnifyingGlassIcon /><input v-model.trim="search" type="search" placeholder="Search name or email" aria-label="Search accounts" /></label>
-                    <select v-if="showGradeFilter" v-model="grade" aria-label="Filter by grade"><option value="">All grades</option><option v-for="item in grades" :key="item">{{ item }}</option></select>
-                    <select v-model="subject" aria-label="Filter by subject"><option value="">All subjects</option><option v-for="item in subjects" :key="item">{{ item }}</option></select>
-                    <select v-model="topic" aria-label="Filter by topic"><option value="">All topics</option><option v-for="item in topics" :key="item">{{ item }}</option></select>
+                    <select v-if="grades.length" v-model="grade" aria-label="Filter by grade"><option value="">All grades</option><option v-for="item in grades" :key="item">{{ item }}</option></select>
+                    <select v-if="subjects.length" v-model="subject" aria-label="Filter by subject"><option value="">All subjects</option><option v-for="item in subjects" :key="item">{{ item }}</option></select>
+                    <select v-if="topics.length" v-model="topic" aria-label="Filter by topic"><option value="">All topics</option><option v-for="item in topics" :key="item">{{ item }}</option></select>
                 </div>
                 <p v-if="loading" role="status" class="muted">Loading accounts…</p>
                 <p v-else-if="directoryError" role="alert" class="muted">Could not load accounts. <button @click="loadStudents">Retry</button></p>
@@ -20,7 +20,7 @@
                     <div class="student-list">
                         <button v-for="student in visible" :key="student.id" type="button" class="student-row" :class="{ selected: selected?.id === student.id }" :aria-pressed="selected?.id === student.id" @click="selectStudent(student)">
                             <span class="avatar">{{ initials(student.name) }}</span>
-                            <span class="student-copy"><strong>{{ student.name }}</strong><small>{{ accountLabel(student) }}</small></span>
+                            <span class="student-copy"><strong>{{ student.name }}</strong><small>{{ student.email }}</small><small>{{ accountLabel(student) }}</small></span>
                             <ChevronRightIcon />
                         </button>
                         <p v-if="!filtered.length" class="muted">No matching accounts.</p>
@@ -53,7 +53,7 @@
                         </template>
                     </div>
                 </template>
-                <p v-else class="muted">Select an account to manage papers or view statistics.</p>
+                <div v-else class="placeholder"><ClipboardDocumentListIcon class="empty-icon" /><h2>Select an account</h2><p>Open papers, check automatic generation and review assessment results.</p></div>
             </div>
         </div>
     </section>
@@ -69,7 +69,6 @@ import { useAuthStore } from '../../stores/auth';
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore();
 const students = ref([]), search = ref(''), grade = ref(''), subject = ref(''), topic = ref(''), page = ref(1);
-const showGradeFilter = false;
 const statisticsOpen = ref(false);
 const loading = ref(false), directoryError = ref(false), performanceLoading = ref(false), performanceError = ref(false), performance = ref(null);
 const ownAccount = computed(() => students.value.find(student => student.id === auth.user?.id));
@@ -98,7 +97,7 @@ watch(grade, () => { if (!subjects.value.includes(subject.value)) subject.value 
 watch([grade, subject], () => { if (!topics.value.includes(topic.value)) topic.value = ''; });
 watch([search, grade, subject, topic], () => { page.value = 1; });
 watch(pages, count => { page.value = Math.min(page.value, count); });
-watch(() => selected.value?.id, () => { statisticsOpen.value = false; });
+watch(() => selected.value?.id, id => { statisticsOpen.value = Boolean(id); });
 watch([selected, statisticsOpen, grade, subject, topic], loadPerformance);
 function selectStudent(student) {
     router.replace({ query: { tool: 'testPapers', student: String(student.id) } });
@@ -137,10 +136,11 @@ onBeforeUnmount(() => { requestSerial++; });
 .heading p, .student-heading p { color: var(--app-muted); font-size: .82rem; margin: 0; overflow-wrap: anywhere; }
 .heading-icon, .metric-icon, .avatar { display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; width: 44px; height: 44px; background: #818cf829; color: #a5b4fc; }
 .heading-icon svg, .metric-icon svg { width: 23px; height: 23px; }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.workspace { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .directory, .student-heading, .placeholder, .metrics article { border: 1px solid var(--app-border); background: var(--app-glass); border-radius: var(--app-radius); padding: 14px; min-width: 0; }
 .directory { display: grid; gap: 10px; }
-.account-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 8px; }
+.account-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.account-filters .search { grid-column: 1 / -1; }
 .directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .self-button { border: 1px solid #818cf84d; border-radius: 8px; padding: 7px 9px; color: #c7d2fe; background: #818cf81a; cursor: pointer; font-size: .78rem; min-height: 36px; }
 h2 { font-size: 1rem; font-weight: 700; margin: 0; }
@@ -152,7 +152,7 @@ h2 { font-size: 1rem; font-weight: 700; margin: 0; }
 select { border: 1px solid var(--app-border); border-radius: 10px; padding: 0 8px; }
 .muted { color: var(--app-muted); font-size: .8rem; }
 .count { margin: 0; }
-.student-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 5px; }
+.student-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .student-row { display: flex; align-items: center; text-align: left; gap: 9px; width: 100%; padding: 8px; border: 1px solid transparent; background: transparent; color: var(--app-text); cursor: pointer; border-radius: 10px; min-width: 0; min-height: 54px; }
 .student-row:hover, .student-row.selected { background: #818cf81a; border-color: #818cf84d; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; font-size: .72rem; font-weight: 700; }
@@ -176,7 +176,14 @@ button:disabled { opacity: .4; cursor: default; }
 .metric-icon { width: 36px; height: 36px; }
 .metric-icon.green { background: #34d39920; color: #6ee7b7; }
 .metric-icon.purple { background: #c084fc20; color: #d8b4fe; }
-.placeholder { text-align: center; padding: 28px 12px; color: var(--app-muted); }
+.placeholder { text-align: center; padding: 36px 16px; color: var(--app-muted); }
+.placeholder h2 { color: var(--app-text); }
+.placeholder p { margin: 8px 0 0; font-size: .85rem; }
+.empty-icon { width: 34px; height: 34px; margin: 0 auto 12px; color: var(--app-muted); }
 .empty-results { padding: 12px; }
-@media (max-width: 768px) { .student-list { max-height: 240px; overflow-y: auto; } .manage-button, .statistics-button { width: 100%; justify-content: center; } }
+@media (max-width: 1000px) {
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    .student-list { max-height: 260px; overflow-y: auto; }
+}
+@media (max-width: 480px) { .manage-button, .statistics-button { flex: 1 1 140px; justify-content: center; } }
 </style>

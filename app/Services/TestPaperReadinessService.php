@@ -14,7 +14,8 @@ class TestPaperReadinessService
 {
     public const MISSING_METADATA = ['answer_key', 'marks', 'skills', 'marking_method'];
 
-    public function __construct(private QuestionReviewService $reviews, private TestPaperSelector $selector, private QuestionAnswerKeyService $answerKeys) {}
+    public function __construct(private QuestionReviewService $reviews, private TestPaperSelector $selector, private QuestionAnswerKeyService $answerKeys,
+        private TopicPractice $practice) {}
 
     public function snapshot(): array
     {
@@ -75,12 +76,44 @@ class TestPaperReadinessService
             'topics' => array_values($groups)], 'approved' => array_values($approved)];
     }
 
-    public function preview(int $grade, int $subject, array $topics, array $excludedIds = []): array
+    public function preview(int $grade, int $subject, array $topics, array $excludedIds = [], bool $includePracticeSnapshots = false): array
     {
         $snapshot = $this->snapshot();
         $excluded = array_fill_keys($excludedIds, true);
-        $pool = array_filter($snapshot['approved'], fn ($q) => !isset($excluded[$q['id']]));
-        return $this->selector->select($pool, $grade, $subject, $topics)
+        $pool = array_filter($snapshot['approved'], fn ($q) => (int) $q['grade_id'] === $grade && (int) $q['subject_id'] === $subject && !isset($excluded[$q['id']]));
+        $byId = array_column($pool, null, 'id');
+        $keys = $this->answerKeys->approvedFor($byId);
+        $keyed = array_intersect_key($byId, $keys);
+        $automatic = array_intersect_key($keyed, array_filter($keys, fn ($key) => in_array($key->answer['marking_method'] ?? null, ['exact_numeric', 'exact_symbolic'], true)));
+        // Prefer starters that support automatic marking, then verified practice from the same topics.
+        $selected = $this->selector->select($automatic, $grade, $subject, $topics);
+        $practiceItems = [];
+        if (!$selected['ready']) {
+            $practicePool = [];
+            foreach ($this->practice->officialItems($grade, $subject, $topics) as $group) {
+                foreach ($group['items'] as $id => $item) {
+                    if (isset($excluded[$id])) continue;
+                    $practiceItems[$id] = $item;
+                    $practicePool[] = ['id' => $id, 'grade_id' => $grade, 'subject_id' => $subject, 'status' => 'approved',
+                        'content' => $item['content'], 'origins' => [['topic' => $group['topic'], 'lesson_id' => $item['lesson']]], 'practice' => true];
+                }
+            }
+            if ($practicePool) $selected = $this->selector->select(array_merge($automatic, $practicePool), $grade, $subject, $topics);
+            // Preserve keyed tutor-reviewed papers when the automatically markable pool is insufficient.
+            if (!$selected['ready']) {
+                $selected = $this->selector->select($keyed, $grade, $subject, $topics);
+                if (!$selected['ready'] && $practicePool) $selected = $this->selector->select(array_merge($keyed, $practicePool), $grade, $subject, $topics);
+            }
+            // Retain the existing late-answer workflow where a fully keyed paper cannot yet be built.
+            if (!$selected['ready']) {
+                $selected = $this->selector->select($pool, $grade, $subject, $topics);
+                if (!$selected['ready'] && $practicePool) $selected = $this->selector->select(array_merge($pool, $practicePool), $grade, $subject, $topics);
+            }
+        }
+        $usedPractice = array_intersect_key($practiceItems, array_fill_keys(array_column($selected['questions'], 'id'), true));
+        $selected['practice_count'] = count($usedPractice);
+        if ($includePracticeSnapshots) $selected['practice_snapshots'] = $usedPractice;
+        return $selected
             + ['purpose' => 'approved_bank_preview', 'saved_attempt' => false, 'marking_ready' => false,
                 'excluded_previously_issued' => count($excluded),
                 'grade' => Grade::find($grade)?->name, 'subject' => Subject::find($subject)?->name];
@@ -100,6 +133,13 @@ class TestPaperReadinessService
                 if (trim((string) $topic) === '') continue;
                 $counts[$topic] = ($counts[$topic] ?? 0) + 1;
             }
+        }
+        $topics = Lesson::where('grade_id', $grade)->where('subject_id', $subject)->where('is_active', true)
+            ->whereNotNull('topic')->distinct()->pluck('topic')->filter(fn ($topic) => trim($topic) !== '' && ($counts[$topic] ?? 0) < 5)->values()->all();
+        $excluded = array_fill_keys($excludedIds, true);
+        foreach ($this->practice->officialItems($grade, $subject, $topics) as $group) {
+            $topic = $group['topic'];
+            $counts[$topic] = ($counts[$topic] ?? 0) + count(array_diff_key($group['items'], $excluded));
         }
         return $counts;
     }
