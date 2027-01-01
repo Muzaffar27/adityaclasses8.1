@@ -6,7 +6,7 @@
                 <img :src="logoUrl" alt="Aditya Classes">
                 <div>
                     <h1 class="login-title">Welcome Back</h1>
-                    <p class="auth-subtitle">Continue your learning journey</p>
+                    <p class="auth-subtitle">{{ checkout ? 'Sign in to confirm your course access request.' : 'Continue your learning journey' }}</p>
                 </div>
             </div>
 
@@ -50,7 +50,7 @@
 
             <p class="register-link">
                 No account yet?
-                <router-link to="/register">Register</router-link>
+                <router-link :to="{ name: 'register', query: checkout?.query }">{{ checkout ? 'Create a student account' : 'Register' }}</router-link>
             </p>
 
         </div>
@@ -58,12 +58,15 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, computed } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { storeReturn, completeStoreSignIn } from '@/utils/storeReturn'
 import { useAuthStore } from '@/stores/auth'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 
 const router = useRouter()
+const route = useRoute()
+const checkout = computed(() => storeReturn(route.query.selection))
 const auth = useAuthStore()
 const logoUrl = '/menu_logo.png';
 
@@ -91,7 +94,7 @@ async function submit() {
             password: form.password,
             remember: form.remember,
         })
-        router.replace({ name: 'home' })
+        router.replace(completeStoreSignIn(route.query.selection) || { name: 'home' })
     } catch (err) {
         if (err.response && err.response.data.errors) {
             Object.assign(errors, err.response.data.errors)

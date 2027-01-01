@@ -6,7 +6,7 @@
                 <img :src="logoUrl" alt="Aditya Classes">
                 <div>
                     <h1 class="login-title">Create Account</h1>
-                    <p class="auth-subtitle">Start learning with Aditya Classes</p>
+                    <p class="auth-subtitle">{{ storeReturn(route.query.selection) ? 'Create your student account to confirm your course access request.' : 'Start learning with Aditya Classes' }}</p>
                 </div>
             </div>
 
@@ -68,14 +68,14 @@
 
                 <button type="submit" class="login-btn" :disabled="loading || !passwordsMatch">
                     {{ loading ?
-                        'Registering...' : 'Register' }}
+                        'Registering...' : storeReturn(route.query.selection) ? 'Create account and confirm request' : 'Register' }}
                 </button>
 
             </form>
 
             <p class="register-link">
                 Already have an account?
-                <router-link to="/login">Login</router-link>
+                <router-link :to="{ name: 'login', query: storeReturn(route.query.selection)?.query }">Login</router-link>
             </p>
 
         </div>
@@ -85,11 +85,13 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import api from '../../api'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { storeReturn, completeStoreSignIn } from '@/utils/storeReturn'
 import { useAuthStore } from '@/stores/auth'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const logoUrl = '/menu_logo.png';
 const grades = ref([])
@@ -135,7 +137,7 @@ async function submit() {
             password: form.password,
             password_confirmation: form.passwordConfirmation,
         })
-        router.replace({ name: 'home' })
+        router.replace(completeStoreSignIn(route.query.selection) || { name: 'home' })
     } catch (err) {
         if (err.response?.data?.errors) {
             for (const [field, messages] of Object.entries(err.response.data.errors)) {

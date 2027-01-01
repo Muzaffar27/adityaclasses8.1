@@ -51,7 +51,9 @@ api.interceptors.response.use(
             // Confirm the current session independently before discarding a saved login.
             const auth = useAuthStore();
             auth.fetchUser().then(() => {
-                if (!auth.isLoggedIn && !localStorage.getItem("auth_token")) {
+                // The public Store keeps the selection and handles sign-in at checkout.
+                if (!auth.isLoggedIn && !localStorage.getItem("auth_token")
+                    && !["package", "login", "register"].includes(router.currentRoute.value.name)) {
                     return router.replace({ name: "login" });
                 }
             }).catch(() => {});

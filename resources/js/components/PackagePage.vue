@@ -132,7 +132,7 @@
                             <strong v-if="canRequest">{{ money(dynamicTotal) }}</strong>
                         </div>
                         <button class="button is-primary request-button" :disabled="buttonLoad || !canRequest" @click="submitRequest">
-                            {{ buttonLoad ? 'Sending request...' : 'Request access' }}
+                            {{ buttonLoad ? 'Sending request...' : auth.isLoggedIn ? 'Request access' : 'Register to confirm' }}
                         </button>
                         </div>
                         <p class="approval-note">Access starts after tutor approval.</p>
@@ -144,7 +144,9 @@
 </template>
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import { storeReturn, rememberStoreRequest, consumeStoreRequest } from '../utils/storeReturn'
 import { CheckIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 import Layout from './common/Layout.vue'
 import api from "../api"
@@ -179,6 +181,8 @@ const durationOptions = packageTerms
 
 // route
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
 const gradeId = computed(() => route.params.id)
 
 const bundles = computed(() => allPackagesForGrade.value
@@ -305,6 +309,43 @@ function getGradeName(id) {
     return grades.value.find(g => g.id === id)?.name || `Grade ${id}`;
 }
 
+function signIn(destination = 'register') {
+    const pkg = selectedPackage.value
+    const choices = pkg.whole_package
+        ? [`0-${packageDuration.value}`]
+        : selectedItems.value.map(item => `${item.id}-${durationForItem(item)}`)
+    const selection = [gradeId.value, pkg.id, ...choices].join('.')
+    rememberStoreRequest(selection, dynamicTotal.value)
+    return router.push({ name: destination, query: { selection } })
+}
+
+function restoreSelection() {
+    const selection = route.query.selection
+    if (storeReturn(selection)?.params.id !== gradeId.value) return
+    const [, packageId, ...choices] = selection.split('.')
+    const pkg = allPackagesForGrade.value.find(p => String(p.id) === packageId &&
+        (p.subject_id == null || availableSubjects.value.some(subject => subject.id === p.subject_id)))
+    const durations = Object.fromEntries(choices.map(choice => {
+        const [id, months] = choice.split('-')
+        return [id, Number(months)]
+    }))
+    const valid = pkg && Object.entries(durations).every(([id, months]) =>
+        durationOptions.some(term => term.months === months) &&
+        (pkg.whole_package ? id === '0' : pkg.items?.some(item => String(item.id) === id)))
+    if (!valid) {
+        showAlert({ title: 'Selection changed', message: 'Please select your subjects and duration again.' })
+        return
+    }
+    selectedSubjectId.value = pkg.subject_id ?? null
+    selectPackage(pkg)
+    if (pkg.whole_package) packageDuration.value = durations[0]
+    else {
+        itemDurations.value = durations
+        selectedItemIds.value = pkg.items.filter(item => durations[item.id]).map(item => item.id)
+    }
+    return true
+}
+
 let loadSequence = 0
 async function fetchAllPackagesForGrade() {
     if (!gradeId.value) return
@@ -322,6 +363,18 @@ async function fetchAllPackagesForGrade() {
         if (availableSubjects.value.length) selectSubject(availableSubjects.value[0].id)
         else if (bundles.value.length) selectBundle(bundles.value[0])
         else { selectedSubjectId.value = null; selectedPackage.value = null; selectedItemIds.value = [] }
+        const restored = restoreSelection()
+        if (auth.isLoggedIn) {
+            const pending = consumeStoreRequest(route.query.selection)
+            if (pending && restored && canRequest.value) {
+                if (pending.total === dynamicTotal.value) {
+                    loading.value = false
+                    await submitRequest()
+                } else {
+                    showAlert({ title: 'Price updated', message: 'Please review the updated total before confirming your request.' })
+                }
+            }
+        }
     } catch (err) {
         if (sequence !== loadSequence) return
         loadError.value = 'We could not load the packages. Please try again.'
@@ -333,7 +386,7 @@ async function fetchAllPackagesForGrade() {
 
 
 async function submitRequest() {
-    if (!selectedPackage.value) return
+    if (buttonLoad.value || !selectedPackage.value) return
     if (!canRequest.value) {
         await showAlert({
             title: "Select a Subject",
@@ -342,6 +395,7 @@ async function submitRequest() {
         return
     }
 
+    if (!auth.isLoggedIn) return signIn()
     const whole = selectedPackage.value.whole_package
     const payload = whole
         ? { package_id: selectedPackage.value.id, duration_months: packageDuration.value }
@@ -363,6 +417,13 @@ async function submitRequest() {
             })
         }
     } catch (err) {
+        if (err.response?.status === 401) {
+            // Join the interceptor's in-flight session check before prompting for login.
+            await auth.fetchUser().catch(() => {})
+            if (route.name !== 'package') return
+            if (!auth.isLoggedIn && !localStorage.getItem('auth_token')) return signIn('login')
+            return showAlert({ title: 'Please try again', message: 'We couldn’t verify your session. Your selection is still here.' })
+        }
         console.error(err)
         await showAlert({
             title: "Request Failed",
@@ -425,7 +486,8 @@ watch(gradeId, fetchAllPackagesForGrade)
 .original-price { position: relative; display: inline-block; color: #fca5a5; text-decoration: none; font-size: .65rem; line-height: 1.4; }
 .original-price::after { content: ''; position: absolute; left: -2px; right: -2px; top: 50%; border-top: 1.5px solid #f87171; transform: rotate(-12deg); pointer-events: none; }
 .item-term-options strong.discounted-price, .summary-items strong.discounted-price { color: #4ade80; }
-.checkout-actions { display: flex; align-items: center; gap: 20px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.1); }
+.checkout-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.1); }
+.request-button { white-space: normal; height: auto; min-height: 44px; max-width: 100%; }
 .summary-total { display: flex; flex: 1; align-items: center; gap: 14px; font-size: .78rem; }
 .summary-total > span, .summary-total strong { color: #4f46e5; font-size: 1.5rem; font-weight: 700; }
 @media (max-width: 600px) {
