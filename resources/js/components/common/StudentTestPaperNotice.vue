@@ -2,11 +2,11 @@
     <aside v-if="visible" class="paper-notice card-click-surface" role="status" aria-label="Test paper reminder">
         <span class="notice-icon"><ClipboardDocumentCheckIcon aria-hidden="true" /></span>
         <div class="notice-copy">
-            <strong>{{ attention.next.status === 'started' ? 'Finish your test paper' : 'Your test paper is ready' }}</strong>
-            <p>{{ attention.next.subject }} · Your oldest unfinished paper</p>
+            <strong>{{ attention.next.status === 'started' ? 'Resume your test' : 'Test paper ready' }}</strong>
+            <p>{{ attention.next.subject }}<template v-if="attention.total > 1"> · {{ attention.total }} to do</template></p>
         </div>
-        <router-link class="card-primary-action" :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
-            {{ attention.next.status === 'started' ? 'Resume test paper' : 'Open test paper' }}<ArrowUpRightIcon aria-hidden="true" />
+        <router-link class="card-primary-action" :aria-label="`${attention.next.status === 'started' ? 'Resume' : 'Open'} ${attention.next.subject} test paper`" :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
+            {{ attention.next.status === 'started' ? 'Resume' : 'Open' }}<ArrowUpRightIcon aria-hidden="true" />
         </router-link>
     </aside>
 </template>
@@ -22,7 +22,7 @@ const auth = useAuthStore();
 const route = useRoute();
 const attention = useTestPaperAttentionStore();
 const visible = computed(() => auth.isLoggedIn && attention.next
-    && !['dashboard', 'testPaper', 'testPaperDemo', 'topicPractice'].includes(route.name));
+    && !['dashboard', 'testPapers', 'testPaper', 'testPaperDemo', 'topicPractice'].includes(route.name));
 let interval;
 function refresh() {
     if (auth.isLoggedIn && !document.hidden && navigator.onLine) attention.refresh();
@@ -46,15 +46,15 @@ onUnmounted(() => {
 <style scoped>
 .paper-notice {
     display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) auto;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     box-sizing: border-box;
     width: 100%;
-    margin: 0 auto 22px;
-    padding: 12px 14px;
+    margin: 0 auto 10px;
+    padding: 5px 10px;
     border: 1px solid #f472b64d;
-    border-radius: 14px;
+    border-radius: 10px;
     background: linear-gradient(110deg, #3b192d, #25131f);
     color: #fce7f3;
 }
@@ -66,16 +66,16 @@ onUnmounted(() => {
 }
 .notice-icon svg { width: 21px; height: 21px; }
 .notice-copy { min-width: 0; overflow-wrap: anywhere; }
-.notice-copy strong { display: block; color: #f9a8d4; font-size: 14px; font-weight: 650; line-height: 1.4; }
-.notice-copy p { margin: 3px 0 0; color: #d7b6c8; font-size: 12px; line-height: 1.5; }
+.notice-copy strong { display: block; color: #f9a8d4; font-size: .82rem; font-weight: 700; line-height: 1.3; }
+.notice-copy p { margin: 1px 0 0; color: #d7b6c8; font-size: .72rem; line-height: 1.35; }
 .paper-notice a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 5px;
     box-sizing: border-box;
     min-height: 44px;
-    padding: 10px 13px;
+    padding: 5px 10px;
     border: 1px solid #f472b64d;
     border-radius: 10px;
     background: #ec48991f;
@@ -91,8 +91,8 @@ onUnmounted(() => {
 .paper-notice a:hover { background: #ec489938; }
 .paper-notice a:focus-visible { outline: 3px solid #f9a8d4; outline-offset: 4px; }
 @media (max-width: 600px) {
-    .paper-notice { grid-template-columns: 22px minmax(0, 1fr); row-gap: 10px; }
-    .notice-icon { align-self: start; margin-top: 2px; }
-    .paper-notice a { grid-column: 2; justify-self: start; }
+    .paper-notice { gap: 6px; padding: 4px 7px; }
+    .notice-icon svg { width: 18px; height: 18px; }
+    .paper-notice a { padding-inline: 8px; }
 }
 </style>

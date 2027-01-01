@@ -329,6 +329,19 @@ class SavedTestPaperTest extends TestCase
         $this->getJson('/api/test-papers?per_page=1&page=2')->assertOk()->assertJsonPath('data.0.id', $first)->assertJsonPath('data.0.status', 'awaiting_review');
         $this->getJson('/api/test-papers?pending_only=1&per_page=1')->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $second)->assertJsonPath('last_page', 1);
+        $this->getJson('/api/test-papers?view=all&per_page=1')->assertOk()->assertJsonPath('summary.all', 2)
+            ->assertJsonPath('summary.current', 1)->assertJsonPath('summary.past', 1)
+            ->assertJsonPath('subjects.0', 'Mathematics')->assertJsonPath('last_page', 2);
+        $this->getJson('/api/test-papers?view=current&per_page=1')->assertOk()->assertJsonPath('data.0.id', $second)
+            ->assertJsonPath('total', 1)->assertJsonPath('last_page', 1);
+        $this->getJson('/api/test-papers?view=past&per_page=1&subject=Mathematics')->assertOk()
+            ->assertJsonPath('data.0.id', $first)->assertJsonPath('data.0.status', 'awaiting_review')
+            ->assertJsonPath('total', 1)->assertJsonPath('last_page', 1);
+        $this->getJson('/api/test-papers?view=past&subject=Physics')->assertOk()->assertJsonCount(0, 'data')
+            ->assertJsonPath('summary.all', 0)->assertJsonPath('subjects.0', 'Mathematics');
+        Sanctum::actingAs($this->other);
+        $this->getJson('/api/test-papers?view=all&student_id='.$this->student->id)->assertOk()
+            ->assertJsonCount(0, 'data')->assertJsonPath('summary.all', 0)->assertJsonCount(0, 'subjects');
         $this->assertNotSame($first, $second);
     }
 
@@ -573,6 +586,15 @@ class SavedTestPaperTest extends TestCase
         $this->assertSame(10, TestPaperAttempt::sole()->duration_seconds);
         $this->assertSame(5, DB::table('test_paper_events')->count());
         $this->getJson('/api/student/dashboard')->assertOk()->assertJsonPath('stats.tests_attempted', 1)->assertJsonPath('stats.average_score', null);
+        $this->getJson('/api/test-papers?view=current')->assertOk()->assertJsonCount(0, 'data')
+            ->assertJsonPath('summary.submitted', 1)->assertJsonPath('summary.average_score', null)
+            ->assertJsonPath('summary.average_seconds', 10)->assertJsonPath('summary.timed', 1);
+        $this->getJson('/api/test-papers?view=all&subject=Physics')->assertOk()
+            ->assertJsonPath('summary.submitted', 0)->assertJsonPath('summary.average_seconds', null);
+        Sanctum::actingAs($this->other);
+        $this->getJson('/api/test-papers?view=all&student_id='.$this->student->id)->assertOk()
+            ->assertJsonPath('summary.submitted', 0)->assertJsonPath('summary.average_seconds', null);
+        Sanctum::actingAs($this->student);
         $this->getJson('/api/admin/test-papers/timing')->assertForbidden();
         Sanctum::actingAs($this->tutor);
         $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('responses.answers.0.answer', '5/4');
@@ -623,6 +645,9 @@ class SavedTestPaperTest extends TestCase
             ->assertJsonPath('errors.answers.0', 'Final answers missing for questions 3, 8, 12.');
         $this->getJson("/api/test-papers/$id")->assertOk()->assertJsonPath('status', 'started')->assertJsonPath('responses.revision', 1);
         $this->assertNull(TestPaperAttempt::sole()->submitted_at);
+        $this->postJson("/api/test-papers/$id/submit", ['revision' => 1, 'confirm_incomplete' => true])
+            ->assertOk()->assertJsonPath('status', 'awaiting_review');
+        $this->assertNotNull(TestPaperAttempt::sole()->submitted_at);
     }
 
     public function test_handwriting_is_preserved_but_submission_requires_final_answers(): void

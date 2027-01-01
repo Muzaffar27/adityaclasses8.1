@@ -26,6 +26,24 @@
     --app-scroll-active: var(--app-accent);
 }
 
+[data-practice-state="start"] {
+    --practice-outline: #af8db8;
+    --practice-surface: linear-gradient(135deg, #b48dab49, #876e9c24);
+    --practice-ink: #ebcbe7;
+}
+
+[data-practice-state="resume"] {
+    --practice-outline: #c5a36f;
+    --practice-surface: linear-gradient(135deg, #c5a36f49, #a9834824);
+    --practice-ink: #f3d6a5;
+}
+
+[data-practice-state="again"] {
+    --practice-outline: #77b4a5;
+    --practice-surface: linear-gradient(135deg, #77b4a549, #478c7b24);
+    --practice-ink: #bce8d9;
+}
+
 html,
 * {
     scrollbar-color: var(--app-scroll-thumb) var(--app-scroll-track);

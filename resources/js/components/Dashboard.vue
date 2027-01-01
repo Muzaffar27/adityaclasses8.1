@@ -65,31 +65,7 @@
                 <div class="dashboard-workspace" :class="{ 'without-activity': !dashboard.recent_activity.length }">
                     <DashboardPerformance :courses="dashboard.topic_performance">
                         <template #empty>
-                            <div class="results-message card-click-surface">
-                                <span class="action-icon"><ClipboardDocumentCheckIcon aria-hidden="true" /></span>
-                                <div>
-                                    <template v-if="dashboard.submittedTests">
-                                        <strong>No grades to show yet</strong>
-                                        <p>Your subject results will appear here when marked grades are available.</p>
-                                    </template>
-                                    <template v-else-if="attention.next">
-                                        <strong>{{ attention.next.status === 'started' ? 'Finish your first test paper' : 'Take your first test paper' }}</strong>
-                                        <p>Once your paper is marked, you’ll see your subject grade and topic results here.</p>
-                                    </template>
-                                    <template v-else-if="attention.loading || attention.error">
-                                        <strong>Subject grades start with a marked paper</strong>
-                                        <p>Check Test papers to see what’s available.</p>
-                                    </template>
-                                    <template v-else>
-                                        <strong>Waiting for your first test paper</strong>
-                                        <p>Keep working through your lessons. When a test paper is available, you’ll find it under Test papers.</p>
-                                    </template>
-                                </div>
-                                <router-link v-if="attention.next && !dashboard.submittedTests" class="result-action card-primary-action" :to="{ name: 'testPaper', params: { paper: attention.next.id } }">
-                                    {{ attention.next.status === 'started' ? 'Resume paper' : 'Start paper' }} <ArrowRightIcon aria-hidden="true" />
-                                </router-link>
-                                <router-link v-else class="result-action card-primary-action" :to="{ name: 'testPapers' }">View papers <ArrowRightIcon aria-hidden="true" /></router-link>
-                            </div>
+                            <p class="results-message">{{ dashboard.submittedTests ? 'Your results will appear here once marked.' : 'Your subject grades will appear after your first marked test.' }}</p>
                         </template>
                     </DashboardPerformance>
                     <section v-if="dashboard.recent_activity.length" class="activity-panel" aria-labelledby="recent-activity-heading">
@@ -114,16 +90,14 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRightIcon, BookOpenIcon, ClipboardDocumentCheckIcon, DocumentTextIcon, ExclamationTriangleIcon, PlayIcon, UserIcon } from '@heroicons/vue/24/outline'
+import { BookOpenIcon, DocumentTextIcon, ExclamationTriangleIcon, PlayIcon, UserIcon } from '@heroicons/vue/24/outline'
 import api from '../api'
 import AnnouncementBanner from './common/AnnouncementBanner.vue'
 import Layout from './common/Layout.vue'
-import { useTestPaperAttentionStore } from '../stores/testPaperAttention'
 import DashboardTestPapers from './DashboardTestPapers.vue'
 import DashboardPerformance from './DashboardPerformance.vue'
 
 const router = useRouter()
-const attention = useTestPaperAttentionStore()
 const loading = ref(true)
 const error = ref('')
 const dashboard = reactive({
@@ -263,8 +237,6 @@ onMounted(fetchDashboard)
 .quick-card-summary { align-self: center; }
 .lesson-copy strong { display: block; font-size: .85rem; font-weight: 650; }
 .lesson-copy small, .quick-card-summary { display: block; color: var(--app-muted); font-size: .8rem; margin: .25rem 0; }
-.action-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #818cf829; color: var(--app-accent); }
-.action-icon svg { width: 19px; height: 19px; }
 
 .course-library {
     --quick-accent: #c7d2fe;
@@ -306,29 +278,12 @@ onMounted(fetchDashboard)
     48% { box-shadow: 0 0 0 7px #818cf800; }
 }
 
-.result-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .4rem;
-    min-height: 44px;
-    padding: .35rem .7rem;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    font-size: .78rem;
-    font-weight: 750;
-    cursor: pointer;
-}
 .progress-track { height: 3px; margin-top: .3rem; border-radius: 4px; background: var(--app-glass-hover); overflow: hidden; }
 .progress-track span { display: block; height: 100%; border-radius: inherit; background: #fb923c; }
 
 .dashboard-workspace { display: grid; align-items: start; gap: .9rem; min-width: 0; }
 
-.results-message { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .65rem; margin-top: .75rem; padding: .8rem; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-inset); }
-.results-message strong { color: var(--app-text); font-size: .9rem; }
-.results-message p { margin: .2rem 0 0; color: var(--app-muted); font-size: .82rem; }
-.results-message .result-action { grid-column: 2; justify-self: start; background: #818cf829; border-color: #a5b4fc55; color: #e0e7ff; }
-.result-action svg { width: 15px; height: 15px; }
+.results-message { margin: .5rem 0 0; color: var(--app-muted); font-size: .82rem; line-height: 1.45; }
 .activity-panel { min-width: 0; padding: .65rem 0; }
 .activity-panel h2 { margin: 0 0 .5rem; font-size: 1rem; font-weight: 750; }
 .activity-list { position: relative; }
@@ -346,7 +301,7 @@ onMounted(fetchDashboard)
 .dashboard-alert div { flex: 1; }
 .dashboard-alert p { margin: 0; font-size: .8rem; }
 .dashboard-alert button { min-height: 44px; padding: .4rem .65rem; border: 0; border-radius: 8px; background: #be123c; color: white; cursor: pointer; }
-.profile-link:hover, .activity-row:hover, .result-action:hover { background: var(--app-glass-hover); }
+.profile-link:hover, .activity-row:hover { background: var(--app-glass-hover); }
 .dashboard-surface a:focus-visible, .dashboard-surface button:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
 
 @media (min-width: 700px) {
@@ -354,6 +309,12 @@ onMounted(fetchDashboard)
     .quick-grid.without-lesson { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .quick-card, .quick-papers { min-height: 118px; }
     .quick-grid:has(.paper-disclosure[aria-expanded='true']) > .quick-card { align-self: start; }
+}
+@media (max-width: 699px) {
+    .quick-grid:not(:has(.paper-disclosure[aria-expanded='true'])) { grid-auto-rows: auto; }
+    .quick-grid { gap: .5rem; }
+    .quick-card, .quick-papers { min-height: 76px; padding: .4rem .65rem; }
+    .quick-grid :deep(.quick-card-heading) { min-height: 30px; }
 }
 
 @media (min-width: 960px) {

@@ -198,6 +198,89 @@ class QuestionAnswerKeyTest extends TestCase
         $this->assertSame('draft', QuestionAnswerKey::findOrFail($incorrect['id'])->status);
     }
 
+    public function test_verified_numeric_upgrade_preserves_reviewed_history_and_requires_agreement(): void
+    {
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $question = &$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions'] = 'Convert each of the following';
+        $question['text'] = '7.5 m to cm';
+        $disk->put('structured/bank.json', json_encode($bank));
+        $answer = array_replace($this->answer(), ['final_answer' => '750 cm', 'accepted_answers' => [], 'working' => ['7.5 times 100 = 750 cm.'],
+            'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review', 'marks' => '1.00',
+            'rubric' => [['description' => 'Correct conversion.', 'marks' => '1.00']]]);
+        $original = $this->draft($answer);
+        $this->approve($original);
+        $service = app(QuestionAnswerKeyService::class);
+        $content = $service->currentQuestion($this->question)['content'];
+        $this->assertNull($service->verifiedAutomaticUpgrade($content, array_replace($answer, ['final_answer' => '500 cm'])));
+        $this->assertNull($service->verifiedAutomaticUpgrade($content, array_replace($answer, ['accepted_answers' => ['500 cm']])));
+        $this->artisan('assessments:upgrade-verified-automatic-keys')->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 1);
+        $this->artisan('assessments:upgrade-verified-automatic-keys', ['--apply' => true, '--reviewer' => $this->tutor->id])->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 2);
+        $latest = $service->approvedFor([$this->question => ['content' => $content]])[$this->question];
+        $this->assertSame('exact_numeric', $latest->answer['marking_method']);
+        $this->assertSame('750', $latest->answer['final_answer']);
+        $this->assertTrue($latest->answer['unit_optional']);
+        $this->assertSame('tutor_review', QuestionAnswerKey::findOrFail($original['id'])->answer['marking_method']);
+        $this->assertNull($service->upgradeApprovedAutomatic($this->tutor, $this->question, $original['question_content_hash'], $original['id']));
+        $this->artisan('assessments:upgrade-verified-automatic-keys', ['--apply' => true, '--reviewer' => $this->tutor->id])->assertSuccessful();
+        $this->assertDatabaseCount('question_answer_keys', 2);
+    }
+
+    public function test_verified_symbolic_upgrade_is_source_bound_and_automatically_markable(): void
+    {
+        $disk = Storage::disk('local');
+        $bank = json_decode($disk->get('structured/bank.json'), true);
+        $question = &$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions'] = 'Solve the simultaneous equations:';
+        $question['text'] = "3x-4y=5\n2x+5y=11";
+        $disk->put('structured/bank.json', json_encode($bank));
+        $answer = array_replace($this->answer(), ['final_answer' => 'x=3, y=1', 'accepted_answers' => ['y=1,x=3'],
+            'working' => ['Eliminate y and substitute back.'], 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review',
+            'marks' => '1.00', 'rubric' => [['description' => 'Correct values.', 'marks' => '1.00']]]);
+        $old = $this->draft($answer);
+        $this->approve($old);
+        $service = app(QuestionAnswerKeyService::class);
+        $content = $service->currentQuestion($this->question)['content'];
+        $this->assertNull($service->verifiedAutomaticUpgrade($content, array_replace($answer, ['final_answer'=>'x=1,y=3'])));
+        $new = $service->upgradeApprovedAutomatic($this->tutor, $this->question, $old['question_content_hash'], $old['id']);
+        $this->assertSame('exact_symbolic', $new->answer['marking_method']);
+        $this->assertSame('variable_values', $new->answer['answer_form']);
+        $this->assertTrue(app(ExactMathAnswerService::class)->compareFinalAnswer('y=1,x=3', $new->answer));
+        $this->assertSame('tutor_review', QuestionAnswerKey::findOrFail($old['id'])->answer['marking_method']);
+        $this->assertSame($new->id, $service->approvedFor([$this->question=>['content'=>$content]])[$this->question]->id);
+    }
+
+    public function test_graph_upgrade_preserves_tutor_reference_and_exposes_only_blank_plot(): void
+    {
+        $disk=Storage::disk('local');
+        $bank=json_decode($disk->get('structured/bank.json'),true);
+        $question=&$bank['questions'][$this->question];
+        unset($question['math']);
+        $question['instructions']='';
+        $question['text']='Draw the graph of y = 2(x + 1)² − 2 showing intersections with the axes.';
+        $disk->put('structured/bank.json',json_encode($bank));
+        $service=app(QuestionAnswerKeyService::class);
+        $content=$service->currentQuestion($this->question)['content'];
+        $reference=app(ExactMathAnswerService::class)->suggest($content)['answer']['final_answer'];
+        $answer=array_replace($this->answer(),['final_answer'=>$reference,'accepted_answers'=>[], 'working'=>['Sketch the parabola through the verified points.'], 'marking_method'=>'tutor_review','answer_form'=>'tutor_review','marks'=>'1.00','rubric'=>[['description'=>'Correct curve and intersections.','marks'=>'1.00']]]);
+        $old=$this->draft($answer);$this->approve($old);
+        $new=$service->upgradeApprovedAutomatic($this->tutor,$this->question,$old['question_content_hash'],$old['id']);
+        $this->assertSame('graph_sketch',$new->answer['answer_form']);
+        $this->assertSame('tutor_review',QuestionAnswerKey::findOrFail($old['id'])->answer['marking_method']);
+        $this->assertNull(app(ExactMathAnswerService::class)->compareFinalAnswer($reference,$new->answer));
+        $paper=$this->postJson('/api/admin/test-papers',$this->input)->assertOk()->json();
+        $graph=collect($paper['questions'])->firstWhere('source_question_id',$this->question);
+        $this->assertNotNull($graph['graph_input']??null);
+        $this->assertArrayNotHasKey('reference',$graph['graph_input']);
+        $this->assertArrayNotHasKey('vertex',$graph['graph_input']);
+        $this->assertArrayNotHasKey('marking_snapshot',$graph);
+    }
+
     public function test_answer_approval_publishes_verified_practice_once(): void
     {
         (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
@@ -282,6 +365,95 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson($url.'/'.$pool.'/start')->assertForbidden();
     }
 
+    public function test_official_paper_uses_verified_practice_to_fill_starter_shortages_and_marks_from_saved_keys(): void
+    {
+        foreach (['2026_12_16_000001_create_topic_practice.php', '2026_11_12_000004_create_test_paper_responses.php',
+            '2026_12_12_000001_add_marking_results_to_test_paper_attempts.php'] as $file) (require database_path('migrations/'.$file))->up();
+        $topics = ['18. Coordinates Geometry', 'Percentage', 'Rates'];
+        foreach ($topics as $topic) {
+            Lesson::create(['grade_id' => $this->input['grade_id'], 'subject_id' => $this->input['subject_id'],
+                'topic' => $topic, 'title' => $topic, 'is_active' => true]);
+        }
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $readiness = app(TestPaperReadinessService::class);
+        $counts = $readiness->approvedCountsByTopic($this->input['grade_id'], $this->input['subject_id'], []);
+        foreach ($topics as $topic) $this->assertSame(30, $counts[$topic]);
+        $preview = $readiness->preview($this->input['grade_id'], $this->input['subject_id'], ['A', $topics[0], $topics[1]]);
+        $this->assertTrue($preview['ready']);
+        $this->assertSame(10, $preview['practice_count']);
+        $this->assertArrayNotHasKey('practice_snapshots', $preview);
+        $lesson = Lesson::where('topic', $topics[2])->sole();
+        $path = 'lesson-pdfs/unanswered-rates.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.4 unanswered rates');
+        $lesson->update(['question_pdf_path' => $path]);
+        $source = LessonQuestionSource::where('lesson_id', $lesson->id)->sole();
+        $sourceId = hash('sha256', 'unanswered-rates');
+        $content = ['text' => 'An approved question awaiting its answer key.'];
+        $bank = json_decode(Storage::disk('local')->get('structured/bank.json'), true);
+        $sha = hash('sha256', '%PDF-1.4 unanswered rates');
+        $bank['questions'][$sourceId] = $content + ['id' => $sourceId, 'active' => true, 'grade_id' => $lesson->grade_id,
+            'subject_id' => $lesson->subject_id, 'origins' => [['source_key' => $lesson->grade_id.':'.$lesson->subject_id.':'.$lesson->id.':question',
+                'source_sha256' => $sha, 'page' => 1, 'label' => '1']]];
+        Storage::disk('local')->put('structured/bank.json', json_encode($bank));
+        $source->update(['status' => 'processed', 'source_sha256' => $sha, 'question_ids' => [$sourceId]]);
+        QuestionReview::create(['id' => $sourceId, 'grade_id' => $lesson->grade_id, 'subject_id' => $lesson->subject_id,
+            'status' => 'approved', 'content' => $content, 'origins' => []]);
+        $keys = app(QuestionAnswerKeyService::class);
+        $hash = $keys->contentHash($content);
+        $reviewed = $keys->draft($this->tutor, $sourceId, (string) Str::uuid(), $hash, [
+            'final_answer' => 'A written explanation', 'accepted_answers' => [], 'working' => ['Explain the result.'],
+            'marks' => '1.00', 'marking_method' => 'tutor_review', 'answer_form' => 'tutor_review',
+            'unit' => null, 'rubric' => [['description' => 'Correct explanation.', 'marks' => '1.00']],
+        ]);
+        $keys->approve($this->tutor, $reviewed->id, $hash);
+        $id = $this->postJson('/api/admin/test-papers', array_replace($this->input, ['topics' => $topics]))
+            ->assertOk()->assertJsonPath('marking_ready', true)->json('id');
+        $paper = TestPaper::findOrFail($id);
+        $this->assertCount(15, $paper->questions);
+        $this->assertSame(15, $paper->questions->pluck('source_question_id')->unique()->count());
+        $this->assertTrue($paper->questions->every(fn ($q) => $q->provenance['kind'] === 'published_practice'));
+        $this->assertSame('15.00', $paper->attempt->total_marks);
+        $next = $readiness->preview($this->input['grade_id'], $this->input['subject_id'], $topics, $paper->questions->pluck('source_question_id')->all());
+        $this->assertTrue($next['ready']);
+        $this->assertEmpty(array_intersect(array_column($next['questions'], 'id'), $paper->questions->pluck('source_question_id')->all()));
+        Sanctum::actingAs($this->student);
+        $url = '/api/test-papers/'.$id;
+        $this->postJson($url.'/start')->assertOk()->assertJsonCount(15, 'questions')->assertJsonMissingPath('questions.0.marking_snapshot');
+        $answers = $paper->questions->map(fn ($q) => ['number' => $q->position, 'answer' => $q->marking_snapshot['answer']['final_answer'], 'working' => ''])->all();
+        $this->putJson($url.'/answers', ['revision' => 0, 'answers' => $answers])->assertOk();
+        $this->postJson($url.'/submit', ['revision' => 1])->assertOk()->assertJsonPath('status', 'marked');
+        $this->assertSame('15.00', $paper->fresh()->attempt->score);
+    }
+
+    public function test_completed_topics_trigger_one_automatic_paper_using_published_practice(): void
+    {
+        foreach (['2026_12_16_000001_create_topic_practice.php', '2026_11_12_000003_create_automatic_assessment_tracking.php',
+            '2026_10_02_000001_add_student_learning_days.php'] as $file) (require database_path('migrations/'.$file))->up();
+        $topics = ['18. Coordinates Geometry', 'Percentage', 'Rates'];
+        $lessons = [];
+        foreach ($topics as $topic) {
+            $lessons[] = Lesson::create(['grade_id' => $this->input['grade_id'], 'subject_id' => $this->input['subject_id'],
+                'topic' => $topic, 'title' => $topic, 'vimeo_url' => 'https://player.vimeo.com/video/123', 'is_active' => true]);
+        }
+        $this->artisan('assessments:publish-practice --apply')->assertSuccessful();
+        $service = app(\App\Services\AutomaticAssessmentService::class);
+        $enrolment = $service->enrol($this->tutor, $this->student, $this->input['grade_id'], $this->input['subject_id']);
+        Sanctum::actingAs($this->student);
+        foreach ($lessons as $index => $lesson) {
+            $this->travel(2)->seconds();
+            $this->putJson('/api/lesson-progress/'.$lesson->id.'/completion', ['video_url' => $lesson->vimeo_url])->assertOk();
+            $result = $service->reconcile($enrolment->id);
+            $this->assertSame($index === 2 ? 'issued' : 'waiting_topics', $result['status']);
+        }
+        $paper = TestPaper::sole();
+        $this->assertSame($topics, $paper->batch->topics);
+        $this->assertCount(15, $paper->questions);
+        $this->assertTrue($paper->marking_ready);
+        $this->assertTrue($paper->questions->every(fn ($q) => $q->provenance['kind'] === 'published_practice'));
+        $service->reconcile($enrolment->id);
+        $this->assertDatabaseCount('test_papers', 1);
+    }
+
     public function test_topic_one_publication_and_student_biology_practice(): void
     {
         (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
@@ -356,9 +528,15 @@ class QuestionAnswerKeyTest extends TestCase
             ->assertJsonPath('topics.0.size', 5)->assertJsonPath('topics.0.resume', false)
             ->assertJsonMissingPath('topics.0.items');
         $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.id', $pool)
-            ->assertJsonPath('practice_links.0.resume', false)->assertJsonMissingPath('practice_links.0.items');
+            ->assertJsonPath('practice_links.0.resume', false)->assertJsonPath('practice_links.0.completed', false)
+            ->assertJsonMissingPath('practice_links.0.items');
         $this->getJson("$practice/topics?$courseQuery")->assertOk()->assertJsonPath('topics.0.id', $pool);
+        $this->getJson("$practice/topics?pool=$pool")->assertOk()->assertJsonCount(1, 'topics')
+            ->assertJsonPath('topics.0.id', $pool)->assertJsonMissingPath('topics.0.items');
+        $this->getJson("$practice/topics?pool=".str_repeat('0', 64))->assertOk()->assertJsonCount(0, 'topics');
         $test = $this->postJson($start)->assertOk()->assertJsonCount(5, 'questions')->assertJsonMissingPath('questions.0.answer')->json();
+        $this->assertSame($this->input['grade_id'], $test['grade_id']);
+        $this->assertSame($this->input['subject_id'], $test['subject_id']);
         $url = "$practice/".$test['id'];
         Sanctum::actingAs($this->tutor);
         $this->postJson($review, ['ids'=>array_slice($ids, 5), 'decision'=>'approved'])->assertOk();
@@ -380,6 +558,8 @@ class QuestionAnswerKeyTest extends TestCase
         $this->postJson($start)->assertJsonPath('answers.0.answer','0')->assertJsonPath('answers.0.working_ink', $ink);
         Sanctum::actingAs(User::factory()->create(['role'=>'student']));
         $this->putJson($url,$body)->assertNotFound();
+        $this->getJson("$practice/topics?pool=$pool")->assertOk()->assertJsonCount(0, 'topics');
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links', []);
         $this->postJson($start)->assertForbidden();
         Sanctum::actingAs($this->student);
         $body['revision'] = 1;
@@ -391,10 +571,32 @@ class QuestionAnswerKeyTest extends TestCase
         $this->putJson($url,$body)->assertOk()->assertJsonPath('results.0.correct',false)
             ->assertJsonPath('results.1.correct',true)->assertJsonMissingPath('results.1.working')
             ->assertJsonPath('answers.0.working_ink', $ink);
+        $this->getJson('/api/test-papers?include_practice=1&view=all')->assertOk()
+            ->assertJsonPath('summary.submitted',1)->assertJsonPath('summary.practice_submitted',1)
+            ->assertJsonPath('summary.current',0)->assertJsonPath('summary.past',1)
+            ->assertJsonPath('data.0.id',$test['id'])->assertJsonPath('data.0.kind','practice')
+            ->assertJsonPath('data.0.purpose','topic_practice')->assertJsonPath('data.0.attempt.score',4)
+            ->assertJsonPath('data.0.attempt.total_marks',5)->assertJsonPath('data.0.subject','Mathematics');
+        $this->getJson('/api/test-papers?include_practice=1&view=current')->assertOk()->assertJsonCount(0,'data')->assertJsonPath('summary.past',1);
+        $this->getJson('/api/test-papers?include_practice=1&view=past&subject=Physics')->assertOk()->assertJsonCount(0,'data');
+        $this->getJson('/api/test-papers')->assertOk()->assertJsonCount(0,'data');
+        $this->getJson($url)->assertOk()->assertJsonPath('id',$test['id'])->assertJsonPath('results.0.correct',false)
+            ->assertJsonPath('answers.0.working_ink',$ink)->assertJsonPath('pool',$pool)->assertJsonMissingPath('questions.0.answer');
+        Sanctum::actingAs(User::factory()->create(['role'=>'student']));
+        $this->getJson($url)->assertNotFound();
+        $this->getJson('/api/test-papers?include_practice=1&view=all')->assertOk()->assertJsonCount(0,'data');
+        Sanctum::actingAs($this->student);
         $seen = $test['questions'];
-        $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 10)->assertJsonPath('topics.0.resume', false);
+        $this->getJson("$practice/topics")->assertJsonPath('topics.0.size', 10)->assertJsonPath('topics.0.resume', false)
+            ->assertJsonPath('topics.0.completed', true);
+        $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.resume', false)
+            ->assertJsonPath('practice_links.0.completed', true);
         foreach ([10, 10, 5] as $unseen) {
             $next = $this->postJson($start)->assertOk()->assertJsonCount(10, 'questions')->assertJsonCount(10, 'answers')->json();
+            $this->assertNotSame($test['id'], $next['id']);
+            $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links.0.resume', true)
+                ->assertJsonPath('practice_links.0.completed', true);
+            $this->postJson($start)->assertJsonPath('id', $next['id']);
             foreach (array_slice($next['questions'], 0, $unseen) as $question) {
                 $this->assertNotContains($question, $seen);
                 $seen[] = $question;
@@ -404,6 +606,26 @@ class QuestionAnswerKeyTest extends TestCase
             $this->putJson("$practice/".$next['id'], ['revision'=>0, 'submit'=>true,
                 'answers'=>array_fill(0, 10, ['answer'=>'0','working'=>''])])->assertOk()->assertJsonCount(10, 'results');
         }
+        $secondRound = array_slice($next['questions'], 5);
+        foreach ([10, 10, 5] as $unseen) {
+            $next = $this->postJson($start)->assertOk()->assertJsonCount(10, 'questions')->assertJsonPath('results', null)->json();
+            foreach (array_slice($next['questions'], 0, $unseen) as $question) {
+                $this->assertNotContains($question, $secondRound);
+                $secondRound[] = $question;
+            }
+            $this->putJson("$practice/".$next['id'], ['revision'=>0, 'submit'=>true,
+                'answers'=>array_fill(0, 10, ['answer'=>'0','working'=>''])])->assertOk();
+        }
+        $this->assertCount(30, $secondRound);
+        $this->getJson($url)->assertOk()->assertJsonPath('results.0.correct', false);
+        $partial = $this->postJson($start)->assertOk()->json();
+        $partialAnswers = $partial['answers'];
+        $partialAnswers[0]['answer'] = app(ExactMathAnswerService::class)->suggest($partial['questions'][0])['answer']['final_answer'];
+        $submission = ['revision'=>0, 'submit'=>true, 'answers'=>$partialAnswers];
+        $this->putJson("$practice/".$partial['id'], $submission)->assertUnprocessable();
+        $this->putJson("$practice/".$partial['id'], $submission + ['confirm_incomplete'=>true])
+            ->assertOk()->assertJsonPath('results.0.correct', true)->assertJsonPath('results.1.correct', false)
+            ->assertJsonPath('results.9.correct', false)->assertJsonCount(10, 'results');
         $this->assertSame(15, QuestionReview::count());
         $this->assertSame(0, TestPaper::count());
         Sanctum::actingAs($this->tutor);
@@ -421,6 +643,28 @@ class QuestionAnswerKeyTest extends TestCase
         QuestionAnswerKey::query()->update(['status'=>'revoked']);
         $this->getJson("$practice/topics")->assertJsonCount(0,'topics');
         $this->getJson($lessonUrl)->assertOk()->assertJsonPath('practice_links', []);
+    }
+
+    public function test_completed_topic_tests_share_student_history_pagination_without_creating_issued_papers(): void
+    {
+        (require database_path('migrations/2026_12_16_000001_create_topic_practice.php'))->up();
+        $lesson=Lesson::where('topic','A')->sole();
+        $pool=\App\Services\TopicPractice::pool($lesson->grade_id,$lesson->subject_id,$lesson->topic);
+        $questions=[hash('sha256','practice-question')=>['content'=>['text'=>'Calculate 1 + 1.'],'answer'=>'2','working'=>['1 + 1 = 2'],'form'=>'equivalent_numeric','lesson'=>$lesson->id,'topic'=>'Original topic','rule'=>'arithmetic']];
+        $id=(string)Str::uuid();
+        $row=['id'=>$id,'student_id'=>$this->student->id,'pool'=>$pool,'questions'=>json_encode($questions),'answers'=>json_encode([['answer'=>'2','working'=>'']]),'results'=>json_encode([['correct'=>true]]),'created_at'=>now()->subHour(),'updated_at'=>now()->subMinute()];
+        DB::table('topic_practice_tests')->insert($row);
+        DB::table('topic_practice_tests')->insert(array_replace($row,['id'=>(string)Str::uuid(),'results'=>null]));
+        DB::table('topic_practice_tests')->insert(array_replace($row,['id'=>(string)Str::uuid(),'student_id'=>User::factory()->create(['role'=>'student'])->id]));
+        Sanctum::actingAs($this->tutor);
+        $paperId=$this->postJson('/api/admin/test-papers',$this->input)->assertOk()->json('id');
+        Sanctum::actingAs($this->student);
+        $path='/api/test-papers?include_practice=1&view=all&per_page=1';
+        $this->getJson($path)->assertOk()->assertJsonPath('total',2)->assertJsonPath('last_page',2)
+            ->assertJsonPath('data.0.id',$paperId)->assertJsonPath('summary.submitted',1)->assertJsonPath('summary.current',1)->assertJsonPath('summary.past',1);
+        $this->getJson($path.'&page=2')->assertOk()->assertJsonPath('data.0.id',$id)->assertJsonPath('data.0.topics.0','Original topic')->assertJsonPath('data.0.attempt.score',1);
+        $this->getJson('/api/test-papers?include_practice=1&pending_only=1')->assertOk()->assertJsonCount(1,'data')->assertJsonPath('data.0.id',$paperId);
+        $this->assertSame(1,TestPaper::count());
     }
 
     public function test_generation_report_rechecks_approved_keys_without_saving_samples(): void

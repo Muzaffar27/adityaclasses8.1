@@ -76,6 +76,7 @@ class AutomaticAssessmentTest extends TestCase
             'equivalent fractions and decimals' => [['\(\frac12\)', '\(0.5\)', '\(\dfrac{2}{4}\)', '.5', '1/3'], '12.00'],
             'advanced expression needs review' => [['\(\sin\left(30\degree\right)\)'], null],
             'all numeric answers incorrect' => [['1/3'], '0.00'],
+            'confirmed blank answers receive zero marks' => [['1/2', '', ''], '5.00'],
             'unevaluated arithmetic in the final answer' => [['1/2', '\(\frac14+\frac14\)'], '8.00'],
         ];
     }
@@ -148,6 +149,9 @@ class AutomaticAssessmentTest extends TestCase
         $this->putJson("$revisionUrl/answers", ['revision' => 0, 'answers' => $revisionAnswers])->assertOk();
         $revisionResult = $this->postJson("$revisionUrl/submit", ['revision' => 1])->assertOk()
             ->assertJsonPath('attempt.score', '15.00')->json();
+        $this->getJson('/api/test-papers?view=past&per_page=1')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('summary.submitted', 2)->assertJsonPath('summary.average_score', 97)
+            ->assertJsonPath('summary.timed', 2);
         $this->getJson('/api/student/dashboard')->assertOk()
             ->assertJsonPath('stats.tests_attempted', 2)->assertJsonPath('stats.average_score', 97)
             ->assertJsonPath('topic_performance.0.topics.0.topic', 'A')
@@ -219,7 +223,7 @@ class AutomaticAssessmentTest extends TestCase
             'number' => $q['number'], 'answer' => $responses[$i % count($responses)], 'working' => '',
         ], $paper['questions'], array_keys($paper['questions']));
         $this->putJson("$url/answers", ['revision' => 0, 'answers' => $answers])->assertOk()->assertJsonPath('revision', 1);
-        $submitted = $this->postJson("$url/submit", ['revision' => 1])->assertOk();
+        $submitted = $this->postJson("$url/submit", ['revision' => 1, 'confirm_incomplete' => true])->assertOk();
         if ($score === null) {
             $submitted->assertJsonPath('status', 'awaiting_review')->assertJsonMissingPath('attempt.score');
             $this->assertNull(TestPaper::sole()->attempt->marked_at);
@@ -234,6 +238,37 @@ class AutomaticAssessmentTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonPath('attempt.score', $score);
         $this->postJson("$url/submit", ['revision' => 1])->assertOk()->assertJsonPath('attempt.marked_at', $submitted->json('attempt.marked_at'));
         $this->putJson("$url/answers", ['revision' => 1, 'answers' => $answers])->assertConflict();
+    }
+
+    public function test_drawn_graph_is_marked_through_normal_paper_submission(): void
+    {
+        $disk=Storage::disk('local');
+        $bank=json_decode($disk->get('structured/bank.json'),true);
+        $graphId=hash('sha256','A:0');
+        $bank['questions'][$graphId]['instructions']='';
+        $bank['questions'][$graphId]['text']='Draw the graph of y = 2(x + 1)² − 2 showing intersections with the axes.';
+        $disk->put('structured/bank.json',json_encode($bank));
+        $keys=app(QuestionAnswerKeyService::class);
+        foreach(['A','B','C'] as $topic){
+            for($i=0;$i<5;$i++){
+                $id=hash('sha256',"$topic:$i");$content=$keys->currentQuestion($id)['content'];$hash=$keys->contentHash($content);
+                $answer=$id===$graphId?array_replace(app(\App\Services\ExactMathAnswerService::class)->suggest($content)['answer'],['marks'=>'1.00']):['final_answer'=>'1/2','accepted_answers'=>[],'working'=>['2 ÷ 4 = 1/2'],'marks'=>'1.00','marking_method'=>'exact_numeric','answer_form'=>'equivalent_numeric','unit'=>null,'rubric'=>[]];
+                $key=$keys->draft($this->tutor,$id,(string)Str::uuid(),$hash,$answer);
+                $keys->approve($this->tutor,$key->id,$hash);
+            }
+        }
+        $this->complete('A');$this->complete('B');$this->complete('C');
+        $enrolment=StudentAssessmentEnrolment::sole()->id;
+        $this->assertSame('issued',$this->reconcile($enrolment)['status']);
+        $url='/api/test-papers/'.TestPaper::sole()->id;
+        $paper=$this->postJson("$url/start")->assertOk()->json();
+        $this->assertCount(1,array_filter($paper['questions'],fn($q)=>isset($q['graph_input'])));
+        // Actual plotted curve captured through the browser graph input and autosave.
+        $draw='G1|c41n646mk4elg4mke4vje53if5bhi5jgm5rfr5zez68e86gdi6ocu6wc774bm7db37lal7ta5819q899c8h918q8r968b9m81a37yaj80az89bg8obw9ac49ncda1clahctazd1bid9c3dhcpdqdcdye2e6eteeflemgfevhaf3i7fbj6fjk6frl8fzmb|';
+        $answers=array_map(fn($q)=>['number'=>$q['number'],'answer'=>isset($q['graph_input'])?$draw:'1/2','working'=>''],$paper['questions']);
+        $this->putJson("$url/answers",['revision'=>0,'answers'=>$answers])->assertOk()->assertJsonPath('revision',1);
+        $this->postJson("$url/submit",['revision'=>1])->assertOk()->assertJsonPath('status','marked');
+        $this->assertSame('15.00',TestPaper::sole()->attempt->score);
     }
 
     public function test_six_topics_create_two_disjoint_fifteen_question_papers_in_completion_order(): void

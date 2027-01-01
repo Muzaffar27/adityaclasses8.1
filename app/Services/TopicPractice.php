@@ -247,6 +247,8 @@ class TopicPractice
         $drafts = DB::table('topic_practice_tests')->where('student_id', $user->id)
             ->whereIn('pool', array_keys($groups))->whereNull('results')
             ->orderByDesc('created_at')->orderByDesc('id')->get(['pool', 'questions'])->groupBy('pool');
+        $completed = DB::table('topic_practice_tests')->where('student_id', $user->id)
+            ->whereIn('pool', array_keys($groups))->whereNotNull('results')->distinct()->pluck('pool')->flip();
         $topics = [];
         foreach ($groups as $pool => $group) {
             $items = $group['items'];
@@ -262,12 +264,25 @@ class TopicPractice
                 }
             }
             unset($group['items']);
-            $topics[] = ['id' => $pool, 'size' => $size, 'resume' => $resume] + $group;
+            $topics[] = ['id' => $pool, 'size' => $size, 'resume' => $resume, 'completed' => $completed->has($pool)] + $group;
         }
         return $topics;
     }
 
     public function allowed(User $user, ?string $pool = null, ?array $pools = null, bool $verifyFiles = true): array
+    {
+        return $this->eligibleItems($user, $pool, $pools, $verifyFiles);
+    }
+
+    /** Internal paper generation uses the same published, current variation catalog. */
+    public function officialItems(int $grade, int $subject, array $topics): array
+    {
+        if (!$topics || !DB::getSchemaBuilder()->hasTable('practice_variations')) return [];
+        $pools = array_map(fn ($topic) => self::pool($grade, $subject, $topic), $topics);
+        return $this->eligibleItems(null, null, $pools, true);
+    }
+
+    private function eligibleItems(?User $user, ?string $pool, ?array $pools, bool $verifyFiles): array
     {
         $rows = DB::table('practice_variations')->where('status', 'approved')->when($pool, fn ($q) => $q->where('pool', $pool))
             ->when($pools !== null, fn ($q) => $q->whereIn('pool', $pools))->get();
@@ -291,7 +306,7 @@ class TopicPractice
             }
             $lesson = $access[$item['lesson']] ??= Lesson::with(['grade','subject'])->where('is_active', true)->find($item['lesson']);
             if (!$lesson || self::pool($lesson->grade_id, $lesson->subject_id, $lesson->topic ?? '') !== $row->pool) continue;
-            $allowed[$row->pool] ??= $this->mayPractise($user, $lesson);
+            $allowed[$row->pool] ??= $user === null || $this->mayPractise($user, $lesson);
             if (!$allowed[$row->pool]) continue;
             $groups[$row->pool]['name'] = $lesson->grade->name.' · '.$lesson->subject->name.' · '.$lesson->topic;
             $groups[$row->pool]['items'][$row->id] = $item;
