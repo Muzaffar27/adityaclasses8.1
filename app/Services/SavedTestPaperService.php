@@ -106,7 +106,8 @@ class SavedTestPaperService
                     && $row->pool === TopicPractice::pool($batch->grade_id, $batch->subject_id, $question['topic']),
                     409, 'A published practice question changed. Retry generation.');
                 $answer = ['final_answer' => (string) $item['answer'], 'accepted_answers' => [], 'working' => $item['working'],
-                    'marks' => '1.00', 'marking_method' => 'exact_numeric', 'answer_form' => $item['form'], 'unit' => null];
+                    'marks' => '1.00', 'marking_method' => in_array($item['form'], \App\Services\AutomaticAlgebraAnswer::FORMS, true) ? 'exact_symbolic' : 'exact_numeric',
+                    'answer_form' => $item['form'], 'unit' => null];
                 TestPaperQuestion::create(['paper_id' => $paper->id, 'position' => $position + 1,
                     'source_question_id' => $question['id'], 'topic' => $question['topic'], 'content' => $question['content'],
                     'provenance' => ['kind' => 'published_practice', 'pool' => $row->pool, 'parent' => $row->parent,

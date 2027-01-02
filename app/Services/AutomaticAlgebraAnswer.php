@@ -8,7 +8,7 @@ use DomainException;
 class AutomaticAlgebraAnswer
 {
     public const MULTIPART_FORMS = ['labelled_results', 'named_results', 'number_set', 'log_multiple', 'progression_power', 'pi_interval', 'asset_depreciation', 'two_year_depreciation'];
-    public const FORMS = ['variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values', 'derivative_expression', 'rounded_angle_values', 'sine_parameters', 'cosine_parameters', 'grouped_statistics', ...self::MULTIPART_FORMS, ...RemainingWorksheetAnswerRules::FORMS, 'trial_balance', ...FinancialStatementAnswerRules::FORMS, 'cash_account', 'three_column_cash_book', 'reviewed_short_answer', 'verified_proof', 'progression_proof', 'graph_sketch'];
+    public const FORMS = [...VideoMathAnswer::FORMS, 'circle_measurements', 'chain_cosine', 'primitive_with_constant', 'variable_values', 'inequality', 'expanded_polynomial', 'factorised_polynomial', 'index_form', 'standard_form', 'simplified_surd', 'rearranged_formula', 'gradient_direction', 'monomial', 'multiple_choice', 'labelled_numbers', 'proportionality', 'rounded_values', 'expanded_binomial', 'ascending_binomial', 'pi_multiple', 'statistics_summary', 'double_entry', 'ledger_entry', 'completed_square', 'polygon_name', 'measurement_pair', 'angle_values', 'labelled_counts', 'labelled_ratios', 'reciprocal_power', 'exact_measurement_pair', 'expanded_area', 'labelled_quantities', 'quantity_pair', 'inverse_function', 'function_parts', 'logarithmic_values', 'derivative_expression', 'rounded_angle_values', 'sine_parameters', 'cosine_parameters', 'grouped_statistics', ...self::MULTIPART_FORMS, ...RemainingWorksheetAnswerRules::FORMS, 'trial_balance', ...FinancialStatementAnswerRules::FORMS, 'cash_account', 'three_column_cash_book', 'reviewed_short_answer', 'verified_proof', 'progression_proof', 'graph_sketch'];
 
     public function __construct(private ExactMathAnswerService $maths) {}
 
@@ -70,6 +70,9 @@ class AutomaticAlgebraAnswer
     public function compare(string $response, array $key): ?bool
     {
         $form = $key['answer_form'] ?? '';
+        if (in_array($form, ['chain_cosine', 'primitive_with_constant'], true)) return WorksheetCalculusAnswer::compare($response, $key['final_answer'], $form);
+        if ($form === 'circle_measurements') return CircleMeasurementAnswer::compare($response, $key['final_answer']);
+        if (in_array($form, VideoMathAnswer::FORMS, true)) return VideoMathAnswer::compare($response, $key['final_answer'], $form);
         if (in_array($form, RemainingWorksheetAnswerRules::FORMS, true)) return (new RemainingWorksheetAnswerRules($this->maths))->compare($response,$key['final_answer'] ?? '',$form);
         if ($form === 'trial_balance') return (new TrialBalanceAnswerRules())->compare($response,$key['final_answer'] ?? '');
         if ($form === 'cash_account') return (new CashAccountAnswerRules())->compare($response,$key['final_answer'] ?? '');

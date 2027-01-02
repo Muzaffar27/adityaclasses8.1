@@ -71,6 +71,8 @@ class LogarithmicAnswerRules
 
     private function value(string $text): ?float
     {
+        // Keep exp(...) within the same bounded exponent grammar as e^(...).
+        $text = preg_replace('/^exp\(([^()]+)\)(\/\d+)?$/D', 'e^($1)$2', $text);
         if ($rational = $this->maths->rationalResponse($text)) return $rational[0] / $rational[1];
         if (preg_match('/^([\d.]+)×10\^\(?([+-]?\d{1,2})\)?$/uD', $text, $match)) return (float) $match[1] * 10 ** (int) $match[2];
         if (!preg_match('/^(e|10)\^(?:\(([^()]+)\)|([+-]?\d+(?:\.\d+)?))(?:\/(\d+))?$/D', $text, $match)) return null;

@@ -153,6 +153,9 @@ class TopicPracticeController extends Controller
                 if (!$maths->completeFinalAnswer($answer)) {
                     abort_unless($input['confirm_incomplete'] ?? false, 422, 'Confirm submission with unanswered questions.');
                     $correct = false;
+                } elseif (in_array($question['form'], \App\Services\AutomaticAlgebraAnswer::FORMS, true)) {
+                    $correct = $maths->matchesFinalAnswer($answer, ['final_answer' => $question['answer'],
+                        'answer_form' => $question['form'], 'marking_method' => 'exact_symbolic']);
                 } elseif (str_starts_with($question['rule'], 'factor_')) {
                     $correct = $maths->practiceTermMatches($answer, $question['answer']) === true;
                 } else {
